@@ -14,6 +14,7 @@ import { ProcessDiagram } from '../process-diagram/ProcessDiagram'
 import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
+import { MissionSpecsPanel } from '../products/MissionSpecsPanel'
 import { ProductsScreen } from '../products/ProductsScreen'
 import type { OpenProductItem, SpecVVItemKind } from '../products/traceability'
 import {
@@ -39,7 +40,9 @@ import { VariantComparisonScreen } from './VariantComparisonScreen'
 import { VariantToggle } from './VariantToggle'
 import { VersionHistoryModal } from './VersionHistoryModal'
 
-export type Tab = 'generer' | 'edition' | 'diagramme' | 'acteur'
+// 'specs' : SSS, User Stories et tests du produit restreints à la Cible
+// de la mission ouverte (MissionSpecsPanel.tsx).
+export type Tab = 'generer' | 'edition' | 'diagramme' | 'acteur' | 'specs'
 // Vue de la zone principale, indépendante des onglets d'un projet ouvert :
 // 'project' est le fonctionnement habituel (onglets ci-dessus) ; 'actors'
 // est l'écran transverse "Acteurs" (ActorMissionsScreen), qui ne nécessite
@@ -730,6 +733,36 @@ export function ProjectShell() {
         : "Spécifications, User Stories et tests sont tracés sur la variante Cible, que cette mission n'a pas encore : « + Créer la cible » lance leur génération."
       : undefined
 
+  // Spécification supprimée depuis l'onglet "Spécifications et VV" de la
+  // mission ouverte : ses liens disparaissent aussi des AUTRES missions du
+  // produit (Cible), comme depuis l'écran Produits — sinon elles
+  // garderaient un lien vers une exigence qui n'existe plus. Missions non
+  // ouvertes : relues puis enregistrées directement, au mieux (un échec
+  // n'annule pas la suppression déjà faite côté produit).
+  async function removeSpecFromOtherMissions(productId: string, specId: string, exceptMissionId: string) {
+    const others = summaries.filter((s) => s.productId === productId && s.id !== exceptMissionId)
+    for (const summary of others) {
+      try {
+        const mission = await api.getProject(summary.id)
+        if (!mission.target?.activities.some((a) => a.traceLinks.includes(specId))) continue
+        await api.saveProject({
+          ...mission,
+          target: {
+            ...mission.target,
+            activities: mission.target.activities.map((a) =>
+              a.traceLinks.includes(specId) ? { ...a, traceLinks: a.traceLinks.filter((id) => id !== specId) } : a,
+            ),
+          },
+        })
+      } catch (e) {
+        setError(String(e))
+      }
+    }
+  }
+
+  // Changement du projet RÉEL (Actuel + Cible), pas de la variante
+  // affichée : vue de comparaison et onglet "Spécifications et VV" (liens
+  // de la Cible, quelle que soit la variante affichée).
   function handleComparisonChange(updated: Project) {
     if (tourOpen) return
     dirtyRef.current = true
@@ -970,6 +1003,9 @@ export function ProjectShell() {
                 <button type="button" className={tab === 'acteur' ? 'active' : ''} onClick={() => setTab('acteur')}>
                   Vue par persona
                 </button>
+                <button type="button" className={tab === 'specs' ? 'active' : ''} onClick={() => setTab('specs')}>
+                  Spécifications et VV
+                </button>
               </nav>
               {/* Menu export/import au niveau de la barre d'onglets (pas
                   dans l'en-tête d'un seul onglet) : disponible depuis
@@ -1079,6 +1115,32 @@ export function ProjectShell() {
                 products={products}
                 onOpenProductItem={openProductItem}
                 traceHint={traceHint}
+              />
+            )}
+            {tab === 'specs' && (
+              <MissionSpecsPanel
+                key={project.id}
+                project={project}
+                product={products?.find((p) => p.id === project.productId) ?? null}
+                productsLoaded={products !== null}
+                onProductSaved={refreshProducts}
+                onProjectChange={handleComparisonChange}
+                onGenerate={() => {
+                  if (projectRef.current) void runAutoSpecPipeline(projectRef.current)
+                }}
+                generating={specPipeline?.kind === 'running'}
+                onCreateTarget={handleCreateTarget}
+                creatingTarget={creatingTarget}
+                onOpenProduct={(subTab, itemId) => {
+                  if (!project.productId) return
+                  setProductFocus({ productId: project.productId, subTab, itemId })
+                  setView('products')
+                }}
+                onSpecRemoved={(specId) => {
+                  if (project.productId && !tourOpen) void removeSpecFromOtherMissions(project.productId, specId, project.id)
+                }}
+                otherMissionNames={linkedMissionNames}
+                readOnly={tourOpen}
               />
             )}
           </>

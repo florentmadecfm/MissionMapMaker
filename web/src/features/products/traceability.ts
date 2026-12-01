@@ -42,3 +42,27 @@ export interface SpecVVFocus {
 }
 
 export type OpenProductItem = (tab: SpecVVItemKind, id: string) => void
+
+// Reporte dans une collection COMPLÈTE du produit les modifications faites
+// sur une vue restreinte de celle-ci (onglet "Spécifications et VV" d'une
+// mission, qui n'affiche que ce que trace sa Cible) : un élément de la vue
+// modifié est remplacé à sa place, un élément retiré de la vue est
+// supprimé, un nouvel élément est ajouté à la fin — et tout ce qui est
+// hors de la vue (autres missions du produit) reste intact. Sans cela,
+// enregistrer la vue restreinte telle quelle effacerait du produit tout ce
+// qu'elle ne montre pas.
+export function mergeScoped<T extends { id: string }>(full: T[], scopedBefore: T[], scopedAfter: T[]): T[] {
+  const before = new Set(scopedBefore.map((x) => x.id))
+  const afterById = new Map(scopedAfter.map((x) => [x.id, x]))
+  const fullIds = new Set(full.map((x) => x.id))
+  const result: T[] = []
+  for (const item of full) {
+    const updated = afterById.get(item.id)
+    if (updated) result.push(updated)
+    else if (!before.has(item.id)) result.push(item)
+  }
+  for (const item of scopedAfter) {
+    if (!fullIds.has(item.id)) result.push(item)
+  }
+  return result
+}

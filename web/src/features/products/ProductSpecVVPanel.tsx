@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { classifyGenerationError } from '../../api/generationErrors'
-import type { ActivityRef, Product, ProjectSummary, Project, Specification, SpecificationType } from '../../api/types'
-import { ListFilterInput } from '../../components/ListFilterInput'
+import type { ActivityRef, Product, ProjectSummary, Project, Specification } from '../../api/types'
 import { Spinner } from '../../components/Spinner'
+import { nextCode } from './codes'
 import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
 import { formatActivityList, phaseNameOf, rowsNotIn } from './activityDelta'
 import {
@@ -14,45 +14,17 @@ import {
   runSpecPipeline,
   withTraceLinks,
 } from './specPipeline'
+import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
 import { TraceabilityMatrix } from './TraceabilityMatrix'
-import { TraceChip } from './TraceChip'
-import type { SpecVVItemKind } from './traceability'
+import { type SubTab, useTraceFocus } from './useTraceFocus'
 import { UserStoriesPanel } from './UserStoriesPanel'
+
+export type { SubTab } from './useTraceFocus'
 
 function newId(prefix: string) {
   return `${prefix}_${crypto.randomUUID().slice(0, 8)}`
 }
-
-// Voir la même constante dans ProjectEditor.tsx : n'affiche le champ de
-// recherche qu'au-delà de ce nombre de spécifications.
-const FILTER_THRESHOLD = 8
-
-function filterByQuery<T>(items: T[], query: string, fields: (item: T) => string[]): T[] {
-  const q = query.trim().toLowerCase()
-  if (!q) return items
-  return items.filter((item) => fields(item).some((f) => f.toLowerCase().includes(q)))
-}
-
-function suggestionsFor<T>(items: T[], fields: (item: T) => string[]): string[] {
-  const values = new Set<string>()
-  for (const item of items) {
-    for (const f of fields(item)) {
-      const trimmed = f.trim()
-      if (trimmed) values.add(trimmed)
-    }
-  }
-  return [...values].sort((a, b) => a.localeCompare(b))
-}
-
-const SPEC_TYPES: { value: SpecificationType; label: string }[] = [
-  { value: 'StakeholderNeed', label: 'Besoin partie prenante (SSS)' },
-  { value: 'SystemRequirement', label: 'Exigence système' },
-  { value: 'SubsystemRequirement', label: 'Exigence sous-système' },
-  { value: 'VerificationCriterion', label: 'Critère de vérification' },
-]
-
-export type SubTab = 'specifications' | 'stories' | 'tests' | 'matrix'
 
 interface Props {
   product: Product
@@ -90,10 +62,6 @@ interface Props {
   onOpenMission?: (missionId: string) => void
 }
 
-// Libellé d'une activité tracée : "Activité — Persona (Mission)".
-const activityLabel = (row: ActivityRow) =>
-  `${row.activity.name}${row.actorName ? ` — ${row.actorName}` : ''} (${row.missionName})`
-
 // Onglet "Spécification et VV" de ProductsScreen.tsx — déplacé depuis
 // l'ancien onglet mission "Spécifications" (SpecificationsPanel.tsx,
 // features/specifications) lors du passage des spécifications/tests au
@@ -116,40 +84,9 @@ export function ProductSpecVVPanel({
   forcedFocusId,
   onOpenMission,
 }: Props) {
-  const [subTab, setSubTab] = useState<SubTab>('specifications')
-  useEffect(() => {
-    if (forcedSubTab) setSubTab(forcedSubTab)
-  }, [forcedSubTab])
-
-  // Navigation entre sous-onglets par les puces SSS/User Story/test (liens
-  // croisés) : bascule sur le sous-onglet de l'élément, puis le fait
-  // défiler au centre et le met brièvement en surbrillance — l'effet
-  // ci-dessous s'exécute après le rendu du nouveau sous-onglet, donc
-  // l'élément (data-trace-id) existe déjà. nonce : recliquer la même puce
-  // relance la surbrillance.
-  const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null)
-  function navigate(tab: SpecVVItemKind, id: string) {
-    setSpecFilter('')
-    setSubTab(tab)
-    setFocus({ id, nonce: Date.now() })
-  }
-  useEffect(() => {
-    if (forcedFocusId && forcedSubTab && forcedSubTab !== 'matrix') navigate(forcedSubTab, forcedFocusId)
-    // Une seule fois par élément demandé, pas à chaque rendu.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [forcedFocusId])
-  useEffect(() => {
-    if (!focus) return
-    const el = document.querySelector<HTMLElement>(`[data-trace-id="${CSS.escape(focus.id)}"]`)
-    if (!el) return
-    el.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
-    el.classList.add('focus-flash')
-    const timer = window.setTimeout(() => el.classList.remove('focus-flash'), 1800)
-    return () => {
-      window.clearTimeout(timer)
-      el.classList.remove('focus-flash')
-    }
-  }, [focus])
+  // Sous-onglet actif et navigation par les puces (liens croisés), voir
+  // useTraceFocus.ts.
+  const { subTab, setSubTab, navigate } = useTraceFocus(forcedSubTab, forcedFocusId)
 
   const [missionProjects, setMissionProjects] = useState<Project[]>([])
   const [loadingMissions, setLoadingMissions] = useState(false)
@@ -162,7 +99,6 @@ export function ProductSpecVVPanel({
   const [generateRateLimited, setGenerateRateLimited] = useState(false)
   const [generateInfo, setGenerateInfo] = useState<string | null>(null)
   const [generateProgress, setGenerateProgress] = useState<string | null>(null)
-  const [specFilter, setSpecFilter] = useState('')
 
   // Versions toujours à jour du produit et des missions chargées, lues à
   // la FIN d'une génération (plusieurs appels LLM, jusqu'à quelques
@@ -313,12 +249,7 @@ export function ProductSpecVVPanel({
   // vers la mission) sur les cartes SSS et User Story, et transmises au
   // LLM (rôle "En tant que…" des User Stories générées depuis l'onglet
   // User Stories).
-  const rowsBySpec = new Map<string, ActivityRow[]>()
-  for (const row of activityRows) {
-    for (const specId of row.activity.traceLinks) {
-      rowsBySpec.set(specId, [...(rowsBySpec.get(specId) ?? []), row])
-    }
-  }
+  const rowsBySpec = rowsBySpecOf(activityRows)
   const activitiesBySpec = new Map<string, ActivityRef[]>(
     [...rowsBySpec].map(([specId, rows]) => [specId, rows.map((r) => ({ name: r.activity.name, actorName: r.actorName }))]),
   )
@@ -333,15 +264,6 @@ export function ProductSpecVVPanel({
     onMissionsChanged()
     return saved
   }
-
-  const specTypeLabel = (type: SpecificationType) => SPEC_TYPES.find((t) => t.value === type)?.label ?? type
-  const filteredSpecs = filterByQuery(product.specifications, specFilter, (s) => [
-    s.code,
-    s.text,
-    specTypeLabel(s.type),
-    s.status,
-  ])
-  const specSuggestions = suggestionsFor(product.specifications, (s) => [s.code, specTypeLabel(s.type)])
 
   // Partagé par les deux déclencheurs de génération de ce panneau :
   // `handleGenerateSss` (bouton général, TOUTES les activités sans
@@ -428,7 +350,7 @@ export function ProductSpecVVPanel({
   function addSpec() {
     const spec: Specification = {
       id: newId('spec'),
-      code: `SPEC-${String(product.specifications.length + 1).padStart(3, '0')}`,
+      code: nextCode('SPEC', product.specifications.map((s) => s.code)),
       type: 'StakeholderNeed',
       text: '',
       status: 'draft',
@@ -670,152 +592,19 @@ export function ProductSpecVVPanel({
           {generateError && <p className="error">{generateError}</p>}
           {generateInfo && <p className="generate-info">{generateInfo}</p>}
 
-          {product.specifications.length > FILTER_THRESHOLD && (
-            <ListFilterInput
-              value={specFilter}
-              onChange={setSpecFilter}
-              placeholder="Rechercher une spécification…"
-              suggestions={specSuggestions}
-            />
-          )}
-          <ul className="spec-list">
-            {filteredSpecs.length === 0 && specFilter.trim() && (
-              <li className="empty">Aucune spécification ne correspond à « {specFilter} ».</li>
-            )}
-            {filteredSpecs.map((spec) => {
-              const specStories = product.userStories.filter((us) => us.specificationId === spec.id)
-              const specTests = product.testScenarios.filter((t) => t.specificationId === spec.id)
-              const tracedBy = rowsBySpec.get(spec.id) ?? []
-              return (
-              <li key={spec.id} className="spec-card" data-trace-id={spec.id}>
-                <div className="spec-card-meta">
-                  <input
-                    className="spec-code"
-                    value={spec.code}
-                    onChange={(e) => updateSpec(spec.id, { code: e.target.value })}
-                  />
-                  <select value={spec.type} onChange={(e) => updateSpec(spec.id, { type: e.target.value as SpecificationType })}>
-                    {SPEC_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select value={spec.parentId ?? ''} onChange={(e) => updateSpec(spec.id, { parentId: e.target.value || undefined })}>
-                    <option value="">— sans parent —</option>
-                    {product.specifications
-                      .filter((s) => s.id !== spec.id)
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.code}
-                        </option>
-                      ))}
-                  </select>
-                  <select
-                    className="status-select"
-                    data-status={spec.status}
-                    value={spec.status}
-                    onChange={(e) => updateSpec(spec.id, { status: e.target.value as Specification['status'] })}
-                  >
-                    <option value="draft">brouillon</option>
-                    <option value="approved">approuvée</option>
-                    <option value="deprecated">obsolète</option>
-                  </select>
-                  <button type="button" className="danger" onClick={() => removeSpec(spec.id)}>
-                    supprimer
-                  </button>
-                </div>
-                <textarea
-                  className="spec-text"
-                  rows={2}
-                  placeholder="Texte de l'exigence"
-                  value={spec.text}
-                  onChange={(e) => updateSpec(spec.id, { text: e.target.value })}
-                />
-                {spec.rationale && (
-                  <textarea
-                    className="spec-rationale"
-                    rows={1}
-                    placeholder="Justification"
-                    value={spec.rationale}
-                    onChange={(e) => updateSpec(spec.id, { rationale: e.target.value })}
-                  />
-                )}
-                {!loadingMissions && linkedMissions.length > 0 && orphanedSpecIds.has(spec.id) && (
-                  <p className="spec-orphan-warning">
-                    Non reliée à une activité (Cible) d'une mission actuellement rattachée — vérifiez si elle reste
-                    pertinente (une mission qui la justifiait a peut-être été déliée).
-                  </p>
-                )}
-                {/* Liens croisés : d'où vient cette SSS (activités Cible) et
-                    ce qui en découle (User Stories, tests) — chaque puce
-                    ouvre l'élément dans son sous-onglet ou sa mission. */}
-                <div className="trace-links">
-                  {tracedBy.length > 0 && (
-                    <span className="trace-links-group">
-                      <span className="trace-links-label">Activités</span>
-                      {tracedBy.map((row) =>
-                        onOpenMission ? (
-                          <button
-                            key={`${row.missionId}:${row.activity.id}`}
-                            type="button"
-                            className="activity-link"
-                            title="Ouvrir la mission sur sa variante Cible"
-                            onClick={() => onOpenMission(row.missionId)}
-                          >
-                            {activityLabel(row)}
-                          </button>
-                        ) : (
-                          <span key={`${row.missionId}:${row.activity.id}`} className="activity-link">
-                            {activityLabel(row)}
-                          </span>
-                        ),
-                      )}
-                    </span>
-                  )}
-                  <span className="trace-links-group">
-                    <span className="trace-links-label">User Stories</span>
-                    {specStories.length === 0 ? (
-                      <span className="trace-links-empty">aucune</span>
-                    ) : (
-                      specStories.map((us) => (
-                        <TraceChip
-                          key={us.id}
-                          kind="story"
-                          code={us.code}
-                          title={us.title}
-                          actionLabel="Voir la User Story"
-                          onOpen={() => navigate('stories', us.id)}
-                        />
-                      ))
-                    )}
-                  </span>
-                  <span className="trace-links-group">
-                    <span className="trace-links-label">Tests</span>
-                    {specTests.length === 0 ? (
-                      <span className="trace-links-empty">aucun</span>
-                    ) : (
-                      specTests.map((t) => (
-                        <TraceChip
-                          key={t.id}
-                          kind="test"
-                          code={t.code}
-                          title={t.title}
-                          actionLabel="Voir le test"
-                          onOpen={() => navigate('tests', t.id)}
-                        />
-                      ))
-                    )}
-                  </span>
-                </div>
-              </li>
-              )
-            })}
-            {product.specifications.length === 0 && <li className="empty">Aucune spécification pour l'instant.</li>}
-          </ul>
-          <button type="button" onClick={addSpec}>
-            + Ajouter une spécification
-          </button>
+          <SpecificationList
+            specifications={product.specifications}
+            allSpecifications={product.specifications}
+            userStories={product.userStories}
+            testScenarios={product.testScenarios}
+            rowsBySpec={rowsBySpec}
+            orphanedSpecIds={!loadingMissions && linkedMissions.length > 0 ? orphanedSpecIds : undefined}
+            onUpdate={updateSpec}
+            onRemove={removeSpec}
+            onAdd={addSpec}
+            onNavigate={navigate}
+            onOpenMission={onOpenMission}
+          />
         </section>
       )}
 
