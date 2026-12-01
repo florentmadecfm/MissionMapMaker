@@ -47,13 +47,13 @@ Pour CHAQUE spécification fournie, propose UNE OU PLUSIEURS User Stories :
 - découpe en plusieurs stories seulement si la spécification recouvre réellement plusieurs capacités livrables indépendamment (critères INVEST : Indépendante, Négociable, Valorisable, Estimable, Petite, Testable) — sinon une seule story suffit ;
 - specificationCode : le code EXACT de la spécification couverte, tel que fourni ;
 - title : un titre court orienté valeur ;
-- asA / iWant / soThat : le récit, SANS les mots-clés (ils sont ajoutés à l'affichage : "En tant que [asA], je veux [iWant] afin de [soThat]") — asA est le rôle métier (reprends de préférence l'acteur d'une activité fournie, jamais "utilisateur" générique quand un acteur précis est connu), iWant la capacité attendue, soThat le bénéfice métier ;
+- asA / iWant / soThat : le récit, SANS les mots-clés (ils sont ajoutés à l'affichage : "En tant que [asA], je veux [iWant] afin de [soThat]") — asA est le rôle métier (reprends de préférence l'acteur d'une activité fournie, jamais "utilisateur" générique quand un acteur précis est connu), iWant la capacité attendue, soThat le bénéfice métier, qui doit être VÉRIFIABLE : un résultat observable ou mesurable (avec un seuil chiffré quand c'est pertinent, ex. "être servi en moins de 10 minutes", "ne plus ressaisir sa commande"), jamais une intention vague invérifiable ("être satisfait", "gagner en efficacité", "une meilleure expérience") ;
 - scenarios : EXACTEMENT UN scénario nominal (edgeCase = false) qui décrit le parcours réussi, PUIS au moins un scénario de cas limite (edgeCase = true) — autant que nécessaire pour couvrir les cas limites réalistes de cette capacité : saisie absente ou invalide, valeur aux bornes, ressource indisponible ou épuisée, action en double ou concurrente, droits insuffisants, annulation en cours de route. N'invente jamais un cas sans rapport avec la spécification. Chaque scénario a un titre court et des étapes Gherkin :
   - given : le contexte initial (une étape par entrée ; les suivantes s'afficheront "Et ...") ;
   - when : l'action ou l'événement déclencheur ;
   - then : les résultats observables attendus, toujours vérifiables (jamais "ça fonctionne") ;
   rédige chaque étape SANS son mot-clé (pas de "Étant donné", "Quand", "Alors", "Et" en tête : ils sont ajoutés automatiquement), à la troisième personne, au présent, avec des données concrètes et réalistes plutôt qu'abstraites ;
-- acceptanceCriteria : les critères d'acceptation de la story (sa définition du "fini"), un critère par entrée, chacun formulé comme une condition vérifiable par oui/non — ensemble, ils couvrent le nominal et les cas limites décrits dans les scénarios.
+- acceptanceCriteria : les critères d'acceptation de la story (sa définition du "fini"), un critère par entrée, chacun formulé comme une condition vérifiable par oui/non — ensemble, ils couvrent le nominal et les cas limites décrits dans les scénarios, et AU MOINS UN critère vérifie explicitement le bénéfice annoncé dans soThat (même grandeur, même seuil).
 
 Réponds uniquement en appelant l'outil propose_user_stories.`
 

@@ -35,10 +35,9 @@ function story(overrides: Partial<GherkinUserStory> = {}): GherkinUserStory {
 }
 
 describe('formatUserStoryGherkin', () => {
-  it('écrit un .feature en Gherkin français (mots-clés, Et, tag de cas limite, traçabilité)', () => {
+  it('écrit un .feature en Gherkin français (mots-clés, Et, tag de cas limite, traçabilité), sans en-tête de langue', () => {
     expect(formatUserStoryGherkin(story(), 'SSS-001')).toBe(
       [
-        '# language: fr',
         'Fonctionnalité: US-001 — Commander depuis la table',
         '  # Couvre : SSS-001',
         '  En tant que client installé en salle',

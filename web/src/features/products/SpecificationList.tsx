@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { GherkinUserStory, Specification, SpecificationType, TestScenario } from '../../api/types'
+import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { ListFilterInput } from '../../components/ListFilterInput'
 import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
 import { TraceChip } from './TraceChip'
@@ -48,7 +49,15 @@ interface Props {
   onNavigate: (tab: SpecVVItemKind, id: string) => void
   onOpenMission?: (missionId: string) => void
   emptyMessage?: string
+  // Activités (Cible) qu'on peut relier à une spécification depuis sa
+  // carte — remplace l'ancienne matrice de traçabilité (retirée à la
+  // demande de l'utilisateur) : relier/délier se fait là où on lit
+  // l'exigence. Absent : liaison non modifiable ici.
+  linkableRows?: ActivityRow[]
+  onToggleLink?: (row: ActivityRow, specId: string) => void
 }
+
+const rowKey = (row: ActivityRow) => `${row.missionId}:${row.activity.id}`
 
 // Cartes des spécifications (code, type, parent, statut, texte,
 // justification) avec leurs liens croisés : activités Cible qui les
@@ -67,6 +76,8 @@ export function SpecificationList({
   onNavigate,
   onOpenMission,
   emptyMessage = "Aucune spécification pour l'instant.",
+  linkableRows,
+  onToggleLink,
 }: Props) {
   const [filter, setFilter] = useState('')
   const specTypeLabel = (type: SpecificationType) => SPEC_TYPES.find((t) => t.value === type)?.label ?? type
@@ -78,8 +89,21 @@ export function SpecificationList({
     (a, b) => a.localeCompare(b),
   )
 
+  // Couverture d'un coup d'œil (ce qu'affichait l'en-tête de l'ancienne
+  // matrice) : combien de spécifications ont une activité, une User Story,
+  // un test.
+  const withActivity = specifications.filter((s) => (rowsBySpec.get(s.id) ?? []).length > 0).length
+  const withStory = specifications.filter((s) => userStories.some((us) => us.specificationId === s.id)).length
+  const withTest = specifications.filter((s) => testScenarios.some((t) => t.specificationId === s.id)).length
+
   return (
     <>
+      {specifications.length > 0 && (
+        <p className="trace-coverage">
+          {specifications.length} spécification{specifications.length > 1 ? 's' : ''} — {withActivity} reliée
+          {withActivity > 1 ? 's' : ''} à une activité, {withStory} avec User Story, {withTest} testée{withTest > 1 ? 's' : ''}
+        </p>
+      )}
       {specifications.length > FILTER_THRESHOLD && (
         <ListFilterInput value={filter} onChange={setFilter} placeholder="Rechercher une spécification…" suggestions={suggestions} />
       )}
@@ -124,17 +148,15 @@ export function SpecificationList({
                   supprimer
                 </button>
               </div>
-              <textarea
+              <AutoGrowTextarea
                 className="spec-text"
-                rows={2}
                 placeholder="Texte de l'exigence"
                 value={spec.text}
                 onChange={(e) => onUpdate(spec.id, { text: e.target.value })}
               />
               {spec.rationale && (
-                <textarea
+                <AutoGrowTextarea
                   className="spec-rationale"
-                  rows={1}
                   placeholder="Justification"
                   value={spec.rationale}
                   onChange={(e) => onUpdate(spec.id, { rationale: e.target.value })}
@@ -150,26 +172,62 @@ export function SpecificationList({
                   ce qui en découle (User Stories, tests) — chaque puce
                   ouvre l'élément dans son sous-onglet ou sa mission. */}
               <div className="trace-links">
-                {tracedBy.length > 0 && (
+                {(tracedBy.length > 0 || (onToggleLink && linkableRows && linkableRows.length > 0)) && (
                   <span className="trace-links-group">
                     <span className="trace-links-label">Activités</span>
-                    {tracedBy.map((row) =>
-                      onOpenMission ? (
-                        <button
-                          key={`${row.missionId}:${row.activity.id}`}
-                          type="button"
-                          className="activity-link"
-                          title="Ouvrir la mission sur sa variante Cible"
-                          onClick={() => onOpenMission(row.missionId)}
-                        >
-                          {activityLabel(row)}
-                        </button>
-                      ) : (
-                        <span key={`${row.missionId}:${row.activity.id}`} className="activity-link">
-                          {activityLabel(row)}
-                        </span>
-                      ),
-                    )}
+                    {tracedBy.length === 0 && <span className="trace-links-empty">aucune</span>}
+                    {tracedBy.map((row) => (
+                      <span key={rowKey(row)} className="activity-link-group">
+                        {onOpenMission ? (
+                          <button
+                            type="button"
+                            className="activity-link"
+                            title="Ouvrir la mission sur sa variante Cible"
+                            onClick={() => onOpenMission(row.missionId)}
+                          >
+                            {activityLabel(row)}
+                          </button>
+                        ) : (
+                          <span className="activity-link">{activityLabel(row)}</span>
+                        )}
+                        {onToggleLink && (
+                          <button
+                            type="button"
+                            className="activity-unlink"
+                            aria-label={`Délier ${row.activity.name}`}
+                            title="Délier cette activité de la spécification"
+                            onClick={() => onToggleLink(row, spec.id)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                    {onToggleLink &&
+                      linkableRows &&
+                      (() => {
+                        const linked = new Set(tracedBy.map(rowKey))
+                        const candidates = linkableRows.filter((row) => !linked.has(rowKey(row)))
+                        if (candidates.length === 0) return null
+                        return (
+                          <select
+                            className="activity-link-select"
+                            aria-label="Relier une activité"
+                            value=""
+                            onChange={(e) => {
+                              const row = candidates.find((r) => rowKey(r) === e.target.value)
+                              if (row) onToggleLink(row, spec.id)
+                            }}
+                          >
+                            <option value="">+ Relier une activité…</option>
+                            {candidates.map((row) => (
+                              <option key={rowKey(row)} value={rowKey(row)}>
+                                {activityLabel(row)}
+                              </option>
+                            ))}
+                          </select>
+                        )
+                      })()}
                   </span>
                 )}
                 <span className="trace-links-group">

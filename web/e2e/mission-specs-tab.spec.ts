@@ -99,24 +99,32 @@ test('onglet de mission « Spécifications et VV » : vue restreinte à la Cible
     ])
     expect(saved.testScenarios.map((t: { id: string }) => t.id)).toEqual(['t_m1'])
 
-    // Matrice : toutes les SSS du produit en colonnes ; relier « Payer » à
-    // l'exigence de l'autre mission la fait entrer dans l'onglet.
-    await panel.locator('.tabs.subtabs button', { hasText: 'Matrice' }).click()
-    const payRow = panel.locator('.trace-matrix tbody tr', { hasText: 'Payer' })
-    await payRow.locator('input[type=checkbox]').nth(1).check()
+    // Reprendre l'exigence d'une autre mission (ce que permettait la
+    // matrice, retirée) puis la relier à « Payer » depuis sa carte : elle
+    // entre dans l'onglet, le lien est enregistré sur la mission.
+    await expect(panel.locator('.tabs.subtabs button', { hasText: 'Matrice' })).toHaveCount(0)
     await panel.locator('.tabs.subtabs button', { hasText: 'Spécifications' }).click()
+    await panel.getByLabel('Reprendre une spécification du produit').selectOption({ label: 'SSS-002 — Exigence d’une autre mission' })
+    const otherCard = panel.locator('[data-trace-id="spec_m2"]')
+    await expect(otherCard).toBeVisible()
+    await otherCard.getByLabel('Relier une activité').selectOption({ label: `Payer — Client (${missionName})` })
+    await expect(otherCard.locator('.trace-links')).toContainText('Payer — Client')
     await expect(panel.locator('.tabs.subtabs button', { hasText: 'Spécifications (2)' })).toBeVisible()
-    await expect(panel.locator('[data-trace-id="spec_m2"]')).toBeVisible()
     await expect
       .poll(async () => (await apiGetProject(mission.id)).target.activities.find((a: { id: string }) => a.id === 'act2').traceLinks, {
         timeout: 5000,
       })
       .toEqual(['spec_m2'])
 
+    // Délier depuis la carte.
+    await otherCard.getByRole('button', { name: 'Délier Payer' }).click()
+    await expect
+      .poll(async () => (await apiGetProject(mission.id)).target.activities.find((a: { id: string }) => a.id === 'act2').traceLinks, {
+        timeout: 5000,
+      })
+      .toEqual([])
+
     // Génération sans clé API : la chaîne du shell explique l'échec.
-    await panel.locator('.tabs.subtabs button', { hasText: 'Matrice' }).click()
-    await payRow.locator('input[type=checkbox]').nth(1).uncheck()
-    await panel.locator('.tabs.subtabs button', { hasText: 'Spécifications' }).click()
     await panel.getByRole('button', { name: /Proposer les SSS/ }).click()
     await expect(page.locator('.spec-pipeline-status')).toContainText("aucune clé API n'est configurée", { timeout: 10000 })
 

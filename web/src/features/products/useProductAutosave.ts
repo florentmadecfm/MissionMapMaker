@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Product } from '../../api/types'
+import { rebaseOnGeneration, useSpecGeneration } from './specGeneration'
 
 // Même délai que l'éditeur de mission et l'écran Produits.
 const AUTOSAVE_DEBOUNCE_MS = 900
@@ -81,6 +82,24 @@ export function useProductAutosave(product: Product | null, onSaved: () => void,
       }
     },
     [],
+  )
+
+  // Génération terminée sur ce produit (lancée d'ici ou d'ailleurs) : si
+  // le brouillon a des modifications non encore enregistrées (ou en cours
+  // d'envoi), elles sont rebasées sur le résultat — puis enregistrées avec
+  // lui — plutôt que de l'écraser au prochain enregistrement. Sans
+  // modification en attente, la relecture de `product` suffit.
+  const { subscribe } = useSpecGeneration()
+  useEffect(
+    () =>
+      subscribe((event) => {
+        const current = draftRef.current
+        if (!current || current.id !== event.productId) return
+        if (!dirtyRef.current && !savingRef.current) return
+        dirtyRef.current = true
+        setDraft((d) => (d && d.id === event.productId ? rebaseOnGeneration(d, event.before, event.after) : d))
+      }),
+    [subscribe],
   )
 
   function update(next: Product) {

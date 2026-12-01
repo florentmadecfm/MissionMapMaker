@@ -48,8 +48,10 @@ features/
   process-diagram/  — diagramme swimlane, interactif (React Flow)
   project-shell/    — coquille applicative, onglets, export/import Excel
   products/         — produit (vision, KPI) et ses exigences : SSS INCOSE,
-                      User Stories Gherkin, tests V&V, matrice, chaîne de
-                      génération SSS → US → tests (specPipeline.ts) ; aussi
+                      User Stories Gherkin, tests V&V, export Excel, chaîne
+                      de génération SSS → US → tests (specPipeline.ts),
+                      exécutée en tâche de fond par le shell
+                      (specGeneration.ts) ; aussi
                       l'onglet de mission « Spécifications et VV »
                       (MissionSpecsPanel.tsx, vue restreinte à la Cible)
   specifications/   — résolution d'un point de friction (SSS + test)

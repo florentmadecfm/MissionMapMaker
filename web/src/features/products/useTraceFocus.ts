@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SpecVVItemKind } from './traceability'
 
-export type SubTab = SpecVVItemKind | 'matrix'
+// La matrice de traçabilité a été retirée (demande utilisateur) : relier
+// une activité se fait depuis la carte de la spécification.
+export type SubTab = SpecVVItemKind
 
 // Sous-onglets de "Spécification et VV" (produit) et de l'onglet de mission
 // du même nom, et navigation par les puces SSS/User Story/test (liens
@@ -25,7 +27,7 @@ export function useTraceFocus(forcedSubTab?: SubTab, forcedFocusId?: string) {
   }, [])
 
   useEffect(() => {
-    if (forcedFocusId && forcedSubTab && forcedSubTab !== 'matrix') navigate(forcedSubTab, forcedFocusId)
+    if (forcedFocusId && forcedSubTab) navigate(forcedSubTab, forcedFocusId)
     // Une seule fois par élément demandé, pas à chaque rendu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forcedFocusId])

@@ -298,11 +298,17 @@ func proposeUserStoriesToolSpec() ToolSpec {
 	storySchema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"specificationCode":  stringProp,
-			"title":              stringProp,
-			"asA":                stringProp,
-			"iWant":              stringProp,
-			"soThat":             stringProp,
+			"specificationCode": stringProp,
+			"title":             stringProp,
+			"asA":               stringProp,
+			"iWant":             stringProp,
+			// Description portée par le schéma lui-même (en plus du prompt,
+			// personnalisable) : un "afin de" invérifiable ne doit jamais
+			// passer, même avec un prompt réécrit par l'utilisateur.
+			"soThat": map[string]any{
+				"type":        "string",
+				"description": "Bénéfice VÉRIFIABLE (sans le mot-clé « afin de ») : résultat observable ou mesurable, avec un seuil chiffré si pertinent — jamais une intention vague. Au moins un critère d'acceptation le vérifie.",
+			},
 			"scenarios":          map[string]any{"type": "array", "items": scenarioSchema},
 			"acceptanceCriteria": stringArray,
 		},

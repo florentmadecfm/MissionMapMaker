@@ -1,22 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import { classifyGenerationError } from '../../api/generationErrors'
 import type { ActivityRef, Product, ProjectSummary, Project, Specification } from '../../api/types'
 import { Spinner } from '../../components/Spinner'
 import { nextCode } from './codes'
 import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
 import { formatActivityList, phaseNameOf, rowsNotIn } from './activityDelta'
-import {
-  applyProductChanges,
-  describePipelineResult,
-  newTraceLinks,
-  type ProductCollections,
-  runSpecPipeline,
-  withTraceLinks,
-} from './specPipeline'
+import { useSpecGeneration } from './specGeneration'
+import { withTraceLinks } from './specPipeline'
+import { exportSpecsToExcel } from './exportSpecs'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
-import { TraceabilityMatrix } from './TraceabilityMatrix'
 import { type SubTab, useTraceFocus } from './useTraceFocus'
 import { UserStoriesPanel } from './UserStoriesPanel'
 
@@ -38,7 +31,7 @@ interface Props {
   // le produit, seule la Cible participe désormais à la traçabilité).
   linkedMissions: ProjectSummary[]
   // Rafraîchit la liste de missions du shell après une sauvegarde directe
-  // d'une mission depuis ce panneau (toggle de la matrice, génération,
+  // d'une mission depuis ce panneau (liaison d'une activité, génération,
   // suppression d'une spécification) — même rôle que onMissionsChanged
   // dans ProductsScreen.tsx (ex. after handleLinkMission).
   onMissionsChanged: () => void
@@ -71,9 +64,9 @@ interface Props {
 // liée (pour leur variante CIBLE uniquement, voir activityRows ci-dessous)
 // — même patron que KpiMissionImpact.tsx (ProductsScreen.tsx, vue
 // 'impact'), mais en état local indépendant : ce panneau sauvegarde
-// directement une mission dès qu'une de ses activités change (toggle de
-// la matrice, génération), jamais via l'autosave de ProductsScreen (qui ne
-// porte que sur le produit).
+// directement une mission dès qu'une de ses activités change (liaison
+// depuis la carte d'une spécification), jamais via l'autosave de
+// ProductsScreen (qui ne porte que sur le produit).
 export function ProductSpecVVPanel({
   product,
   onChange,
@@ -93,12 +86,12 @@ export function ProductSpecVVPanel({
   const [missionsError, setMissionsError] = useState<string | null>(null)
   const [mutationError, setMutationError] = useState<string | null>(null)
 
-  const [generating, setGenerating] = useState(false)
-  const [generateError, setGenerateError] = useState<string | null>(null)
-  const [generateNotConfigured, setGenerateNotConfigured] = useState(false)
-  const [generateRateLimited, setGenerateRateLimited] = useState(false)
-  const [generateInfo, setGenerateInfo] = useState<string | null>(null)
-  const [generateProgress, setGenerateProgress] = useState<string | null>(null)
+  // Générations exécutées par le shell (specGeneration.ts) : elles
+  // continuent si l'on quitte cet onglet ou l'écran Produits ; progression
+  // et bilan s'affichent dans le bandeau global.
+  const generation = useSpecGeneration()
+  const generating = generation.runningProductId !== null
+  const [exportError, setExportError] = useState<string | null>(null)
 
   // Versions toujours à jour du produit et des missions chargées, lues à
   // la FIN d'une génération (plusieurs appels LLM, jusqu'à quelques
@@ -254,9 +247,24 @@ export function ProductSpecVVPanel({
     [...rowsBySpec].map(([specId, rows]) => [specId, rows.map((r) => ({ name: r.activity.name, actorName: r.actorName }))]),
   )
 
-  function applyGenerated(baseline: ProductCollections, computed: ProductCollections) {
-    onChange(applyProductChanges(productRef.current, baseline, computed))
-  }
+  // Liens posés par une génération terminée (même si elle a été lancée
+  // ailleurs) : reportés sur les missions chargées ici, pour que les cartes
+  // affichent aussitôt leurs activités sans recharger les missions.
+  const { subscribe } = generation
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.productId !== product.id) return
+        const validSpecIds = new Set(event.after.specifications.map((s) => s.id))
+        setMissionProjects((prev) =>
+          prev.map((p) => {
+            const links = event.links.get(p.id)
+            return links ? withTraceLinks(p, links, validSpecIds) : p
+          }),
+        )
+      }),
+    [subscribe, product.id],
+  )
 
   async function saveMissionProject(updated: Project) {
     const saved = await api.saveProject(updated)
@@ -270,81 +278,28 @@ export function ProductSpecVVPanel({
   // spécification, quelle que soit leur origine) et `handleAnalyzeImpact`
   // (bandeau d'impact, SEULEMENT le delta des missions en attente — voir
   // pendingImpactDelta) — seule la liste d'activités envoyée au LLM change.
-  // Chaîne complète SSS → User Stories Gherkin → tests V&V (specPipeline.
-  // ts), la même que celle déclenchée automatiquement à la génération de
-  // la Cible d'une mission liée (ProjectShell.tsx).
-  async function generateSss(rows: ActivityRow[]) {
+  // Chaîne complète SSS → User Stories Gherkin → tests V&V, exécutée par le
+  // shell (voir specGeneration.ts) ; toute (re)génération vaut analyse
+  // faite : la liste des missions en attente de revue est vidée.
+  function generateSss(rows: ActivityRow[]) {
     if (rows.length === 0) return
-    setGenerating(true)
-    setGenerateError(null)
-    setGenerateNotConfigured(false)
-    setGenerateRateLimited(false)
-    setGenerateInfo(null)
-    setMutationError(null)
-    const baseline: ProductCollections = {
-      specifications: product.specifications,
-      userStories: product.userStories,
-      testScenarios: product.testScenarios,
-    }
-    try {
-      // Les spécifications déjà rédigées sont transmises comme contexte
-      // (existingSpecifications) : le LLM peut alors proposer la RÉVISION
-      // de l'une d'elles (revisesCode) plutôt qu'un doublon — voir
-      // mergeSpecDraftsAcrossMissions.ts.
-      const result = await runSpecPipeline({ product: baseline, rows, onProgress: setGenerateProgress })
-      const next = applyProductChanges(productRef.current, baseline, result)
-
-      // Persiste chaque mission dont au moins une activité a reçu un
-      // nouveau lien — union avec sa version la plus récente (une case de
-      // la matrice a pu être cochée pendant la génération), jamais un
-      // lien vers une spécification supprimée entre-temps.
-      const validSpecIds = new Set(next.specifications.map((s) => s.id))
-      for (const [missionId, links] of newTraceLinks(rows, result.activityRows)) {
-        const mp = missionProjectsRef.current.find((p) => p.id === missionId)
-        if (!mp?.target) continue
-        const updated = withTraceLinks(mp, links, validSpecIds)
-        if (updated !== mp) await saveMissionProject(updated)
-      }
-
-      // Toute (re)génération — déclenchée depuis le bandeau d'impact ou
-      // depuis le bouton habituel — vaut analyse faite : la liste des
-      // missions en attente de revue est vidée, qu'une révision ait
-      // effectivement été proposée ou non (l'absence de proposition est
-      // aussi une réponse : rien à changer).
-      onChange({ ...next, pendingImpactReviewMissionIds: [] })
-      if (result.stoppedBy === 'rate-limited') setGenerateRateLimited(true)
-      setGenerateInfo(describePipelineResult(result))
-    } catch (e) {
-      switch (classifyGenerationError(e)) {
-        case 'not-configured':
-          setGenerateNotConfigured(true)
-          break
-        case 'rate-limited':
-          setGenerateRateLimited(true)
-          break
-        default:
-          setGenerateError(String(e))
-      }
-    } finally {
-      setGenerating(false)
-      setGenerateProgress(null)
-    }
+    generation.start({ kind: 'activities', productId: product.id, rows }, `Produit « ${product.name} »`)
   }
 
   // Bouton général "Proposer les SSS…" : TOUTES les activités sans
   // spécification, parmi TOUTES les missions liées au produit — inchangé
   // par rapport à avant ce lot, reste le filet de sécurité qui couvre
   // aussi les trous non liés à une liaison/déliaison récente.
-  async function handleGenerateSss() {
-    await generateSss(activityRows.filter((r) => r.activity.traceLinks.length === 0))
+  function handleGenerateSss() {
+    generateSss(activityRows.filter((r) => r.activity.traceLinks.length === 0))
   }
 
   // Bandeau d'impact (mission(s) récemment liée(s)) : seulement le DELTA
   // réellement nouveau par rapport aux autres missions déjà liées (voir
   // pendingImpactDelta) — demande explicite, pas le même ensemble que le
   // bouton général ci-dessus.
-  async function handleAnalyzeImpact() {
-    await generateSss(pendingImpactDeltaRows)
+  function handleAnalyzeImpact() {
+    generateSss(pendingImpactDeltaRows)
   }
 
   function addSpec() {
@@ -451,7 +406,7 @@ export function ProductSpecVVPanel({
       {!demoMissionProjects && linkedMissions.length === 0 && (
         <p className="placeholder">
           Aucune mission rattachée à ce produit pour l'instant — rattachez-en au moins une (section « Missions
-          rattachées », onglet Stratégie) pour générer des spécifications ou utiliser la matrice de traçabilité.
+          rattachées », onglet Stratégie) pour générer des spécifications et les relier à leurs activités.
         </p>
       )}
       {pendingImpactMissions.length > 0 && (
@@ -526,7 +481,7 @@ export function ProductSpecVVPanel({
           activité Cible parmi les missions liées) — placé ici (avant les
           sous-onglets, pas dans celui "Spécifications" seulement) pour
           rester visible même si l'utilisateur est sur "Tests V&V" ou
-          "Matrice de traçabilité" quand il clique sur le bandeau
+          "User Stories" quand il clique sur le bandeau
           ci-dessus. Signalement utilisateur : le bouton restait grisé
           sans aucune explication juste après avoir lié une mission. */}
       {!loadingMissions && !missionsError && linkedMissions.length > 0 && activityRows.length === 0 && (
@@ -537,6 +492,30 @@ export function ProductSpecVVPanel({
         </p>
       )}
 
+      {/* Export de TOUTES les exigences du produit : cumul des missions
+          rattachées (demande utilisateur), avec pour chacune ses missions
+          et activités d'origine. */}
+      <div className="specs-toolbar">
+        <button
+          type="button"
+          onClick={() => {
+            setExportError(null)
+            exportSpecsToExcel({
+              title: `Spécifications - ${product.name}`,
+              scope: `Produit « ${product.name} » — cumul des missions rattachées${linkedMissions.length > 0 ? ` : ${linkedMissions.map((m) => m.name).join(', ')}` : ''}`,
+              specifications: product.specifications,
+              userStories: product.userStories,
+              testScenarios: product.testScenarios,
+              rowsBySpec,
+            }).catch((e) => setExportError(String(e)))
+          }}
+          disabled={product.specifications.length === 0}
+        >
+          Exporter les spécifications (Excel)
+        </button>
+        {exportError && <span className="error">{exportError}</span>}
+      </div>
+
       <nav className="tabs subtabs">
         <button type="button" className={subTab === 'specifications' ? 'active' : ''} onClick={() => setSubTab('specifications')}>
           Spécifications
@@ -546,12 +525,6 @@ export function ProductSpecVVPanel({
         </button>
         <button type="button" className={subTab === 'tests' ? 'active' : ''} onClick={() => setSubTab('tests')}>
           Tests V&V{product.testScenarios.length > 0 ? ` (${product.testScenarios.length})` : ''}
-        </button>
-        <button type="button" className={subTab === 'matrix' ? 'active' : ''} onClick={() => setSubTab('matrix')}>
-          Matrice de traçabilité
-          {product.specifications.length > 0
-            ? ` (${product.specifications.filter((s) => product.testScenarios.some((t) => t.specificationId === s.id)).length}/${product.specifications.length} couvertes)`
-            : ''}
         </button>
       </nav>
 
@@ -573,24 +546,9 @@ export function ProductSpecVVPanel({
               )}
             </button>
           </div>
-          {generateNotConfigured && (
-            <div className="nl-warning">
-              Génération indisponible : aucune clé API n'est configurée. Ouvrez <strong>Paramètres</strong> en bas
-              de la barre latérale pour en saisir une, ou ajoutez les spécifications manuellement ci-dessous.
-            </div>
-          )}
-          {generateRateLimited && (
-            <div className="nl-warning">
-              Le fournisseur LLM limite temporairement le nombre d'appels (429) — réessayez dans quelques instants,
-              ou changez de fournisseur depuis <strong>Paramètres</strong> si cela persiste.
-            </div>
-          )}
-          {!generateNotConfigured && !generateInfo && unspecifiedCount === 0 && activityRows.length > 0 && (
+          {unspecifiedCount === 0 && activityRows.length > 0 && (
             <p className="generate-info">Toutes les activités (Cible) des missions liées ont déjà une spécification liée.</p>
           )}
-          {generateProgress && <p className="generate-info">{generateProgress}</p>}
-          {generateError && <p className="error">{generateError}</p>}
-          {generateInfo && <p className="generate-info">{generateInfo}</p>}
 
           <SpecificationList
             specifications={product.specifications}
@@ -604,6 +562,10 @@ export function ProductSpecVVPanel({
             onAdd={addSpec}
             onNavigate={navigate}
             onOpenMission={onOpenMission}
+            linkableRows={demoMissionProjects ? undefined : activityRows}
+            onToggleLink={
+              demoMissionProjects ? undefined : (row, specId) => handleToggleTraceLink(row.missionId, row.activity.id, specId)
+            }
           />
         </section>
       )}
@@ -616,8 +578,9 @@ export function ProductSpecVVPanel({
           activitiesBySpec={activitiesBySpec}
           tracedByLabels={new Map([...rowsBySpec].map(([specId, rows]) => [specId, rows.map(activityLabel)]))}
           onChange={(patch) => onChange({ ...productRef.current, ...patch })}
-          onGenerated={applyGenerated}
           onNavigate={navigate}
+          productId={product.id}
+          generationLabel={`Produit « ${product.name} »`}
         />
       )}
 
@@ -627,27 +590,12 @@ export function ProductSpecVVPanel({
           userStories={product.userStories}
           testScenarios={product.testScenarios}
           onTestScenariosChange={(testScenarios) => onChange({ ...productRef.current, testScenarios })}
-          onGenerated={applyGenerated}
           onNavigate={navigate}
+          productId={product.id}
+          generationLabel={`Produit « ${product.name} »`}
         />
       )}
 
-      {subTab === 'matrix' && (
-        <section>
-          {loadingMissions ? (
-            <p>Chargement des missions…</p>
-          ) : (
-            <TraceabilityMatrix
-              specifications={product.specifications}
-              userStories={product.userStories}
-              onNavigate={navigate}
-              testScenarios={product.testScenarios}
-              activityRows={activityRows}
-              onToggle={handleToggleTraceLink}
-            />
-          )}
-        </section>
-      )}
     </div>
   )
 }

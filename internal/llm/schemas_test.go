@@ -1,6 +1,9 @@
 package llm
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Vérifie que les 4 tableaux racine toujours sérialisés par DraftProcess
 // (Actors/Phases/Activities/Interactions, sans omitempty côté Go) sont
@@ -96,5 +99,20 @@ func TestToAnthropicTool_ForwardsRequired(t *testing.T) {
 	got := tool.OfTool.InputSchema.Required
 	if len(got) != 2 || got[0] != "foo" || got[1] != "bar" {
 		t.Errorf("InputSchema.Required = %v, want [foo bar]", got)
+	}
+}
+
+// Le "afin de" d'une User Story doit rester vérifiable même si le prompt
+// est personnalisé : l'exigence est aussi portée par le schéma de l'outil.
+func TestProposeUserStoriesToolSpec_SoThatMustBeVerifiable(t *testing.T) {
+	spec := proposeUserStoriesToolSpec()
+	story := spec.Properties["userStories"].(map[string]any)["items"].(map[string]any)
+	soThat, ok := story["properties"].(map[string]any)["soThat"].(map[string]any)
+	if !ok {
+		t.Fatalf("soThat sans schéma détaillé : %#v", story["properties"])
+	}
+	desc, _ := soThat["description"].(string)
+	if !strings.Contains(desc, "VÉRIFIABLE") || !strings.Contains(desc, "critère d'acceptation") {
+		t.Fatalf("description de soThat sans exigence de vérifiabilité : %q", desc)
 	}
 }

@@ -3,10 +3,10 @@ import type { Product, Project, Specification } from '../../api/types'
 import { Spinner } from '../../components/Spinner'
 import { nextCode } from './codes'
 import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
-import { applyProductChanges, type ProductCollections } from './specPipeline'
+import { exportSpecsToExcel } from './exportSpecs'
+import type { ProductCollections } from './specPipeline'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
-import { TraceabilityMatrix } from './TraceabilityMatrix'
 import { mergeScoped, type SpecVVItemKind } from './traceability'
 import { useProductAutosave } from './useProductAutosave'
 import { useTraceFocus } from './useTraceFocus'
@@ -28,7 +28,7 @@ interface Props {
   // Après chaque sauvegarde du produit depuis cet onglet (rafraîchit la
   // liste du shell).
   onProductSaved: () => void
-  // Modifie la mission elle-même (liens de traçabilité de la matrice) —
+  // Modifie la mission elle-même (liens activité ↔ spécification) —
   // passe par l'état et la sauvegarde automatique du shell, jamais par un
   // enregistrement direct qui serait écrasé par le prochain autosave.
   onProjectChange: (project: Project) => void
@@ -51,7 +51,7 @@ interface Props {
 }
 
 // Onglet "Spécifications et VV" d'une mission : les SSS, User Stories
-// Gherkin, tests V&V et la matrice du PRODUIT, restreints à ce que trace
+// Gherkin et tests V&V du PRODUIT, restreints à ce que trace
 // la Cible de cette mission — pour travailler les exigences sans quitter la
 // mission. Le produit reste la seule source : tout ce qui est modifié ici
 // y est enregistré (sauvegarde automatique), visible aussitôt dans l'écran
@@ -75,8 +75,9 @@ export function MissionSpecsPanel({
   const { subTab, setSubTab, navigate } = useTraceFocus()
   // Spécifications ajoutées à la main dans cet onglet : pas encore tracées
   // par une activité, elles resteraient sinon invisibles ici jusqu'à leur
-  // première case cochée dans la matrice.
+  // première liaison à une activité (depuis sa carte).
   const [addedSpecIds, setAddedSpecIds] = useState<string[]>([])
+  const [exportError, setExportError] = useState<string | null>(null)
 
   if (!project.productId) {
     return (
@@ -141,14 +142,6 @@ export function MissionSpecsPanel({
     update(next)
   }
 
-  // Résultat d'une génération (onglets User Stories / Tests) : ajouts et
-  // remplacements seulement, jamais de suppression — la vue restreinte
-  // peut servir de base sans risque pour le reste du produit.
-  function applyGenerated(baseline: ProductCollections, computed: ProductCollections) {
-    const latest = draftRef.current
-    if (latest) update(applyProductChanges(latest, baseline, computed))
-  }
-
   function addSpec() {
     const latest = draftRef.current
     if (!latest) return
@@ -211,7 +204,8 @@ export function MissionSpecsPanel({
     })
   }
 
-  const coveredCount = scoped.specifications.filter((s) => scoped.testScenarios.some((t) => t.specificationId === s.id)).length
+  // Spécifications du produit hors de cette mission (reprises possibles).
+  const otherSpecs = draft.specifications.filter((s) => !scopedSpecIds.has(s.id))
 
   return (
     <div className="editor mission-specs">
@@ -224,9 +218,25 @@ export function MissionSpecsPanel({
         <span className="mission-specs-save" aria-live="polite">
           {readOnly ? 'Démonstration — non enregistré' : saving ? 'Enregistrement…' : saveError ? `Échec : ${saveError}` : ''}
         </span>
+        <button
+          type="button"
+          onClick={() => {
+            setExportError(null)
+            exportSpecsToExcel({
+              title: `Spécifications - ${project.name}`,
+              scope: `Mission « ${project.name} » (Cible) — produit « ${draft.name} »`,
+              ...scoped,
+              rowsBySpec,
+            }).catch((e) => setExportError(String(e)))
+          }}
+          disabled={scoped.specifications.length === 0}
+        >
+          Exporter les spécifications (Excel)
+        </button>
         <button type="button" onClick={() => onOpenProduct('specifications')}>
           Ouvrir dans le produit
         </button>
+        {exportError && <span className="error">{exportError}</span>}
       </div>
 
       <nav className="tabs subtabs">
@@ -239,16 +249,12 @@ export function MissionSpecsPanel({
         <button type="button" className={subTab === 'tests' ? 'active' : ''} onClick={() => setSubTab('tests')}>
           Tests V&V{scoped.testScenarios.length > 0 ? ` (${scoped.testScenarios.length})` : ''}
         </button>
-        <button type="button" className={subTab === 'matrix' ? 'active' : ''} onClick={() => setSubTab('matrix')}>
-          Matrice de traçabilité
-          {scoped.specifications.length > 0 ? ` (${coveredCount}/${scoped.specifications.length} couvertes)` : ''}
-        </button>
       </nav>
 
-      {/* Pendant la chaîne de génération (qui relit puis enregistre le
-          produit à la fin), l'édition est suspendue : une modification faite
-          entre-temps serait écrasée par son enregistrement. */}
-      <fieldset className="mission-specs-body" disabled={generating || readOnly}>
+      {/* Visite guidée : lecture seule. Pendant une génération, l'édition
+          reste possible : le résultat est fusionné au produit enregistré et
+          le brouillon de cet onglet y est rebasé (useProductAutosave). */}
+      <fieldset className="mission-specs-body" disabled={readOnly}>
         {subTab === 'specifications' && (
           <section>
             <div className="nl-actions">
@@ -282,7 +288,33 @@ export function MissionSpecsPanel({
               onAdd={addSpec}
               onNavigate={navigate}
               emptyMessage="Aucune spécification tracée par la Cible de cette mission pour l'instant."
+              linkableRows={activityRows}
+              onToggleLink={(row, specId) => toggleTraceLink(row.missionId, row.activity.id, specId)}
             />
+            {/* Reprendre une exigence déjà rédigée pour une autre mission du
+                produit (ce que permettait la matrice, retirée) : elle
+                apparaît ici, il reste à la relier à une activité. */}
+            {otherSpecs.length > 0 && (
+              <div className="item-add">
+                <select
+                  aria-label="Reprendre une spécification du produit"
+                  value=""
+                  onChange={(e) => {
+                    const id = e.target.value
+                    if (!id) return
+                    setAddedSpecIds((prev) => [...prev, id])
+                    navigate('specifications', id)
+                  }}
+                >
+                  <option value="">Reprendre une spécification du produit (autre mission)…</option>
+                  {otherSpecs.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.text.length > 90 ? `${s.text.slice(0, 90)}…` : s.text}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </section>
         )}
 
@@ -298,8 +330,9 @@ export function MissionSpecsPanel({
             }
             tracedByLabels={new Map([...rowsBySpec].map(([specId, rows]) => [specId, rows.map(activityLabel)]))}
             onChange={updateCollections}
-            onGenerated={applyGenerated}
             onNavigate={navigate}
+            productId={draft.id}
+            generationLabel={`Mission « ${project.name} »`}
           />
         )}
 
@@ -309,28 +342,12 @@ export function MissionSpecsPanel({
             userStories={scoped.userStories}
             testScenarios={scoped.testScenarios}
             onTestScenariosChange={(testScenarios) => updateCollections({ testScenarios })}
-            onGenerated={applyGenerated}
             onNavigate={navigate}
+            productId={draft.id}
+            generationLabel={`Mission « ${project.name} »`}
           />
         )}
 
-        {subTab === 'matrix' && (
-          <section>
-            {/* Colonnes : TOUTES les spécifications du produit, pour pouvoir
-                relier une activité de cette mission à une exigence déjà
-                rédigée pour une autre mission. */}
-            <TraceabilityMatrix
-              specifications={draft.specifications}
-              userStories={draft.userStories}
-              testScenarios={draft.testScenarios}
-              activityRows={activityRows}
-              onToggle={toggleTraceLink}
-              // Une SSS d'une autre mission n'a pas de carte dans cet
-              // onglet : elle s'ouvre dans le produit.
-              onNavigate={(tab, id) => (scopedSpecIds.has(id) ? navigate(tab, id) : onOpenProduct(tab, id))}
-            />
-          </section>
-        )}
       </fieldset>
     </div>
   )

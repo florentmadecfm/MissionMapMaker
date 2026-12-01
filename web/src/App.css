@@ -1972,6 +1972,14 @@ button.activity-link:hover:not(:disabled) {
   }
 }
 
+.specs-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+
 /* Onglet "Spécifications et VV" d'une mission (MissionSpecsPanel.tsx). */
 .mission-specs-header {
   display: flex;
@@ -2003,84 +2011,39 @@ button.activity-link:hover:not(:disabled) {
   min-width: 0;
 }
 
-/* ---------- Matrice de traçabilité ---------- */
-
-.matrix-scroll {
-  overflow-x: auto;
-  max-width: 100%;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.trace-matrix {
-  border-collapse: collapse;
-  font-size: 0.85rem;
-  width: 100%;
-}
-
-.trace-matrix th,
-.trace-matrix td {
-  border-bottom: 1px solid var(--color-border);
-  border-right: 1px solid var(--color-border);
-  padding: 0.5rem 0.7rem;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.trace-matrix th:last-child,
-.trace-matrix td:last-child {
-  border-right: none;
-}
-
-.trace-matrix thead th {
-  background: var(--color-surface-muted);
-  font-weight: 600;
+/* Liaison activité ↔ spécification depuis la carte SSS
+   (SpecificationList.tsx), qui remplace la matrice de traçabilité. */
+.trace-coverage {
+  margin: 0 0 0.6rem;
+  font-size: 0.8rem;
   color: var(--color-text-muted);
 }
 
-.coverage-badge {
+.activity-link-group {
   display: inline-flex;
   align-items: center;
-  gap: 0.2rem;
-  margin-top: 0.2rem;
-  margin-right: 0.25rem;
-  padding: 0.05rem 0.4rem;
-  border-radius: 999px;
-  font-size: 0.68rem;
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: normal;
 }
 
-.coverage-badge.covered {
-  color: var(--color-success);
-  background: var(--color-success-bg);
+.activity-link-group button.activity-link {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
-.coverage-badge.uncovered {
-  color: var(--color-danger);
-  background: var(--color-danger-bg);
-}
-
-.trace-matrix tbody th {
-  text-align: left;
-  background: var(--color-surface-muted);
-  font-weight: 500;
-}
-
-/* Nom de la mission d'origine de chaque ligne (ProductSpecVVPanel.tsx,
-   matrice agrégée sur toutes les missions rattachées au produit) — en
-   retrait sous le nom de l'activité, jamais sur la même ligne (déjà
-   dense avec autant de colonnes que de spécifications). */
-.trace-matrix-mission {
-  display: block;
-  font-size: 0.72rem;
-  font-weight: 400;
+button.activity-unlink {
+  padding: 0.05rem 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  border-radius: 0 4px 4px 0;
+  border-left: none;
   color: var(--color-text-muted);
 }
 
-.trace-matrix tbody tr:hover td {
-  background: var(--color-primary-bg);
+.editor select.activity-link-select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 22rem;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.35rem;
 }
 
 /* ---------- Vue par acteur ---------- */

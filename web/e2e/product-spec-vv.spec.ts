@@ -66,23 +66,22 @@ test('spécifications/tests/traçabilité se gèrent depuis Produits, agrégés 
     await specTextarea.fill('Le système doit confirmer la commande en moins de 5 secondes.')
     await page.waitForTimeout(1200) // autosave débouncée (ProductsScreen.tsx)
 
-    // Matrice de traçabilité : les deux missions liées apparaissent,
-    // chacune avec son activité Cible.
-    await page.locator('.tabs.subtabs button', { hasText: 'Matrice de traçabilité' }).click()
-    const matrix = page.locator('.trace-matrix')
-    await expect(matrix).toBeVisible()
-    const row1 = matrix.locator('tbody tr', { hasText: 'Accueillir (mission 1)' })
-    const row2 = matrix.locator('tbody tr', { hasText: 'Servir (mission 2)' })
-    await expect(row1).toBeVisible()
-    await expect(row2).toBeVisible()
-    await expect(row1.locator('.trace-matrix-mission')).toHaveText(mission1Name)
-    await expect(row2.locator('.trace-matrix-mission')).toHaveText(mission2Name)
-
-    // Coche la traçabilité pour les DEUX missions — cochage optimiste
-    // (handleToggleTraceLink, ProductSpecVVPanel.tsx), confirmé/persisté
-    // par une sauvegarde DIRECTE de la mission concernée juste après.
-    await row1.locator('input[type="checkbox"]').check()
-    await row2.locator('input[type="checkbox"]').check()
+    // Liaison depuis la carte de la spécification (la matrice de
+    // traçabilité a été retirée à la demande de l'utilisateur) : les
+    // activités Cible des DEUX missions liées sont proposées, chacune avec
+    // le nom de sa mission ; les relier toutes les deux. Enregistrement
+    // optimiste puis direct de la mission concernée (handleToggleTraceLink,
+    // ProductSpecVVPanel.tsx).
+    await expect(page.locator('.trace-matrix')).toHaveCount(0)
+    const card = page.locator('.spec-card').first()
+    const linkSelect = card.getByLabel('Relier une activité')
+    await expect(linkSelect.locator('option', { hasText: `Accueillir (mission 1) — Client (${mission1Name})` })).toHaveCount(1)
+    await expect(linkSelect.locator('option', { hasText: `Servir (mission 2) — Serveur (${mission2Name})` })).toHaveCount(1)
+    await linkSelect.selectOption({ label: `Accueillir (mission 1) — Client (${mission1Name})` })
+    await expect(card.locator('.trace-links')).toContainText('Accueillir (mission 1) — Client')
+    await card.getByLabel('Relier une activité').selectOption({ label: `Servir (mission 2) — Serveur (${mission2Name})` })
+    await expect(card.locator('.trace-links')).toContainText('Servir (mission 2) — Serveur')
+    await expect(page.locator('.trace-coverage')).toContainText('1 reliée à une activité')
     await page.waitForTimeout(800)
 
     const updated1 = await apiGetProject(mission1.id)
