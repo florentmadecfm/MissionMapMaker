@@ -62,8 +62,29 @@ jobs:
       - working-directory: web
         run: npm run build
       - run: go build -o bin/pulse-missionmap-e2e ./cmd/server
-      - working-directory: web
-        run: npx playwright install --with-deps chromium
+      # Chromium + ses dépendances système (paquets apt, dont des polices).
+      # Les miroirs Ubuntu échouent parfois plusieurs minutes d'affilée
+      # (timeouts sur archive/security.ubuntu.com, vu sur main le
+      # 2026-12-01 après le merge de la PR #113, alors que la même étape
+      # avait réussi en 15 s deux minutes plus tôt) : apt retente chaque
+      # téléchargement et abandonne vite un miroir muet, et l'installation
+      # entière est retentée jusqu'à 3 fois, espacées, avant d'échouer.
+      - name: Installer Chromium pour Playwright (avec nouvelles tentatives)
+        working-directory: web
+        timeout-minutes: 20
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-retries > /dev/null
+          for attempt in 1 2 3; do
+            if npx playwright install --with-deps chromium; then
+              exit 0
+            fi
+            echo "::warning::Installation de Chromium échouée (tentative $attempt/3)"
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 60))
+            fi
+          done
+          exit 1
       - working-directory: web
         run: npm run e2e
       - name: Rapport Playwright (si échec)
