@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { api } from '../../api/client'
-import { classifyGenerationError } from '../../api/generationErrors'
-import type { Specification, TestScenario, TestStep } from '../../api/types'
+import type { GherkinUserStory, Specification, TestScenario, TestStep } from '../../api/types'
+import { LinesTextarea } from '../../components/LinesTextarea'
 import { ListFilterInput } from '../../components/ListFilterInput'
 import { Spinner } from '../../components/Spinner'
-import { mergeTestScenarioDrafts } from './mergeTestScenarioDrafts'
+import { nextCode } from './codes'
+import { describePipelineResult, generateTestsFor, type ProductCollections } from './specPipeline'
 
 function newId(prefix: string) {
   return `${prefix}_${crypto.randomUUID().slice(0, 8)}`
@@ -33,8 +33,14 @@ function suggestionsFor<T>(items: T[], fields: (item: T) => string[]): string[] 
 
 interface Props {
   specifications: Specification[]
+  // User Stories Gherkin du produit : un test peut cibler l'une d'elles
+  // (TestScenario.userStoryId) plutôt que la SSS entière.
+  userStories: GherkinUserStory[]
   testScenarios: TestScenario[]
   onTestScenariosChange: (next: TestScenario[]) => void
+  // Résultat d'une génération, à fusionner dans la version la plus récente
+  // du produit (voir UserStoriesPanel.tsx, même contrat).
+  onGenerated: (baseline: ProductCollections, computed: ProductCollections) => void
 }
 
 // Sous-onglet "Tests V&V" de ProductSpecVVPanel.tsx : scénarios de test de
@@ -49,58 +55,63 @@ interface Props {
 // ce composant ne modifie donc plus que `testScenarios`, jamais
 // `specifications` (en lecture seule ici, pour le libellé/la sélection de
 // la spécification liée).
-export function TestScenariosPanel({ specifications, testScenarios, onTestScenariosChange }: Props) {
+export function TestScenariosPanel({ specifications, userStories, testScenarios, onTestScenariosChange, onGenerated }: Props) {
   const [generating, setGenerating] = useState(false)
-  const [generateError, setGenerateError] = useState<string | null>(null)
+  const [progress, setProgress] = useState<string | null>(null)
   const [generateNotConfigured, setGenerateNotConfigured] = useState(false)
   const [generateRateLimited, setGenerateRateLimited] = useState(false)
   const [generateInfo, setGenerateInfo] = useState<string | null>(null)
   const [testFilter, setTestFilter] = useState('')
 
   const sssSpecs = specifications.filter((s) => s.type === 'StakeholderNeed')
-  const specsWithoutTest = sssSpecs.filter((s) => !testScenarios.some((t) => t.specificationId === s.id))
+  // "Pour chaque SSS et chaque User Story, les tests associés" : une SSS
+  // sans test de son propre niveau (hors tests de ses User Stories) et une
+  // User Story sans aucun test sont deux manques distincts, comblés par le
+  // même bouton.
+  const specsWithoutTest = sssSpecs.filter((s) => !testScenarios.some((t) => t.specificationId === s.id && !t.userStoryId))
+  const storiesWithoutTest = userStories.filter(
+    (us) => sssSpecs.some((s) => s.id === us.specificationId) && !testScenarios.some((t) => t.userStoryId === us.id),
+  )
+  const gapCount = specsWithoutTest.length + storiesWithoutTest.length
+  const storyCode = (id?: string) => (id ? userStories.find((us) => us.id === id)?.code ?? '' : '')
   const filteredScenarios = filterByQuery(testScenarios, testFilter, (t) => {
     const linkedSpec = specifications.find((s) => s.id === t.specificationId)
-    return [t.code, t.title, linkedSpec?.code ?? '', linkedSpec?.text ?? '']
+    return [t.code, t.title, linkedSpec?.code ?? '', linkedSpec?.text ?? '', storyCode(t.userStoryId)]
   })
   // Suggestions plus courtes que le filtre (code/titre/code de spec liée,
   // jamais le texte complet de l'exigence liée) — voir la même remarque
   // dans ProductSpecVVPanel.tsx.
   const testSuggestions = suggestionsFor(testScenarios, (t) => {
     const linkedSpec = specifications.find((s) => s.id === t.specificationId)
-    return [t.code, t.title, linkedSpec?.code ?? '']
+    return [t.code, t.title, linkedSpec?.code ?? '', storyCode(t.userStoryId)]
   })
 
   async function handleGenerateTests() {
-    if (specsWithoutTest.length === 0) return
+    if (gapCount === 0) return
+    const baseline: ProductCollections = { specifications, userStories, testScenarios }
     setGenerating(true)
-    setGenerateError(null)
     setGenerateNotConfigured(false)
     setGenerateRateLimited(false)
     setGenerateInfo(null)
     try {
-      const specRefs = specsWithoutTest.map((s) => ({ code: s.code, text: s.text }))
-      const drafts = await api.generateTestScenarios(specRefs)
-      const result = mergeTestScenarioDrafts(specifications, testScenarios, drafts)
-      onTestScenariosChange(result.testScenarios)
-      const parts = [`${result.addedCount} scénario${result.addedCount > 1 ? 's' : ''} de test proposé${result.addedCount > 1 ? 's' : ''}`]
-      if (result.unmatchedSpecifications.length > 0) {
-        parts.push(`${result.unmatchedSpecifications.length} spécification(s) non reconnue(s) : ${result.unmatchedSpecifications.join(', ')}`)
+      const result = await generateTestsFor({
+        ...baseline,
+        specIds: specsWithoutTest.map((s) => s.id),
+        storyIds: new Set(storiesWithoutTest.map((us) => us.id)),
+        onProgress: setProgress,
+      })
+      if (result.addedTestCount > 0) {
+        onGenerated(baseline, { specifications, userStories, testScenarios: result.testScenarios })
       }
-      setGenerateInfo(parts.join(' — '))
-    } catch (e) {
-      switch (classifyGenerationError(e)) {
-        case 'not-configured':
-          setGenerateNotConfigured(true)
-          break
-        case 'rate-limited':
-          setGenerateRateLimited(true)
-          break
-        default:
-          setGenerateError(String(e))
+      if (result.stoppedBy === 'not-configured' && result.addedTestCount === 0) {
+        setGenerateNotConfigured(true)
+        return
       }
+      if (result.stoppedBy === 'rate-limited') setGenerateRateLimited(true)
+      setGenerateInfo(describePipelineResult(result))
     } finally {
       setGenerating(false)
+      setProgress(null)
     }
   }
 
@@ -108,10 +119,11 @@ export function TestScenariosPanel({ specifications, testScenarios, onTestScenar
     if (sssSpecs.length === 0) return
     const scenario: TestScenario = {
       id: newId('test'),
-      code: `TC-${String(testScenarios.length + 1).padStart(3, '0')}`,
+      code: nextCode('TC', testScenarios.map((t) => t.code)),
       title: 'Nouveau scénario de test',
       specificationId: sssSpecs[0].id,
       steps: [{ action: '', expectedResult: '' }],
+      acceptanceCriteria: [],
       status: 'draft',
     }
     onTestScenariosChange([...testScenarios, scenario])
@@ -151,17 +163,18 @@ export function TestScenariosPanel({ specifications, testScenarios, onTestScenar
           type="button"
           className={`btn-primary${generating ? ' btn-loading' : ''}`}
           onClick={handleGenerateTests}
-          disabled={generating || specsWithoutTest.length === 0}
+          disabled={generating || gapCount === 0}
         >
           {generating ? (
             <>
               <Spinner /> Génération…
             </>
           ) : (
-            `Générer les scénarios de test pour les SSS sans test (IA)${specsWithoutTest.length > 0 ? ` (${specsWithoutTest.length})` : ''}`
+            `Générer les tests des SSS et User Stories sans test (IA)${gapCount > 0 ? ` (${gapCount})` : ''}`
           )}
         </button>
       </div>
+      {progress && <p className="generate-info">{progress}</p>}
       {generateNotConfigured && (
         <div className="nl-warning">
           Génération indisponible : aucune clé API n'est configurée. Ouvrez <strong>Paramètres</strong> en bas de
@@ -174,11 +187,10 @@ export function TestScenariosPanel({ specifications, testScenarios, onTestScenar
           changez de fournisseur depuis <strong>Paramètres</strong> si cela persiste.
         </div>
       )}
-      {!generateNotConfigured && !generateInfo && specsWithoutTest.length === 0 && sssSpecs.length > 0 && (
-        <p className="generate-info">Toutes les SSS ont déjà un scénario de test lié.</p>
+      {!generating && !generateNotConfigured && !generateInfo && gapCount === 0 && sssSpecs.length > 0 && (
+        <p className="generate-info">Toutes les SSS et User Stories ont déjà un scénario de test lié.</p>
       )}
       {sssSpecs.length === 0 && <p className="nl-hint">Aucune SSS pour l'instant : générez ou ajoutez d'abord des spécifications.</p>}
-      {generateError && <p className="error">{generateError}</p>}
       {generateInfo && <p className="generate-info">{generateInfo}</p>}
 
       {testScenarios.length > FILTER_THRESHOLD && (
@@ -195,6 +207,8 @@ export function TestScenariosPanel({ specifications, testScenarios, onTestScenar
         )}
         {filteredScenarios.map((scenario) => {
           const linkedSpec = specifications.find((s) => s.id === scenario.specificationId)
+          const specStories = userStories.filter((us) => us.specificationId === scenario.specificationId)
+          const linkedStory = scenario.userStoryId ? userStories.find((us) => us.id === scenario.userStoryId) : undefined
           return (
             <li key={scenario.id} className="spec-card">
               <div className="spec-card-meta">
@@ -210,12 +224,34 @@ export function TestScenariosPanel({ specifications, testScenarios, onTestScenar
                   placeholder="Titre du scénario"
                 />
                 <select
+                  aria-label="Spécification vérifiée"
                   value={scenario.specificationId}
-                  onChange={(e) => updateScenario(scenario.id, { specificationId: e.target.value })}
+                  onChange={(e) => {
+                    const specificationId = e.target.value
+                    // La User Story ciblée appartient à l'ancienne SSS : le
+                    // lien tombe (jamais une User Story d'une autre SSS).
+                    const keepStory = userStories.some(
+                      (us) => us.id === scenario.userStoryId && us.specificationId === specificationId,
+                    )
+                    updateScenario(scenario.id, { specificationId, userStoryId: keepStory ? scenario.userStoryId : undefined })
+                  }}
                 >
                   {specifications.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.code}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="User Story vérifiée"
+                  value={scenario.userStoryId ?? ''}
+                  onChange={(e) => updateScenario(scenario.id, { userStoryId: e.target.value || undefined })}
+                  disabled={specStories.length === 0 && !scenario.userStoryId}
+                >
+                  <option value="">— SSS entière —</option>
+                  {specStories.map((us) => (
+                    <option key={us.id} value={us.id}>
+                      {us.code}
                     </option>
                   ))}
                 </select>
@@ -236,6 +272,11 @@ export function TestScenariosPanel({ specifications, testScenarios, onTestScenar
               {linkedSpec && (
                 <p className="test-linked-spec">
                   Vérifie <strong>{linkedSpec.code}</strong> — {linkedSpec.text}
+                </p>
+              )}
+              {linkedStory && (
+                <p className="test-linked-spec">
+                  Vérifie <strong>{linkedStory.code}</strong> — {linkedStory.title}
                 </p>
               )}
               <textarea
@@ -279,6 +320,15 @@ export function TestScenariosPanel({ specifications, testScenarios, onTestScenar
               <button type="button" onClick={() => addStep(scenario.id)}>
                 + Ajouter une étape
               </button>
+              <label className="acceptance-criteria">
+                <span>Critères d'acceptation</span>
+                <LinesTextarea
+                  className="spec-text"
+                  value={scenario.acceptanceCriteria}
+                  placeholder="Un critère vérifiable par ligne (condition de succès du test)"
+                  onChange={(acceptanceCriteria) => updateScenario(scenario.id, { acceptanceCriteria })}
+                />
+              </label>
             </li>
           )
         })}

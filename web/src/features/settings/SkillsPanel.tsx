@@ -1,6 +1,6 @@
 import { PromptEditor, type PromptFieldDef } from './PromptEditor'
 
-// Les 7 skills correspondent exactement aux 7 capacités de génération
+// Les 8 skills correspondent exactement aux 8 capacités de génération
 // assistée exposées par le backend (internal/llm/prompts.go +
 // image_prompts.go, ADR-073/ADR-074 ; Phase 2 du plan Produit/Vision/KPI
 // pour visionRefinement/kpiSuggestions) : ce sont des emplacements fixes —
@@ -25,9 +25,16 @@ const SKILL_FIELDS: PromptFieldDef[] = [
     description: 'Propose des besoins partie prenante (SSS, format INCOSE) pour les activités du diagramme.',
   },
   {
+    key: 'userStory',
+    title: 'Construire les User Stories Gherkin',
+    description:
+      'Traduit chaque SSS en une ou plusieurs User Stories (En tant que / Je veux / Afin de) avec scénarios Gherkin en français — un nominal et des cas limites — et critères d’acceptation.',
+  },
+  {
     key: 'testScenario',
     title: 'Construire les scénarios de test',
-    description: 'Propose des scénarios de test de vérification/validation (V&V) pour les spécifications.',
+    description:
+      'Propose des scénarios de test de vérification/validation (V&V), avec critères d’acceptation, pour chaque spécification et chacune de ses User Stories.',
   },
   {
     key: 'painPointSolutions',

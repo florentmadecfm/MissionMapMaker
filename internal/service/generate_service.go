@@ -22,10 +22,18 @@ const generateTimeout = 90 * time.Second
 // un fournisseur externe, ce qui coûte du temps, des tokens et augmente le
 // risque de nouvelles limites de débit (cf. incident 429 Mistral).
 const (
-	maxTextLength   = 20000
-	maxActivityRefs = 300
-	maxSpecRefs     = 300
+	maxTextLength    = 20000
+	maxActivityRefs  = 300
+	maxSpecRefs      = 300
+	maxUserStoryRefs = 300
 )
+
+// longGenerateTimeout remplace generateTimeout pour les générations de User
+// Stories et de tests : leur réponse est nettement plus volumineuse (récit
+// + plusieurs scénarios Gherkin + critères par story, tests par story en
+// plus des tests par spécification), donc plus longue à produire, même
+// découpée en petits lots par l'appelant (specPipeline.ts).
+const longGenerateTimeout = 180 * time.Second
 
 // GenerateService encapsule le générateur LLM utilisé pour la génération
 // assistée. Il est mutable (protégé par un mutex) car le fournisseur, la
@@ -69,6 +77,10 @@ type GenerateService struct {
 	promptVisionRefinementContext string
 	promptKpiSuggestions          string
 	promptKpiSuggestionsContext   string
+	// promptUserStory/promptUserStoryContext : 8e paire personnalisable —
+	// traduction des SSS en User Stories Gherkin (GenerateUserStories).
+	promptUserStory        string
+	promptUserStoryContext string
 }
 
 // PromptInfo est le texte actuellement utilisé pour un skill ou un prompt
@@ -108,6 +120,10 @@ type PromptOverrides struct {
 	VisionRefinementContext string
 	KpiSuggestions          string
 	KpiSuggestionsContext   string
+	// UserStory/UserStoryContext : 8e paire personnalisable, voir les
+	// champs correspondants sur GenerateService.
+	UserStory        string
+	UserStoryContext string
 }
 
 // PromptSet est l'état actuel (texte effectif + personnalisé ou non) des 4
@@ -125,6 +141,8 @@ type PromptSet struct {
 	VisionRefinementContext   PromptInfo
 	KpiSuggestions            PromptInfo
 	KpiSuggestionsContext     PromptInfo
+	UserStory                 PromptInfo
+	UserStoryContext          PromptInfo
 }
 
 // effectiveSystemPrompt concatène la couche "Prompt" (contexte + objectif)
@@ -218,6 +236,8 @@ func (s *GenerateService) SetPrompts(overrides PromptOverrides) {
 	s.promptVisionRefinementContext = overrides.VisionRefinementContext
 	s.promptKpiSuggestions = overrides.KpiSuggestions
 	s.promptKpiSuggestionsContext = overrides.KpiSuggestionsContext
+	s.promptUserStory = overrides.UserStory
+	s.promptUserStoryContext = overrides.UserStoryContext
 }
 
 // Prompts renvoie l'état actuel (texte effectif + personnalisé ou non) des
@@ -238,6 +258,8 @@ func (s *GenerateService) Prompts() PromptSet {
 		VisionRefinementContext:   resolvePrompt(s.promptVisionRefinementContext, llm.DefaultVisionRefinementContextPrompt),
 		KpiSuggestions:            resolvePrompt(s.promptKpiSuggestions, llm.DefaultKpiSuggestionsPrompt),
 		KpiSuggestionsContext:     resolvePrompt(s.promptKpiSuggestionsContext, llm.DefaultKpiSuggestionsContextPrompt),
+		UserStory:                 resolvePrompt(s.promptUserStory, llm.DefaultUserStoryPrompt),
+		UserStoryContext:          resolvePrompt(s.promptUserStoryContext, llm.DefaultUserStoryContextPrompt),
 	}
 }
 
@@ -278,7 +300,9 @@ func (s *GenerateService) GenerateSpecifications(ctx context.Context, activities
 	return generator.GenerateSpecifications(ctx, activities, existingSpecifications, effectiveSystemPrompt(prompts.SpecificationContext, prompts.Specification))
 }
 
-func (s *GenerateService) GenerateTestScenarios(ctx context.Context, specifications []llm.SpecRef) ([]llm.DraftTestScenario, error) {
+// GenerateUserStories traduit des spécifications en User Stories Gherkin
+// (récit, scénario nominal, cas limites, critères d'acceptation).
+func (s *GenerateService) GenerateUserStories(ctx context.Context, specifications []llm.UserStorySpecRef) ([]llm.DraftUserStory, error) {
 	if len(specifications) == 0 {
 		return nil, errNoSpecifications
 	}
@@ -290,9 +314,31 @@ func (s *GenerateService) GenerateTestScenarios(ctx context.Context, specificati
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
-	return generator.GenerateTestScenarios(ctx, specifications, effectiveSystemPrompt(prompts.TestScenarioContext, prompts.TestScenario))
+	return generator.GenerateUserStories(ctx, specifications, effectiveSystemPrompt(prompts.UserStoryContext, prompts.UserStory))
+}
+
+// GenerateTestScenarios propose des tests pour chaque spécification et,
+// si userStories est fourni, pour chacune de ces User Stories.
+func (s *GenerateService) GenerateTestScenarios(ctx context.Context, specifications []llm.SpecRef, userStories []llm.UserStoryRef) ([]llm.DraftTestScenario, error) {
+	if len(specifications) == 0 {
+		return nil, errNoSpecifications
+	}
+	if len(specifications) > maxSpecRefs {
+		return nil, errTooManySpecifications
+	}
+	if len(userStories) > maxUserStoryRefs {
+		return nil, errTooManyUserStories
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
+	defer cancel()
+	return generator.GenerateTestScenarios(ctx, specifications, userStories, effectiveSystemPrompt(prompts.TestScenarioContext, prompts.TestScenario))
 }
 
 // GeneratePainPointSolutions (ADR-066/ADR-067) résout un éventuel override
@@ -372,6 +418,7 @@ var errEmptyProductContext = &validationError{"aucune vision, différenciateur o
 var errTextTooLong = &validationError{fmt.Sprintf("le texte dépasse la longueur maximale autorisée (%d caractères)", maxTextLength)}
 var errTooManyActivities = &validationError{fmt.Sprintf("trop d'activités à traiter en une seule fois (maximum %d)", maxActivityRefs)}
 var errTooManySpecifications = &validationError{fmt.Sprintf("trop de spécifications à traiter en une seule fois (maximum %d)", maxSpecRefs)}
+var errTooManyUserStories = &validationError{fmt.Sprintf("trop de User Stories à traiter en une seule fois (maximum %d)", maxUserStoryRefs)}
 
 type validationError struct{ msg string }
 

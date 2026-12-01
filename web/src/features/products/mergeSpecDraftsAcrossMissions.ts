@@ -1,4 +1,5 @@
 import type { Activity, DraftSpecification, Specification } from '../../api/types'
+import { nextCode } from './codes'
 
 function newId(prefix: string) {
   return `${prefix}_${crypto.randomUUID().slice(0, 8)}`
@@ -6,13 +7,6 @@ function newId(prefix: string) {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-
-// `existing` inclut déjà les specs ajoutées lors des itérations précédentes
-// de la boucle de fusion (mutée en place via push) : pas besoin d'offset.
-function nextSssCode(existing: Specification[]) {
-  const count = existing.filter((s) => s.code.startsWith('SSS-')).length
-  return `SSS-${String(count + 1).padStart(3, '0')}`
-}
 
 // Une activité CIBLE d'une des missions rattachées au produit — le nom de
 // l'acteur est résolu une fois par l'appelant (ProductSpecVVPanel.tsx, qui
@@ -113,7 +107,7 @@ export function mergeSpecDraftsAcrossMissions(
 
     const spec: Specification = {
       id: newId('spec'),
-      code: nextSssCode(nextSpecifications),
+      code: nextCode('SSS', nextSpecifications.map((s) => s.code)),
       type: 'StakeholderNeed',
       text: draft.text,
       rationale: draft.rationale,

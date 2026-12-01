@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleHelp, Map, Menu, Package, Settings, Users } from 'lucide-react'
 import { api } from '../../api/client'
+import { classifyGenerationError } from '../../api/generationErrors'
 import type { ActorSummary, Product, Project, ProjectSummary } from '../../api/types'
 import { ListFilterInput } from '../../components/ListFilterInput'
 import { Logo } from '../../components/Logo'
+import { Spinner } from '../../components/Spinner'
 import { ActorView } from '../actor-view/ActorView'
 import { ActorMissionsScreen } from '../actor-missions/ActorMissionsScreen'
 import { NlInput } from '../nl-input/NlInput'
@@ -13,6 +15,14 @@ import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
 import { ProductsScreen } from '../products/ProductsScreen'
+import {
+  applyProductChanges,
+  describePipelineResult,
+  newTraceLinks,
+  runSpecPipeline,
+  untracedTargetRows,
+  withTraceLinks,
+} from '../products/specPipeline'
 import { SettingsModal } from '../settings/SettingsModal'
 import {
   type ActiveVariant,
@@ -56,6 +66,20 @@ const AUTOSAVE_DEBOUNCE_MS = 900
 // missions (le cas le plus courant), il n'aurait rien à filtrer et ne
 // ferait qu'encombrer la sidebar.
 const MISSION_FILTER_THRESHOLD = 8
+
+// Bandeau de la chaîne automatique SSS → User Stories → tests de la Cible
+// (voir runAutoSpecPipeline) : en cours, terminée (avec ou sans
+// avertissement), en échec, ou simple explication de pourquoi elle ne
+// s'est PAS lancée.
+type SpecPipelineStatus = {
+  kind: 'running' | 'done' | 'warning' | 'error' | 'info'
+  message: string
+  // Produit concerné, pour le bouton "Voir dans le produit".
+  productId?: string
+}
+
+const NOT_LINKED_HINT =
+  "rattachez-la à un produit (écran Produits → « Missions rattachées ») : la génération des SSS, User Stories et tests de sa Cible s'y fera depuis le bandeau « Analyser l'impact »."
 
 function loadSidebarCollapsed(): boolean {
   try {
@@ -140,6 +164,25 @@ export function ProjectShell() {
   // évite d'afficher brièvement la pastille d'alerte à chaque démarrage
   // avant de savoir si un fournisseur LLM est réellement configuré.
   const [llmConfigured, setLlmConfigured] = useState<boolean | null>(null)
+  const [specPipeline, setSpecPipeline] = useState<SpecPipelineStatus | null>(null)
+  // Une seule chaîne à la fois (ref plutôt que state : lue/écrite depuis
+  // des handlers async, jamais depuis le rendu) — deux chaînes
+  // concurrentes sur le même produit numéroteraient leurs SSS/US/tests en
+  // parallèle (doublons de codes) à partir de la même version du produit.
+  const specPipelineRunningRef = useRef(false)
+  // Produit à ouvrir par "Voir dans le produit" (bandeau ci-dessus) —
+  // effacé dès qu'on quitte l'écran Produits, pour ne pas forcer la
+  // sélection lors d'une visite ultérieure par la barre latérale.
+  const [productFocus, setProductFocus] = useState<string | null>(null)
+  useEffect(() => {
+    if (view !== 'products') setProductFocus(null)
+  }, [view])
+  // Un message purement explicatif ("pourquoi rien n'a été généré")
+  // concerne la mission ouverte : il disparaît quand on en change. Les
+  // bilans d'une génération (qui nomment leur mission) restent visibles.
+  useEffect(() => {
+    setSpecPipeline((prev) => (prev?.kind === 'info' ? null : prev))
+  }, [project?.id])
 
   function toggleSidebar() {
     setSidebarCollapsed((prev) => {
@@ -328,7 +371,13 @@ export function ProjectShell() {
     setSaveErrorMsg(null)
     try {
       const saved = await api.saveProject(current)
-      setProject(saved)
+      // Ne remplace l'état local par la réponse du serveur que s'il n'a
+      // pas bougé pendant l'envoi : une modification arrivée entre-temps
+      // (frappe, ou liens de traçabilité posés par la chaîne SSS → User
+      // Stories → tests, voir runAutoSpecPipeline) serait sinon effacée
+      // par cette version plus ancienne — elle a remis dirtyRef à true et
+      // sera envoyée par la reprise du `finally` ci-dessous.
+      setProject((prev) => (prev === current ? saved : prev))
       setSaveStatus('saved')
       setSavedAt(new Date().toLocaleTimeString())
       handleSaved()
@@ -460,10 +509,130 @@ export function ProjectShell() {
       const updated = await api.saveProject(createTargetFromCurrent(project))
       setProject(updated)
       setActiveVariant('target')
+      if (updated.productId) {
+        void runAutoSpecPipeline(updated)
+      } else {
+        setSpecPipeline({ kind: 'info', message: `Cible créée. Cette mission n'est liée à aucun produit : ${NOT_LINKED_HINT}` })
+      }
     } catch (e) {
       setError(String(e))
     } finally {
       setCreatingTarget(false)
+    }
+  }
+
+  // Génération en langage naturel terminée (NlInput.tsx) : bascule sur
+  // l'onglet Édition comme avant, puis enchaîne la chaîne SSS → User
+  // Stories → tests quand elle a un sens — décision utilisateur
+  // ("automatique après la mission"), restreinte à ce qui est traçable :
+  // seule la Cible d'une mission liée à un produit participe à la
+  // traçabilité (voir api/types.ts, Product.specifications). Dans les
+  // autres cas, un message dit pourquoi rien n'a été généré et quoi faire,
+  // plutôt qu'un silence qui passerait pour un oubli.
+  function handleNlGenerated(updatedWorking: Project) {
+    setTab('edition')
+    if (!project || tourOpen) return
+    const root = fromWorkingProject(project, updatedWorking, activeVariant)
+    if (!root.productId) {
+      setSpecPipeline({
+        kind: 'info',
+        message: `SSS, User Stories et tests non générés : cette mission n'est liée à aucun produit — ${NOT_LINKED_HINT}`,
+      })
+      return
+    }
+    if (activeVariant !== 'target' || !root.target) {
+      setSpecPipeline({
+        kind: 'info',
+        message: root.target
+          ? "SSS, User Stories et tests non générés : seule la variante Cible est tracée vers le produit, or cette génération portait sur l'état Actuel. Basculez sur « Cible » pour y décrire l'évolution : la chaîne se lancera à la prochaine génération."
+          : "SSS, User Stories et tests non générés : seule la variante Cible est tracée vers le produit. Créez-la avec « + Créer la cible » (copie de l'état Actuel) : la chaîne se lancera automatiquement.",
+      })
+      return
+    }
+    void runAutoSpecPipeline(root)
+  }
+
+  // Chaîne SSS (INCOSE) → User Stories Gherkin → tests V&V pour les
+  // activités Cible encore sans spécification de `mission` (specPipeline.
+  // ts). Plusieurs appels LLM : l'utilisateur continue de travailler
+  // pendant ce temps, donc rien n'est écrasé à l'arrivée — le produit est
+  // relu puis fusionné (applyProductChanges), les liens de traçabilité
+  // sont AJOUTÉS à la version la plus récente de la mission (withTraceLinks),
+  // qu'elle soit encore ouverte ou non.
+  async function runAutoSpecPipeline(mission: Project) {
+    const productId = mission.productId
+    if (tourOpenRef.current || !productId) return
+    if (specPipelineRunningRef.current) {
+      setSpecPipeline({
+        kind: 'warning',
+        message:
+          'Une génération de SSS/User Stories/tests est déjà en cours : celle-ci n’a pas été lancée. Relancez-la ensuite depuis le produit (onglet « Spécification et VV »).',
+        productId,
+      })
+      return
+    }
+    const rows = untracedTargetRows(mission)
+    if (rows.length === 0) {
+      setSpecPipeline({
+        kind: 'info',
+        message: `Toutes les activités de la Cible de « ${mission.name} » ont déjà une spécification : aucune SSS à générer.`,
+        productId,
+      })
+      return
+    }
+    specPipelineRunningRef.current = true
+    const label = `« ${mission.name} »`
+    setSpecPipeline({ kind: 'running', message: `Cible de ${label} : préparation…`, productId })
+    try {
+      const baseline = await api.getProduct(productId)
+      const result = await runSpecPipeline({
+        product: baseline,
+        rows,
+        onProgress: (message) => setSpecPipeline({ kind: 'running', message: `Cible de ${label} — ${message}`, productId }),
+      })
+      const next = applyProductChanges(await api.getProduct(productId), baseline, result)
+      // Produit d'abord : jamais de lien de traçabilité vers une SSS qui
+      // n'aurait finalement pas été enregistrée. Cette mission vient d'être
+      // analysée : elle sort de la liste "à analyser" du produit.
+      await api.saveProduct({
+        ...next,
+        pendingImpactReviewMissionIds: next.pendingImpactReviewMissionIds.filter((id) => id !== mission.id),
+      })
+      const links = newTraceLinks(rows, result.activityRows).get(mission.id)
+      if (links) {
+        const validSpecIds = new Set(next.specifications.map((s) => s.id))
+        const open = projectRef.current
+        if (open?.id === mission.id) {
+          if (withTraceLinks(open, links, validSpecIds) !== open) {
+            dirtyRef.current = true
+            setProject((prev) => (prev && prev.id === mission.id ? withTraceLinks(prev, links, validSpecIds) : prev))
+          }
+        } else {
+          const fresh = await api.getProject(mission.id)
+          await api.saveProject(withTraceLinks(fresh, links, validSpecIds))
+          refreshList()
+        }
+      }
+      refreshProducts()
+      setSpecPipeline({
+        kind: result.warnings.length > 0 || result.stoppedBy ? 'warning' : 'done',
+        message: `Cible de ${label} : ${describePipelineResult(result)}.`,
+        productId,
+      })
+    } catch (e) {
+      const kind = classifyGenerationError(e)
+      setSpecPipeline({
+        kind: 'error',
+        message:
+          kind === 'not-configured'
+            ? "SSS, User Stories et tests non générés : aucune clé API n'est configurée — ouvrez Paramètres (en bas de la barre latérale), puis relancez depuis le produit (onglet « Spécification et VV »)."
+            : kind === 'rate-limited'
+              ? 'SSS, User Stories et tests non générés : le fournisseur LLM limite temporairement le nombre d’appels (429) — relancez dans quelques instants depuis le produit (onglet « Spécification et VV »).'
+              : `Échec de la génération des SSS, User Stories et tests de la Cible de ${label} : ${String(e)}`,
+        productId,
+      })
+    } finally {
+      specPipelineRunningRef.current = false
     }
   }
 
@@ -742,8 +911,9 @@ export function ProjectShell() {
             missions={summaries}
             onOpenMission={handleOpen}
             onMissionsChanged={refreshList}
-            initialTab={tourOpen ? TOUR_STEPS[tourStep].productTab : undefined}
-            initialSpecSubTab={tourOpen ? TOUR_STEPS[tourStep].specSubTab : undefined}
+            initialTab={tourOpen ? TOUR_STEPS[tourStep].productTab : productFocus ? 'specs' : undefined}
+            initialSpecSubTab={tourOpen ? TOUR_STEPS[tourStep].specSubTab : productFocus ? 'stories' : undefined}
+            focusProductId={tourOpen ? undefined : productFocus ?? undefined}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
           />
         ) : view === 'compare' && project ? (
@@ -813,6 +983,28 @@ export function ProjectShell() {
                 )}
               </span>
             </div>
+            {specPipeline && (
+              <div className="spec-pipeline-status" data-kind={specPipeline.kind} role="status" aria-live="polite">
+                {specPipeline.kind === 'running' && <Spinner />}
+                <span className="spec-pipeline-message">{specPipeline.message}</span>
+                {specPipeline.productId && specPipeline.kind !== 'running' && specPipeline.kind !== 'info' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductFocus(specPipeline.productId ?? null)
+                      setView('products')
+                    }}
+                  >
+                    Voir dans le produit
+                  </button>
+                )}
+                {specPipeline.kind !== 'running' && (
+                  <button type="button" className="spec-pipeline-dismiss" aria-label="Fermer" onClick={() => setSpecPipeline(null)}>
+                    ×
+                  </button>
+                )}
+              </div>
+            )}
             {/* key={project.id} sur chaque onglet (PAS sur activeVariant :
                 basculer Actuel/Cible ne fait que changer les données
                 affichées par les mêmes composants contrôlés, aucune raison
@@ -827,7 +1019,7 @@ export function ProjectShell() {
                 local d'un coup, plutôt que de traquer et réinitialiser
                 chaque state individuellement (voir ADR-048). */}
             {tab === 'generer' && (
-              <NlInput key={project.id} project={workingProject} onChange={handleWorkingChange} onGenerated={() => setTab('edition')} />
+              <NlInput key={project.id} project={workingProject} onChange={handleWorkingChange} onGenerated={handleNlGenerated} />
             )}
             {tab === 'edition' && (
               <ProjectEditor key={project.id} project={workingProject} onChange={handleWorkingChange} />

@@ -9,23 +9,10 @@ import type {
   Specification,
   TestScenario,
 } from '../../api/types'
+import { nextCode } from '../products/codes'
 
 function newId(prefix: string) {
   return `${prefix}_${crypto.randomUUID().slice(0, 8)}`
-}
-
-// Dupliqués depuis mergeTestScenarioDrafts.ts (même convention que newId
-// ci-dessus) plutôt que partagés : la numérotation ne dépend que des
-// specs/tests déjà présents dans LE PRODUIT passé en paramètre, pas d'un
-// état partagé entre les flux de génération.
-function nextSssCode(existing: Specification[]) {
-  const count = existing.filter((s) => s.code.startsWith('SSS-')).length
-  return `SSS-${String(count + 1).padStart(3, '0')}`
-}
-
-function nextTestCode(existing: TestScenario[]) {
-  const count = existing.filter((t) => t.code.startsWith('TC-')).length
-  return `TC-${String(count + 1).padStart(3, '0')}`
 }
 
 interface VariantCollections {
@@ -225,7 +212,7 @@ export function applyPainPointResolution(
 ): PainPointResolutionOutcome {
   const spec: Specification = {
     id: newId('spec'),
-    code: nextSssCode(productSpecifications),
+    code: nextCode('SSS', productSpecifications.map((s) => s.code)),
     type: 'StakeholderNeed',
     text: resolution.specificationText,
     rationale: resolution.specificationRationale,
@@ -234,11 +221,12 @@ export function applyPainPointResolution(
   }
   const test: TestScenario = {
     id: newId('test'),
-    code: nextTestCode(productTestScenarios),
+    code: nextCode('TC', productTestScenarios.map((t) => t.code)),
     title: resolution.testTitle,
     specificationId: spec.id,
     preconditions: resolution.testPreconditions,
     steps: resolution.testSteps.map((s) => ({ action: s.action, expectedResult: s.expectedResult })),
+    acceptanceCriteria: [],
     status: 'draft',
   }
 

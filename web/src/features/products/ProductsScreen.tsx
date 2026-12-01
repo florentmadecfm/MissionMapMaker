@@ -35,6 +35,10 @@ interface Props {
   // clics. Un effet ci-dessous l'applique dès qu'il change.
   initialTab?: ProductTab
   initialSpecSubTab?: SpecVVSubTab
+  // Produit à sélectionner à l'ouverture de l'écran — "Voir dans le
+  // produit" du bandeau de génération automatique des SSS/User Stories/
+  // tests d'une mission (ProjectShell.tsx). undefined en usage normal.
+  focusProductId?: string
   // Missions à afficher directement dans ProductSpecVVPanel sans passer
   // par l'API (visite guidée, ProjectShell.tsx) — voir le commentaire sur
   // ce même nom de prop dans ProductSpecVVPanel.tsx. undefined en usage
@@ -75,6 +79,7 @@ export function ProductsScreen({
   onMissionsChanged,
   initialTab,
   initialSpecSubTab,
+  focusProductId,
   demoMissionProjects,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -147,6 +152,12 @@ export function ProductsScreen({
     if (!products) return
     setSelectedId((current) => (current && products.some((p) => p.id === current) ? current : products[0]?.id ?? null))
   }, [products])
+
+  // Déclaré APRÈS l'effet ci-dessus (même rendu de montage) : il a le
+  // dernier mot sur la sélection par défaut (premier produit de la liste).
+  useEffect(() => {
+    if (focusProductId) setSelectedId(focusProductId)
+  }, [focusProductId])
 
   // Applique l'onglet présélectionné demandé par le parent (visite
   // guidée, ProjectShell.tsx) — se redéclenche à chaque changement plutôt
@@ -434,9 +445,10 @@ export function ProductsScreen({
   //   dans ProductSpecVVPanel.tsx, qui recalcule alors le delta exact
   //   d'activités qu'elle apportait et qui ne sont plus couvertes.
   // - Sinon (plus AUCUNE mission liée) : rien à analyser (aucune activité
-  //   Cible restante pour justifier quoi que ce soit) — les spécifications
-  //   ET les scénarios de test (toujours liés à une spécification, jamais
-  //   flottants, voir TestScenario.SpecificationID) sont supprimés
+  //   Cible restante pour justifier quoi que ce soit) — les spécifications,
+  //   les User Stories Gherkin ET les scénarios de test (toujours liés à
+  //   une spécification, jamais flottants, voir
+  //   TestScenario.SpecificationID) sont supprimés
   //   directement, sans bandeau ni possibilité d'analyse.
   async function handleUnlinkMission(missionId: string) {
     setUnlinkingId(missionId)
@@ -453,6 +465,7 @@ export function ProductsScreen({
           await api.saveProduct({
             ...draft,
             specifications: [],
+            userStories: [],
             testScenarios: [],
             pendingImpactReviewMissionIds: [],
             pendingScopeReviewMissionIds: [],

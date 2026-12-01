@@ -24,6 +24,65 @@ func TestExtractProcessToolSpec_RequiresBaseArrays(t *testing.T) {
 	}
 }
 
+func requiredOf(schema any) []string {
+	m, _ := schema.(map[string]any)
+	r, _ := m["required"].([]string)
+	return r
+}
+
+func contains(list []string, want string) bool {
+	for _, v := range list {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}
+
+// Même raisonnement que TestExtractProcessToolSpec_RequiresBaseArrays pour
+// les User Stories Gherkin : la racine, chaque story et chaque scénario
+// déclarent "required" tous leurs tableaux (jamais nil côté frontend).
+func TestProposeUserStoriesToolSpec_RequiresArrays(t *testing.T) {
+	spec := proposeUserStoriesToolSpec()
+	if !contains(spec.Required, "userStories") {
+		t.Fatalf("Required = %v, want userStories", spec.Required)
+	}
+	storySchema := spec.Properties["userStories"].(map[string]any)["items"]
+	for _, f := range []string{"specificationCode", "scenarios", "acceptanceCriteria", "asA", "iWant", "soThat"} {
+		if !contains(requiredOf(storySchema), f) {
+			t.Errorf("story schema required %v ne contient pas %q", requiredOf(storySchema), f)
+		}
+	}
+	scenarioSchema := storySchema.(map[string]any)["properties"].(map[string]any)["scenarios"].(map[string]any)["items"]
+	for _, f := range []string{"given", "when", "then", "edgeCase"} {
+		if !contains(requiredOf(scenarioSchema), f) {
+			t.Errorf("scenario schema required %v ne contient pas %q", requiredOf(scenarioSchema), f)
+		}
+	}
+}
+
+func TestProposeTestScenariosToolSpec_DeclaresUserStoryAndCriteria(t *testing.T) {
+	spec := proposeTestScenariosToolSpec()
+	item := spec.Properties["scenarios"].(map[string]any)["items"]
+	props := item.(map[string]any)["properties"].(map[string]any)
+	if _, ok := props["userStoryCode"]; !ok {
+		t.Error("propose_test_scenarios ne déclare pas userStoryCode")
+	}
+	if !contains(requiredOf(item), "acceptanceCriteria") {
+		t.Errorf("required %v ne contient pas acceptanceCriteria", requiredOf(item))
+	}
+}
+
+func TestNormalizeUserStories_NeverNil(t *testing.T) {
+	if got := normalizeUserStories(nil); got == nil {
+		t.Fatal("normalizeUserStories(nil) = nil, want empty slice")
+	}
+	got := normalizeUserStories([]DraftUserStory{{Scenarios: []DraftGherkinScenario{{Title: "x"}}}})
+	if got[0].AcceptanceCriteria == nil || got[0].Scenarios[0].Given == nil || got[0].Scenarios[0].When == nil || got[0].Scenarios[0].Then == nil {
+		t.Errorf("nil slices left after normalize: %+v", got[0])
+	}
+}
+
 // toAnthropicTool a longtemps ignoré spec.Required (seul toMistralTool le
 // transmettait) : le schéma envoyé à Claude ne rendait donc jamais aucun
 // champ racine obligatoire, y compris "specifications"/"scenarios" déclarés

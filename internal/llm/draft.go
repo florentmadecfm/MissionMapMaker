@@ -166,10 +166,126 @@ type DraftTestStep struct {
 // SpecRef). Comme DraftSpecification, c'est une proposition à relire
 // avant sauvegarde (ADR-002).
 type DraftTestScenario struct {
-	SpecificationCode string          `json:"specificationCode"`
-	Title             string          `json:"title"`
-	Preconditions     string          `json:"preconditions,omitempty"`
-	Steps             []DraftTestStep `json:"steps"`
+	SpecificationCode string `json:"specificationCode"`
+	// UserStoryCode, quand non vide, restreint ce test à une User Story
+	// précise de la spécification (code fourni en entrée, voir
+	// UserStoryRef) — vide pour un test de la spécification dans son
+	// ensemble.
+	UserStoryCode      string          `json:"userStoryCode,omitempty"`
+	Title              string          `json:"title"`
+	Preconditions      string          `json:"preconditions,omitempty"`
+	Steps              []DraftTestStep `json:"steps"`
+	AcceptanceCriteria []string        `json:"acceptanceCriteria"`
+}
+
+// testScenariosRequest est le message utilisateur envoyé au LLM par
+// GenerateTestScenarios : les spécifications à vérifier et, si elles
+// existent, leurs User Stories Gherkin (pour des tests ciblant chacune
+// d'elles en plus des tests de la spécification).
+type testScenariosRequest struct {
+	Specifications []SpecRef      `json:"specifications"`
+	UserStories    []UserStoryRef `json:"userStories,omitempty"`
+}
+
+// UserStorySpecRef est une spécification à traduire en User Stories : son
+// code et son texte, plus les activités (et leurs acteurs) qui la tracent
+// — de quoi choisir le bon rôle pour le récit "En tant que…" plutôt que de
+// le deviner depuis le seul texte de l'exigence.
+type UserStorySpecRef struct {
+	Code       string        `json:"code"`
+	Text       string        `json:"text"`
+	Activities []ActivityRef `json:"activities,omitempty"`
+}
+
+// userStoriesRequest est le message utilisateur envoyé au LLM par
+// GenerateUserStories.
+type userStoriesRequest struct {
+	Specifications []UserStorySpecRef `json:"specifications"`
+}
+
+// DraftGherkinScenario est un scénario Gherkin proposé (Étant donné /
+// Quand / Alors) — EdgeCase distingue un cas limite du scénario nominal.
+type DraftGherkinScenario struct {
+	Title    string   `json:"title"`
+	EdgeCase bool     `json:"edgeCase,omitempty"`
+	Given    []string `json:"given"`
+	When     []string `json:"when"`
+	Then     []string `json:"then"`
+}
+
+// DraftUserStory est une User Story proposée pour une spécification
+// (identifiée par son code) : récit (AsA/IWant/SoThat, sans les mots-clés
+// "En tant que"/"je veux"/"afin de", ajoutés à l'affichage), scénarios
+// Gherkin (un nominal + des cas limites) et critères d'acceptation. Comme
+// les autres drafts, une proposition à relire avant sauvegarde (ADR-002).
+type DraftUserStory struct {
+	SpecificationCode  string                 `json:"specificationCode"`
+	Title              string                 `json:"title"`
+	AsA                string                 `json:"asA"`
+	IWant              string                 `json:"iWant"`
+	SoThat             string                 `json:"soThat"`
+	Scenarios          []DraftGherkinScenario `json:"scenarios"`
+	AcceptanceCriteria []string               `json:"acceptanceCriteria"`
+}
+
+// normalizeUserStories garantit des tranches non nulles dans chaque story
+// (même raison que DraftProcess.normalize, ADR-047) — un tableau omis par
+// le fournisseur se sérialiserait en `null`, non itérable côté frontend.
+func normalizeUserStories(stories []DraftUserStory) []DraftUserStory {
+	if stories == nil {
+		return []DraftUserStory{}
+	}
+	for i := range stories {
+		us := &stories[i]
+		if us.Scenarios == nil {
+			us.Scenarios = []DraftGherkinScenario{}
+		}
+		if us.AcceptanceCriteria == nil {
+			us.AcceptanceCriteria = []string{}
+		}
+		for j := range us.Scenarios {
+			sc := &us.Scenarios[j]
+			if sc.Given == nil {
+				sc.Given = []string{}
+			}
+			if sc.When == nil {
+				sc.When = []string{}
+			}
+			if sc.Then == nil {
+				sc.Then = []string{}
+			}
+		}
+	}
+	return stories
+}
+
+// UserStoryRef identifie une User Story déjà rédigée, transmise au LLM
+// pour proposer des tests qui la ciblent : son code, la spécification
+// qu'elle couvre, son titre et son texte Gherkin complet (récit +
+// scénarios, déjà mis en forme par l'appelant), plus ses critères
+// d'acceptation.
+type UserStoryRef struct {
+	Code               string   `json:"code"`
+	SpecificationCode  string   `json:"specificationCode"`
+	Title              string   `json:"title"`
+	Gherkin            string   `json:"gherkin"`
+	AcceptanceCriteria []string `json:"acceptanceCriteria,omitempty"`
+}
+
+// normalizeTestScenarios garantit Steps/AcceptanceCriteria non nuls.
+func normalizeTestScenarios(scenarios []DraftTestScenario) []DraftTestScenario {
+	if scenarios == nil {
+		return []DraftTestScenario{}
+	}
+	for i := range scenarios {
+		if scenarios[i].Steps == nil {
+			scenarios[i].Steps = []DraftTestStep{}
+		}
+		if scenarios[i].AcceptanceCriteria == nil {
+			scenarios[i].AcceptanceCriteria = []string{}
+		}
+	}
+	return scenarios
 }
 
 // PainPointContext décrit le point de friction à résoudre ainsi que le

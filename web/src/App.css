@@ -457,6 +457,48 @@
   gap: 0.6rem;
 }
 
+.spec-pipeline-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-primary-border);
+  background: var(--color-primary-bg);
+  color: var(--color-text);
+  font-size: 0.83rem;
+}
+
+.spec-pipeline-status[data-kind='done'] {
+  border-color: var(--color-success);
+  background: var(--color-success-bg);
+}
+
+.spec-pipeline-status[data-kind='warning'],
+.spec-pipeline-status[data-kind='info'] {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+}
+
+.spec-pipeline-status[data-kind='error'] {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+}
+
+.spec-pipeline-message {
+  flex: 1;
+}
+
+.spec-pipeline-status button {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+
+.spec-pipeline-dismiss {
+  padding: 0.1rem 0.45rem;
+}
+
 .autosave-status {
   font-size: 0.8rem;
   color: var(--color-text-muted);
@@ -1715,6 +1757,155 @@
 .test-steps input {
   width: 100%;
   background: var(--color-surface);
+}
+
+/* ---------- User Stories Gherkin (UserStoriesPanel.tsx) ---------- */
+
+/* Pleine largeur dans la carte, comme les préconditions et le tableau
+   d'étapes d'un test : ".editor li" centre les enfants d'une carte
+   (align-items: center), ce qui réduisait ces blocs à la largeur de leur
+   contenu au milieu de la carte. */
+.editor .spec-card > .gherkin-narrative,
+.editor .spec-card > .gherkin-scenarios,
+.editor .spec-card > .gherkin-scenarios-summary,
+.editor .spec-card > .gherkin-scenario-actions,
+.editor .spec-card > .gherkin-preview,
+.editor .spec-card > .acceptance-criteria {
+  align-self: stretch;
+}
+
+.acceptance-criteria textarea {
+  width: 100%;
+}
+
+/* Récit "En tant que / Je veux / Afin de" et étapes "Étant donné / Quand
+   / Alors" : le mot-clé Gherkin en libellé fixe à gauche, le contenu
+   éditable à droite — l'utilisateur ne saisit jamais le mot-clé lui-même
+   (ajouté à l'affichage, voir gherkin.ts). */
+.gherkin-narrative,
+.gherkin-steps {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.gherkin-narrative label,
+.gherkin-steps label {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.gherkin-keyword {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  padding-top: 0.45rem;
+  white-space: nowrap;
+}
+
+.gherkin-narrative input,
+.gherkin-steps textarea {
+  width: 100%;
+  font-size: 0.85rem;
+  background: var(--color-surface);
+}
+
+.gherkin-steps textarea {
+  resize: vertical;
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-sm);
+}
+
+.gherkin-scenarios-summary {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-faint);
+}
+
+.gherkin-scenarios {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Cas limite : liseré d'avertissement à gauche, pour distinguer d'un coup
+   d'œil le scénario nominal des cas limites (tag @cas-limite). */
+.gherkin-scenario {
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-success);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  padding: 0.5rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.gherkin-scenario.edge-case {
+  border-left-color: var(--color-warning);
+}
+
+.gherkin-scenario-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gherkin-scenario-head .gherkin-keyword {
+  padding-top: 0;
+}
+
+.editor .gherkin-scenario-title {
+  flex: 1;
+  min-width: 180px;
+  font-weight: 600;
+}
+
+.gherkin-edge-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.gherkin-scenario-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.acceptance-criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.acceptance-criteria > span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.gherkin-preview summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.gherkin-preview pre {
+  margin: 0.4rem 0 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-x: auto;
 }
 
 /* ---------- Matrice de traçabilité ---------- */

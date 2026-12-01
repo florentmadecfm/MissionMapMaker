@@ -3,6 +3,7 @@ import type {
   Actor,
   ActorGoal,
   ActorPainPoint,
+  GherkinUserStory,
   Interaction,
   PainPoint,
   Phase,
@@ -14,6 +15,7 @@ import type {
   TestStep,
   UserStory,
 } from '../../api/types'
+import { parseUserStoryGherkin } from '../products/gherkin'
 
 // Reconstruit un projet à partir du classeur Excel produit par
 // exportProjectToExcel (exportExcel.ts) : lecture par NOM de colonne (pas
@@ -126,6 +128,15 @@ function parseSteps(text: string): TestStep[] {
     .filter((s) => s.action !== '' || s.expectedResult !== '')
 }
 
+// Une entrée par ligne non vide (critères d'acceptation, écrits un par
+// ligne à l'export).
+function splitLines(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+}
+
 export interface ImportExcelResult {
   // Les 4 collections de `base` (le projet actuellement ouvert) sont
   // remplacées par le contenu du fichier — id/name/createdAt/updatedAt/
@@ -141,6 +152,7 @@ export interface ImportExcelResult {
   // associé).
   specifications: Specification[]
   testScenarios: TestScenario[]
+  userStories: GherkinUserStory[]
 }
 
 // Reconstruit un Project à partir d'un fichier .xlsx exporté par
@@ -346,20 +358,52 @@ export async function importProjectFromExcel(file: File, base: Project, product:
     })
   }
 
+  // User Stories Gherkin : récit et scénarios relus depuis la cellule
+  // "Gherkin" (format écrit par formatUserStoryGherkin), titre depuis la
+  // colonne "Titre" (le titre de "Fonctionnalité:" porte aussi le code).
+  // Une User Story dont la spécification est introuvable est ignorée,
+  // comme un test : Product.Validate refuserait sinon tout le produit.
+  const gherkinStoryRows = await readSheet(wb, 'User Stories Gherkin')
+  const userStories: GherkinUserStory[] = []
+  for (const r of gherkinStoryRows) {
+    const specificationId = specIdByCode.get((r['Spécification'] ?? '').trim().toLowerCase())
+    if (!specificationId) continue
+    const parsed = parseUserStoryGherkin(r['Gherkin'] ?? '')
+    userStories.push({
+      id: newId('us'),
+      code: r['Code'] ?? '',
+      specificationId,
+      title: r['Titre'] ?? '',
+      asA: parsed.asA,
+      iWant: parsed.iWant,
+      soThat: parsed.soThat,
+      scenarios: parsed.scenarios,
+      acceptanceCriteria: splitLines(r["Critères d'acceptation"] ?? ''),
+      status: coerce(r['Statut'] ?? '', ['draft', 'approved', 'deprecated'], 'draft'),
+    })
+  }
+  const storyIdByCode = new Map(userStories.map((us) => [us.code.trim().toLowerCase(), us.id]))
+
   const testRows = await readSheet(wb, 'Tests V&V')
-  const testScenarios: TestScenario[] = testRows.map((r) => ({
-    id: newId('test'),
-    code: r['Code'] ?? '',
-    title: r['Titre'] ?? '',
-    specificationId: specIdByCode.get((r['Spécification'] ?? '').trim().toLowerCase()) ?? '',
-    preconditions: r['Préconditions'] || undefined,
-    steps: parseSteps(r['Étapes'] ?? ''),
-    status: coerce(r['Statut'] ?? '', ['draft', 'approved', 'deprecated'], 'draft'),
-  }))
+  const testScenarios: TestScenario[] = testRows.map((r) => {
+    const userStoryId = storyIdByCode.get((r['User Story'] ?? '').trim().toLowerCase())
+    return {
+      id: newId('test'),
+      code: r['Code'] ?? '',
+      title: r['Titre'] ?? '',
+      specificationId: specIdByCode.get((r['Spécification'] ?? '').trim().toLowerCase()) ?? '',
+      ...(userStoryId ? { userStoryId } : {}),
+      preconditions: r['Préconditions'] || undefined,
+      steps: parseSteps(r['Étapes'] ?? ''),
+      acceptanceCriteria: splitLines(r["Critères d'acceptation"] ?? ''),
+      status: coerce(r['Statut'] ?? '', ['draft', 'approved', 'deprecated'], 'draft'),
+    }
+  })
 
   return {
     project: { ...base, actors, phases, activities, interactions },
     specifications,
     testScenarios,
+    userStories,
   }
 }

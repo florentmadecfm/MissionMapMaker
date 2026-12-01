@@ -67,6 +67,7 @@ type PromptSettings struct {
 	ImageGeneration    string `json:"imageGeneration,omitempty"`
 	VisionRefinement   string `json:"visionRefinement,omitempty"`
 	KpiSuggestions     string `json:"kpiSuggestions,omitempty"`
+	UserStory          string `json:"userStory,omitempty"`
 
 	ProcessContext            string `json:"processContext,omitempty"`
 	SpecificationContext      string `json:"specificationContext,omitempty"`
@@ -75,6 +76,7 @@ type PromptSettings struct {
 	ImageGenerationContext    string `json:"imageGenerationContext,omitempty"`
 	VisionRefinementContext   string `json:"visionRefinementContext,omitempty"`
 	KpiSuggestionsContext     string `json:"kpiSuggestionsContext,omitempty"`
+	UserStoryContext          string `json:"userStoryContext,omitempty"`
 }
 
 type Config struct {

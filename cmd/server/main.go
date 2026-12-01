@@ -72,6 +72,8 @@ func setupGenerateService() *service.GenerateService {
 		VisionRefinementContext:   cfg.Prompts.VisionRefinementContext,
 		KpiSuggestions:            cfg.Prompts.KpiSuggestions,
 		KpiSuggestionsContext:     cfg.Prompts.KpiSuggestionsContext,
+		UserStory:                 cfg.Prompts.UserStory,
+		UserStoryContext:          cfg.Prompts.UserStoryContext,
 	})
 	return gs
 }

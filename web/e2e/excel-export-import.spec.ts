@@ -4,6 +4,7 @@ import {
   apiCreateProject,
   apiDeleteProduct,
   apiDeleteProject,
+  apiGetProduct,
   apiGetProject,
   apiSaveProduct,
   apiSaveProject,
@@ -163,5 +164,96 @@ test("l'ordre des personas (réordonnés) survit à un aller-retour export/impor
   } finally {
     await apiDeleteProject(source.id)
     await apiDeleteProject(cible.id)
+  }
+})
+
+// User Stories Gherkin + critères d'acceptation : feuille "User Stories
+// Gherkin" (texte .feature complet par User Story) et colonnes "User
+// Story"/"Critères d'acceptation" des Tests V&V — l'import remplace les
+// spécifications/User Stories/tests du produit par ceux du fichier et
+// relie de nouveau chaque test à sa User Story (par code).
+test('les User Stories Gherkin et les critères d’acceptation survivent à un aller-retour Excel', async ({ page }) => {
+  const product = await apiCreateProduct(uniqueName('e2e-produit-excel-us'))
+  const missionName = uniqueName('e2e-mission-excel-us')
+  const productWithStories = {
+    ...product,
+    specifications: [
+      { id: 'spec1', code: 'SSS-001', type: 'StakeholderNeed', text: 'Le système doit permettre de commander depuis la table.', status: 'approved', priority: 'must' },
+    ],
+    userStories: [
+      {
+        id: 'us1',
+        code: 'US-001',
+        specificationId: 'spec1',
+        title: 'Commander depuis la table',
+        asA: 'client attablé',
+        iWant: 'commander depuis mon téléphone',
+        soThat: 'ne pas attendre',
+        scenarios: [
+          { title: 'Commande validée', edgeCase: false, given: ['une table identifiée', 'un menu chargé'], when: ['le client valide'], then: ['la commande part en cuisine'] },
+          { title: 'Plat épuisé', edgeCase: true, given: ['un plat en rupture'], when: ["le client l'ajoute"], then: ['le plat est refusé'] },
+        ],
+        acceptanceCriteria: ['La table est identifiée sans saisie', 'Aucune commande perdue'],
+        status: 'approved',
+      },
+    ],
+    testScenarios: [
+      {
+        id: 't1',
+        code: 'TC-001',
+        title: 'Commande depuis la table',
+        specificationId: 'spec1',
+        userStoryId: 'us1',
+        steps: [{ action: 'Valider la commande', expectedResult: 'Ticket en cuisine' }],
+        acceptanceCriteria: ['Ticket imprimé en moins de 5 s'],
+        status: 'draft',
+      },
+    ],
+  }
+  await apiSaveProduct(productWithStories)
+  const mission = await apiCreateProject(missionName)
+  await apiSaveProject({ ...mission, productId: product.id })
+
+  try {
+    await openMission(page, missionName)
+    await page.locator('.export-import-menu .header-menu-trigger').click()
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Exporter en Excel' }).click()
+    const filePath = await (await downloadPromise).path()
+    if (!filePath) throw new Error('téléchargement introuvable')
+
+    // Le produit perd ses User Stories/tests : seul l'import peut les rendre.
+    await apiSaveProduct({ ...productWithStories, userStories: [], testScenarios: [] })
+    await openMission(page, missionName)
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.locator('.export-import-menu input[type=file]').setInputFiles(filePath)
+    await page.waitForTimeout(1500)
+
+    const restored = await apiGetProduct(product.id)
+    expect(restored.userStories).toHaveLength(1)
+    const story = restored.userStories[0]
+    expect(story).toMatchObject({
+      code: 'US-001',
+      title: 'Commander depuis la table',
+      asA: 'client attablé',
+      iWant: 'commander depuis mon téléphone',
+      soThat: 'ne pas attendre',
+      acceptanceCriteria: ['La table est identifiée sans saisie', 'Aucune commande perdue'],
+      status: 'approved',
+    })
+    expect(story.specificationId).toBe(restored.specifications[0].id)
+    // edgeCase=false est omis à la sérialisation (omitempty côté Go) : on
+    // compare la valeur logique, pas la présence du champ.
+    expect(story.scenarios.map((sc: { edgeCase?: boolean }) => ({ ...sc, edgeCase: Boolean(sc.edgeCase) }))).toEqual(
+      productWithStories.userStories[0].scenarios,
+    )
+    expect(restored.testScenarios[0]).toMatchObject({
+      code: 'TC-001',
+      userStoryId: story.id,
+      acceptanceCriteria: ['Ticket imprimé en moins de 5 s'],
+    })
+  } finally {
+    await apiDeleteProject(mission.id)
+    await apiDeleteProduct(product.id)
   }
 })

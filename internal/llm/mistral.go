@@ -366,8 +366,28 @@ func (c *mistralClient) GenerateKpiSuggestions(ctx context.Context, productConte
 	return result.Kpis, nil
 }
 
-func (c *mistralClient) GenerateTestScenarios(ctx context.Context, specifications []SpecRef, systemPrompt string) ([]DraftTestScenario, error) {
-	input, err := json.Marshal(specifications)
+func (c *mistralClient) GenerateUserStories(ctx context.Context, specifications []UserStorySpecRef, systemPrompt string) ([]DraftUserStory, error) {
+	input, err := json.Marshal(userStoriesRequest{Specifications: specifications})
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation des spécifications : %w", err)
+	}
+
+	spec := proposeUserStoriesToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		UserStories []DraftUserStory `json:"userStories"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeUserStories(result.UserStories), nil
+}
+
+func (c *mistralClient) GenerateTestScenarios(ctx context.Context, specifications []SpecRef, userStories []UserStoryRef, systemPrompt string) ([]DraftTestScenario, error) {
+	input, err := json.Marshal(testScenariosRequest{Specifications: specifications, UserStories: userStories})
 	if err != nil {
 		return nil, fmt.Errorf("sérialisation des spécifications : %w", err)
 	}
@@ -383,8 +403,5 @@ func (c *mistralClient) GenerateTestScenarios(ctx context.Context, specification
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
 	}
-	if result.Scenarios == nil {
-		result.Scenarios = []DraftTestScenario{}
-	}
-	return result.Scenarios, nil
+	return normalizeTestScenarios(result.Scenarios), nil
 }

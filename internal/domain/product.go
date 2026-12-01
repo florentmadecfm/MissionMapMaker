@@ -52,6 +52,12 @@ type Product struct {
 	// une seule liste, partagée par toutes les missions du produit.
 	Specifications []Specification `json:"specifications"`
 	TestScenarios  []TestScenario  `json:"testScenarios"`
+	// UserStories traduit chaque spécification en User Stories au format
+	// Gherkin (récit + scénario nominal + cas limites + critères
+	// d'acceptation, voir GherkinUserStory) — portées par le produit pour
+	// la même raison que Specifications/TestScenarios ci-dessus. Un
+	// TestScenario peut cibler l'une d'elles (TestScenario.UserStoryID).
+	UserStories []GherkinUserStory `json:"userStories"`
 
 	// PendingImpactReviewMissionIDs liste les missions récemment liées à ce
 	// produit (ProductsScreen.handleLinkMission, frontend) dont l'impact sur
@@ -140,9 +146,36 @@ func (p *Product) Normalize() {
 	if p.PendingScopeReviewMissionIDs == nil {
 		p.PendingScopeReviewMissionIDs = []string{}
 	}
+	if p.UserStories == nil {
+		p.UserStories = []GherkinUserStory{}
+	}
 	for i := range p.TestScenarios {
 		if p.TestScenarios[i].Steps == nil {
 			p.TestScenarios[i].Steps = []TestStep{}
+		}
+		if p.TestScenarios[i].AcceptanceCriteria == nil {
+			p.TestScenarios[i].AcceptanceCriteria = []string{}
+		}
+	}
+	for i := range p.UserStories {
+		us := &p.UserStories[i]
+		if us.Scenarios == nil {
+			us.Scenarios = []GherkinScenario{}
+		}
+		if us.AcceptanceCriteria == nil {
+			us.AcceptanceCriteria = []string{}
+		}
+		for j := range us.Scenarios {
+			sc := &us.Scenarios[j]
+			if sc.Given == nil {
+				sc.Given = []string{}
+			}
+			if sc.When == nil {
+				sc.When = []string{}
+			}
+			if sc.Then == nil {
+				sc.Then = []string{}
+			}
 		}
 	}
 }
@@ -182,9 +215,26 @@ func (p *Product) Validate() error {
 			return fmt.Errorf("%w: specification %q references unknown parent %q", ErrInvalidProduct, s.ID, s.ParentID)
 		}
 	}
+	// Une User Story Gherkin dérive toujours d'une spécification existante ;
+	// un test qui cible une User Story (UserStoryID, optionnel) doit
+	// référencer une User Story existante du MÊME produit. La cohérence
+	// "la US du test appartient à la spécification du test" n'est pas
+	// imposée ici : l'UI la maintient (TestScenariosPanel.tsx retire le
+	// lien quand la spécification change), sans faire échouer une
+	// sauvegarde automatique pour un état transitoire.
+	storyIDs := make(map[string]bool, len(p.UserStories))
+	for _, us := range p.UserStories {
+		if !specIDs[us.SpecificationID] {
+			return fmt.Errorf("%w: user story %q references unknown specification %q", ErrInvalidProduct, us.ID, us.SpecificationID)
+		}
+		storyIDs[us.ID] = true
+	}
 	for _, ts := range p.TestScenarios {
 		if !specIDs[ts.SpecificationID] {
 			return fmt.Errorf("%w: test scenario %q references unknown specification %q", ErrInvalidProduct, ts.ID, ts.SpecificationID)
+		}
+		if ts.UserStoryID != "" && !storyIDs[ts.UserStoryID] {
+			return fmt.Errorf("%w: test scenario %q references unknown user story %q", ErrInvalidProduct, ts.ID, ts.UserStoryID)
 		}
 	}
 

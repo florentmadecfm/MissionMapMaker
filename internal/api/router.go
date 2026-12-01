@@ -52,6 +52,7 @@ func NewRouter(projects *service.ProjectService, generate *service.GenerateServi
 	mux.HandleFunc("POST /api/generate", h.generateProcess)
 	mux.HandleFunc("POST /api/generate-specifications", h.generateSpecifications)
 	mux.HandleFunc("POST /api/generate-test-scenarios", h.generateTestScenarios)
+	mux.HandleFunc("POST /api/generate-user-stories", h.generateUserStories)
 	mux.HandleFunc("POST /api/generate-painpoint-solutions", h.generatePainPointSolutions)
 	mux.HandleFunc("POST /api/generate-painpoint-resolution", h.generatePainPointResolution)
 	mux.HandleFunc("POST /api/generate-persona-portrait", h.generatePersonaPortrait)
@@ -301,7 +302,7 @@ func (h *Handler) generateProcess(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) generateSpecifications(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Activities             []llm.ActivityRef `json:"activities"`
-		ExistingSpecifications []llm.SpecRef      `json:"existingSpecifications"`
+		ExistingSpecifications []llm.SpecRef     `json:"existingSpecifications"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -318,14 +319,32 @@ func (h *Handler) generateSpecifications(w http.ResponseWriter, r *http.Request)
 
 func (h *Handler) generateTestScenarios(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Specifications []llm.SpecRef `json:"specifications"`
+		Specifications []llm.SpecRef      `json:"specifications"`
+		UserStories    []llm.UserStoryRef `json:"userStories"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 
-	drafts, err := h.generate.GenerateTestScenarios(r.Context(), body.Specifications)
+	drafts, err := h.generate.GenerateTestScenarios(r.Context(), body.Specifications, body.UserStories)
+	if err != nil {
+		writeGenerateError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, drafts)
+}
+
+func (h *Handler) generateUserStories(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Specifications []llm.UserStorySpecRef `json:"specifications"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	drafts, err := h.generate.GenerateUserStories(r.Context(), body.Specifications)
 	if err != nil {
 		writeGenerateError(w, err)
 		return
@@ -648,6 +667,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		VisionRefinementContext   string `json:"visionRefinementContext"`
 		KpiSuggestions            string `json:"kpiSuggestions"`
 		KpiSuggestionsContext     string `json:"kpiSuggestionsContext"`
+		UserStory                 string `json:"userStory"`
+		UserStoryContext          string `json:"userStoryContext"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -667,6 +688,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		VisionRefinementContext:   normalizePromptOverride(body.VisionRefinementContext, llm.DefaultVisionRefinementContextPrompt),
 		KpiSuggestions:            normalizePromptOverride(body.KpiSuggestions, llm.DefaultKpiSuggestionsPrompt),
 		KpiSuggestionsContext:     normalizePromptOverride(body.KpiSuggestionsContext, llm.DefaultKpiSuggestionsContextPrompt),
+		UserStory:                 normalizePromptOverride(body.UserStory, llm.DefaultUserStoryPrompt),
+		UserStoryContext:          normalizePromptOverride(body.UserStoryContext, llm.DefaultUserStoryContextPrompt),
 	}
 	h.generate.SetPrompts(overrides)
 
@@ -696,6 +719,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		VisionRefinementContext:   overrides.VisionRefinementContext,
 		KpiSuggestions:            overrides.KpiSuggestions,
 		KpiSuggestionsContext:     overrides.KpiSuggestionsContext,
+		UserStory:                 overrides.UserStory,
+		UserStoryContext:          overrides.UserStoryContext,
 	}
 	if err := config.Save(cfg); err != nil {
 		log.Printf("sauvegarde de la configuration : %v", err)
@@ -731,6 +756,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 		"visionRefinementContext":   p.VisionRefinementContext.Value,
 		"kpiSuggestions":            p.KpiSuggestions.Value,
 		"kpiSuggestionsContext":     p.KpiSuggestionsContext.Value,
+		"userStory":                 p.UserStory.Value,
+		"userStoryContext":          p.UserStoryContext.Value,
 		"customized": map[string]bool{
 			"process":                   p.Process.Customized,
 			"processContext":            p.ProcessContext.Customized,
@@ -746,6 +773,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 			"visionRefinementContext":   p.VisionRefinementContext.Customized,
 			"kpiSuggestions":            p.KpiSuggestions.Customized,
 			"kpiSuggestionsContext":     p.KpiSuggestionsContext.Customized,
+			"userStory":                 p.UserStory.Customized,
+			"userStoryContext":          p.UserStoryContext.Customized,
 		},
 		"defaults": map[string]string{
 			"process":                   llm.DefaultProcessPrompt,
@@ -762,6 +791,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 			"visionRefinementContext":   llm.DefaultVisionRefinementContextPrompt,
 			"kpiSuggestions":            llm.DefaultKpiSuggestionsPrompt,
 			"kpiSuggestionsContext":     llm.DefaultKpiSuggestionsContextPrompt,
+			"userStory":                 llm.DefaultUserStoryPrompt,
+			"userStoryContext":          llm.DefaultUserStoryContextPrompt,
 		},
 	})
 }

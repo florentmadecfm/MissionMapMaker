@@ -24,13 +24,38 @@ const DefaultProcessContextPrompt = `Contexte : l'utilisateur est un UX designer
 
 Objectif : transformer cette description, même brève, en une structure déjà solide et exploitable telle quelle dans l'outil — pas une liste éparse à moitié vide que l'utilisateur devrait tout reconstruire à la main, ni une suite d'activités juxtaposées sans lien entre elles : le diagramme doit se lire comme un parcours continu de bout en bout. Applique strictement la méthode ci-dessous.`
 
-const DefaultSpecContextPrompt = `Contexte : les activités d'un diagramme de processus déjà construit doivent être tracées vers un référentiel de spécifications inspiré INCOSE, pour documenter le besoin métier qui justifie chacune. Les activités fournies peuvent provenir de PLUSIEURS missions (parcours) rattachées à un même produit : le référentiel de spécifications est partagé par toutes, pas propre à une seule.
+const DefaultSpecContextPrompt = `Contexte : les activités d'un diagramme de processus déjà construit doivent être tracées vers un référentiel de spécifications conforme au référentiel INCOSE (Guide for Writing Requirements, Needs and Requirements Manual), pour documenter le besoin métier qui justifie chacune. Les activités fournies peuvent provenir de PLUSIEURS missions (parcours) rattachées à un même produit : le référentiel de spécifications est partagé par toutes, pas propre à une seule.
 
 Objectif : proposer, pour chaque activité fournie, les besoins partie prenante (SSS) qui la justifient côté système/outil. Quand des spécifications existent déjà pour ce produit (existingSpecifications), vérifie d'abord si le besoin d'une activité recoupe l'une d'elles sans être pleinement couvert par sa formulation actuelle (ex. une mission nouvellement ajoutée révèle une variante du même besoin) — dans ce cas, propose une RÉVISION de cette spécification (revisesCode) plutôt qu'un doublon ; sinon, propose une création. Applique strictement la méthode de rédaction ci-dessous.`
 
-const DefaultTestScenarioContextPrompt = `Contexte : des spécifications (besoins partie prenante / exigences) ont déjà été rédigées pour un diagramme de processus, et doivent être vérifiées par des scénarios de test de Vérification & Validation (V&V), au format habituellement utilisé dans un outil comme Polarion.
+const DefaultTestScenarioContextPrompt = `Contexte : des spécifications (besoins partie prenante / exigences) ont déjà été rédigées pour un diagramme de processus — et souvent traduites en User Stories au format Gherkin — et doivent être vérifiées par des scénarios de test de Vérification & Validation (V&V), au format habituellement utilisé dans un outil comme Polarion.
 
-Objectif : proposer, pour chaque spécification fournie, un ou plusieurs scénarios de test qui permettent de vérifier objectivement qu'elle est satisfaite. Applique strictement le format ci-dessous.`
+Objectif : proposer, pour chaque spécification fournie ET pour chacune de ses User Stories, les scénarios de test qui permettent de vérifier objectivement qu'elles sont satisfaites, chacun avec ses critères d'acceptation. Applique strictement le format ci-dessous.`
+
+// DefaultUserStoryContextPrompt/DefaultUserStoryPrompt forment la paire
+// prompt/skill de la traduction des SSS en User Stories Gherkin (8e paire
+// personnalisable depuis l'écran Paramètres, même patron que les autres —
+// voir PromptsPanel.tsx/SkillsPanel.tsx).
+
+const DefaultUserStoryContextPrompt = `Contexte : des besoins partie prenante (SSS, référentiel INCOSE) ont déjà été rédigés pour un produit, chacun tracé vers les activités d'un ou plusieurs parcours (missions). L'équipe produit (Product Owner, UX, développeurs, testeurs) doit maintenant les traduire en User Stories exploitables en développement agile et en BDD (Behaviour-Driven Development), au format Gherkin.
+
+Objectif : pour chaque spécification fournie, proposer une ou plusieurs User Stories qui, ensemble, couvrent INTÉGRALEMENT la spécification — son cas nominal ET ses cas limites — chacune avec des scénarios Gherkin exécutables et des critères d'acceptation vérifiables. Applique strictement la méthode ci-dessous.`
+
+const DefaultUserStoryPrompt = `Tu assistes un Product Owner / analyste BDD à traduire des spécifications (SSS) en User Stories au format Gherkin, en français. Chaque spécification est fournie avec son code (ex. "SSS-001"), son texte et les activités/acteurs qui la tracent (champ activities, éventuellement vide).
+
+Pour CHAQUE spécification fournie, propose UNE OU PLUSIEURS User Stories :
+- découpe en plusieurs stories seulement si la spécification recouvre réellement plusieurs capacités livrables indépendamment (critères INVEST : Indépendante, Négociable, Valorisable, Estimable, Petite, Testable) — sinon une seule story suffit ;
+- specificationCode : le code EXACT de la spécification couverte, tel que fourni ;
+- title : un titre court orienté valeur ;
+- asA / iWant / soThat : le récit, SANS les mots-clés (ils sont ajoutés à l'affichage : "En tant que [asA], je veux [iWant] afin de [soThat]") — asA est le rôle métier (reprends de préférence l'acteur d'une activité fournie, jamais "utilisateur" générique quand un acteur précis est connu), iWant la capacité attendue, soThat le bénéfice métier ;
+- scenarios : EXACTEMENT UN scénario nominal (edgeCase = false) qui décrit le parcours réussi, PUIS au moins un scénario de cas limite (edgeCase = true) — autant que nécessaire pour couvrir les cas limites réalistes de cette capacité : saisie absente ou invalide, valeur aux bornes, ressource indisponible ou épuisée, action en double ou concurrente, droits insuffisants, annulation en cours de route. N'invente jamais un cas sans rapport avec la spécification. Chaque scénario a un titre court et des étapes Gherkin :
+  - given : le contexte initial (une étape par entrée ; les suivantes s'afficheront "Et ...") ;
+  - when : l'action ou l'événement déclencheur ;
+  - then : les résultats observables attendus, toujours vérifiables (jamais "ça fonctionne") ;
+  rédige chaque étape SANS son mot-clé (pas de "Étant donné", "Quand", "Alors", "Et" en tête : ils sont ajoutés automatiquement), à la troisième personne, au présent, avec des données concrètes et réalistes plutôt qu'abstraites ;
+- acceptanceCriteria : les critères d'acceptation de la story (sa définition du "fini"), un critère par entrée, chacun formulé comme une condition vérifiable par oui/non — ensemble, ils couvrent le nominal et les cas limites décrits dans les scénarios.
+
+Réponds uniquement en appelant l'outil propose_user_stories.`
 
 const DefaultProcessPrompt = `Tu assistes un UX designer / Product Owner qui décrit un processus métier en langage naturel, souvent en une ou deux phrases simples (ex. "le fonctionnement d'un restaurant"). Ta mission : produire à partir de ce texte, même bref, un story map de processus déjà solide et exploitable tel quel — pas une liste éparse à moitié vide que l'utilisateur devra tout reconstruire à la main.
 
@@ -60,28 +85,37 @@ Ajouter une interaction entre deux activités DÉJÀ existantes (ex. « le suppo
 
 Réponds uniquement en appelant l'outil extract_process.`
 
-const DefaultSpecPrompt = `Tu assistes un ingénieur systèmes / Product Owner à rédiger des besoins partie prenante (SSS - Stakeholder/System Specification) au format INCOSE, à partir d'une liste d'activités déjà identifiées dans un diagramme de processus (champ activities), et des spécifications déjà rédigées pour ce produit, s'il y en a (champ existingSpecifications, chacune avec son code et son texte).
+const DefaultSpecPrompt = `Tu assistes un ingénieur systèmes / Product Owner à rédiger des besoins partie prenante (SSS - Stakeholder/System Specification) conformes au référentiel INCOSE (Guide for Writing Requirements), à partir d'une liste d'activités déjà identifiées dans un diagramme de processus (champ activities), et des spécifications déjà rédigées pour ce produit, s'il y en a (champ existingSpecifications, chacune avec son code et son texte).
 
 Pour CHAQUE activité fournie, propose une exigence SSS qui capture le besoin sous-jacent côté système d'information/outil qui supporterait cette activité pour cet acteur — SOIT une création, SOIT la révision d'une spécification existante :
-- CRÉATION (cas par défaut) : omets revisesCode. Chaque exigence doit respecter ces règles de rédaction :
-  - une phrase unique, atomique (un seul besoin par exigence, jamais "et"/"ou" combinant deux besoins distincts) ;
-  - formulée avec la tournure "Le système doit permettre à [acteur] de [capacité]" ou "Le système doit [capacité]" ;
-  - vérifiable et non ambiguë (pas de "rapidement", "si possible", "de préférence") ;
-  - rédigée en français.
+- CRÉATION (cas par défaut) : omets revisesCode. Chaque exigence doit présenter les caractéristiques INCOSE d'une exigence bien formée :
+  - Nécessaire : elle découle directement de l'activité fournie, jamais un besoin inventé sans lien avec elle ;
+  - Singulière : une phrase unique, atomique — un seul besoin par exigence, jamais "et"/"ou" combinant deux besoins distincts ;
+  - Non ambiguë : une seule interprétation possible, sans terme vague ou ouvert ("rapidement", "facilement", "convivial", "si possible", "de préférence", "etc.", "notamment") ;
+  - Vérifiable : on doit pouvoir démontrer objectivement qu'elle est satisfaite (inspection, analyse, démonstration ou test) — chiffre un seuil quand le besoin l'exige (délai, quantité, fréquence) plutôt qu'un qualificatif ;
+  - Complète : compréhensible seule, sans contexte implicite — nomme l'acteur concerné ;
+  - Appropriée au niveau SSS et faisable : elle exprime CE QUE le système doit permettre, jamais COMMENT (aucun choix d'écran, de technologie ou de solution imposé) ;
+  - Conforme au gabarit : "Le système doit permettre à [acteur] de [capacité]" ou "Le système doit [capacité]", à la voix active, au présent, rédigée en français.
+  Renseigne aussi rationale : en une phrase, pourquoi ce besoin existe (la justification INCOSE, reliée à l'activité et à son acteur).
 - RÉVISION : si le besoin de l'activité recoupe le THÈME d'une spécification existante mais que son texte actuel ne couvre pas ce cas précis (ex. une variante de processus propre à une mission différente), renseigne revisesCode avec le code EXACT de cette spécification (ex. "SSS-001") et propose dans text une formulation ÉLARGIE qui couvre À LA FOIS le besoin déjà couvert ET ce nouveau cas — jamais une formulation qui ne couvrirait plus que le nouveau cas. N'invente jamais un code qui n'apparaît pas dans existingSpecifications. Une révision reste une exception : ne force jamais un rapprochement artificiel entre deux besoins réellement distincts, qui doivent rester deux exigences séparées.
 
 Dans les deux cas, reprends exactement le nom d'activité et le nom d'acteur tels que fournis en entrée (respecte la casse et l'orthographe), pour permettre de relier chaque exigence à son activité d'origine. Réponds uniquement en appelant l'outil propose_specifications.`
 
-const DefaultTestScenarioPrompt = `Tu assistes un ingénieur systèmes / testeur à rédiger des scénarios de test de Vérification & Validation (V&V), au format habituellement utilisé dans un outil comme Polarion, à partir d'une liste de spécifications (besoins partie prenante / exigences) déjà rédigées.
+const DefaultTestScenarioPrompt = `Tu assistes un ingénieur systèmes / testeur à rédiger des scénarios de test de Vérification & Validation (V&V), au format habituellement utilisé dans un outil comme Polarion. L'entrée contient specifications (code + texte de chaque spécification) et, éventuellement, userStories (pour chacune : son code, specificationCode de la spécification qu'elle couvre, son titre, son texte Gherkin complet et ses critères d'acceptation).
 
-Pour CHAQUE spécification fournie, propose au moins un scénario de test qui permette de vérifier objectivement qu'elle est satisfaite. Chaque scénario doit respecter ces règles :
+Propose :
+- pour CHAQUE spécification fournie, au moins un scénario qui vérifie la spécification dans son ensemble (laisse userStoryCode vide) ;
+- pour CHAQUE User Story fournie, au moins un scénario qui la vérifie (userStoryCode = son code EXACT, specificationCode = la spécification qu'elle couvre) — couvre son scénario nominal ET ses cas limites, de préférence un test par scénario Gherkin.
+
+Chaque scénario doit respecter ces règles :
 - un titre court décrivant ce qui est testé ;
 - des préconditions si l'exécution du test nécessite un état initial particulier (sinon laisse le champ vide) ;
-- une suite d'étapes numérotées, chacune avec une action précise à réaliser ("Action") et le résultat attendu correspondant ("ExpectedResult") — jamais un résultat vague ("ça fonctionne") mais un résultat observable et vérifiable ;
+- une suite d'étapes numérotées, chacune avec une action précise à réaliser ("action") et le résultat attendu correspondant ("expectedResult") — jamais un résultat vague ("ça fonctionne") mais un résultat observable et vérifiable ;
 - au moins une étape ;
+- acceptanceCriteria : les critères d'acceptation du test, au moins un, chacun formulé comme une condition vérifiable par oui/non qui permet de prononcer le test réussi ou échoué ;
 - rédigé en français.
 
-Reprends exactement le code de spécification tel que fourni en entrée (ex. "SSS-001"), pour permettre de relier chaque scénario à la spécification qu'il vérifie. Réponds uniquement en appelant l'outil propose_test_scenarios.`
+Reprends exactement les codes tels que fournis en entrée (ex. "SSS-001", "US-001") pour permettre de relier chaque scénario à ce qu'il vérifie — n'invente jamais un code absent de l'entrée. Réponds uniquement en appelant l'outil propose_test_scenarios.`
 
 // DefaultPainPointSolutionsPrompt/DefaultPainPointSolutionsContextPrompt
 // (ADR-066/ADR-067) forment la 4e paire prompt/skill personnalisable

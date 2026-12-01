@@ -136,6 +136,88 @@ func TestGetProduct_NotFound(t *testing.T) {
 	}
 }
 
+// Sans clé API configurée, la génération de User Stories répond 503 comme
+// les autres générations (writeGenerateError) — le frontend y reconnaît
+// "clé API non configurée" (generationErrors.ts).
+func TestGenerateUserStories_NotConfigured(t *testing.T) {
+	base := newTestServer(t)
+	res := doJSON(t, http.MethodPost, base+"/api/generate-user-stories", map[string]any{
+		"specifications": []map[string]string{{"code": "SSS-001", "text": "Le système doit…"}},
+	})
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("statut = %d, attendu 503", res.StatusCode)
+	}
+}
+
+// Les User Stories Gherkin, le lien test → story et les critères
+// d'acceptation survivent à un aller-retour PUT/GET ; un test qui cible une
+// story inconnue est refusé (400, Product.Validate).
+func TestProductUserStoriesRoundTrip(t *testing.T) {
+	base := newTestServer(t)
+	createRes := doJSON(t, http.MethodPost, base+"/api/products", map[string]string{"name": "Restaurant"})
+	defer createRes.Body.Close()
+	var product map[string]any
+	decode(t, createRes, &product)
+	id := product["id"].(string)
+
+	product["specifications"] = []map[string]any{{"id": "spec1", "code": "SSS-001", "type": "StakeholderNeed", "text": "Le système doit…", "status": "draft", "priority": "must"}}
+	product["userStories"] = []map[string]any{{
+		"id": "us1", "code": "US-001", "specificationId": "spec1", "title": "Commander",
+		"asA": "Client", "iWant": "commander depuis ma table", "soThat": "ne pas attendre",
+		"scenarios": []map[string]any{
+			{"title": "Nominal", "edgeCase": false, "given": []string{"une table identifiée"}, "when": []string{"le client valide"}, "then": []string{"la commande part en cuisine"}},
+			{"title": "Plat épuisé", "edgeCase": true, "given": []string{"un plat en rupture"}, "when": []string{"le client l'ajoute"}, "then": []string{"il est refusé"}},
+		},
+		"acceptanceCriteria": []string{"La commande apparaît en cuisine"},
+		"status":             "draft",
+	}}
+	product["testScenarios"] = []map[string]any{{
+		"id": "t1", "code": "TC-001", "title": "Commande", "specificationId": "spec1", "userStoryId": "us1",
+		"steps":              []map[string]string{{"action": "Valider", "expectedResult": "Commande envoyée"}},
+		"acceptanceCriteria": []string{"Le ticket cuisine est imprimé"}, "status": "draft",
+	}}
+
+	putRes := doJSON(t, http.MethodPut, base+"/api/products/"+id, product)
+	defer putRes.Body.Close()
+	if putRes.StatusCode != http.StatusOK {
+		t.Fatalf("mise à jour : statut = %d, attendu 200", putRes.StatusCode)
+	}
+
+	getRes := doJSON(t, http.MethodGet, base+"/api/products/"+id, nil)
+	defer getRes.Body.Close()
+	var fetched struct {
+		UserStories []struct {
+			Scenarios []struct {
+				EdgeCase bool     `json:"edgeCase"`
+				Then     []string `json:"then"`
+			} `json:"scenarios"`
+			AcceptanceCriteria []string `json:"acceptanceCriteria"`
+		} `json:"userStories"`
+		TestScenarios []struct {
+			UserStoryID        string   `json:"userStoryId"`
+			AcceptanceCriteria []string `json:"acceptanceCriteria"`
+		} `json:"testScenarios"`
+	}
+	decode(t, getRes, &fetched)
+	if len(fetched.UserStories) != 1 || len(fetched.UserStories[0].Scenarios) != 2 || !fetched.UserStories[0].Scenarios[1].EdgeCase {
+		t.Fatalf("user stories non relues : %+v", fetched.UserStories)
+	}
+	if len(fetched.UserStories[0].AcceptanceCriteria) != 1 {
+		t.Fatalf("critères de la story non relus : %+v", fetched.UserStories[0])
+	}
+	if fetched.TestScenarios[0].UserStoryID != "us1" || len(fetched.TestScenarios[0].AcceptanceCriteria) != 1 {
+		t.Fatalf("lien test → story ou critères non relus : %+v", fetched.TestScenarios[0])
+	}
+
+	product["testScenarios"].([]map[string]any)[0]["userStoryId"] = "inconnue"
+	badRes := doJSON(t, http.MethodPut, base+"/api/products/"+id, product)
+	defer badRes.Body.Close()
+	if badRes.StatusCode != http.StatusBadRequest {
+		t.Fatalf("story inconnue : statut = %d, attendu 400", badRes.StatusCode)
+	}
+}
+
 // --- petites aides pour garder les tests ci-dessus lisibles ---
 
 func doJSON(t *testing.T, method, url string, body any) *http.Response {

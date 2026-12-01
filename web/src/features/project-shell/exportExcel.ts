@@ -1,4 +1,5 @@
 import type { Product, Project } from '../../api/types'
+import { formatUserStoryGherkin } from '../products/gherkin'
 import { buildKpiTree } from '../products/kpiTree'
 
 // exceljs pèse plusieurs centaines de Ko à lui seul : importé
@@ -255,22 +256,55 @@ export async function exportProjectToExcel(project: Project, product: Product | 
     })),
   )
 
+  // User Stories Gherkin du produit (une ligne par User Story, texte
+  // Gherkin complet dans une seule cellule — copiable tel quel dans un
+  // fichier .feature, relu par parseUserStoryGherkin à l'import). Nom de
+  // feuille distinct de "User stories" ci-dessus (backlog d'activité,
+  // autre concept, voir api/types.ts) : Excel compare les noms de feuille
+  // sans tenir compte de la casse.
+  addSheet(
+    'User Stories Gherkin',
+    [
+      { header: 'Code', key: 'code', width: 12 },
+      { header: 'Spécification', key: 'specification', width: 14 },
+      { header: 'Titre', key: 'titre', width: 40 },
+      { header: 'Gherkin', key: 'gherkin', width: 80 },
+      { header: "Critères d'acceptation", key: 'criteres', width: 50 },
+      { header: 'Statut', key: 'statut', width: 12 },
+    ],
+    (product?.userStories ?? []).map((us) => {
+      const specCode = product?.specifications.find((s) => s.id === us.specificationId)?.code ?? ''
+      return {
+        code: us.code,
+        specification: specCode,
+        titre: us.title,
+        gherkin: formatUserStoryGherkin(us, specCode || undefined),
+        criteres: us.acceptanceCriteria.join('\n'),
+        statut: us.status,
+      }
+    }),
+  )
+
   addSheet(
     'Tests V&V',
     [
       { header: 'Code', key: 'code', width: 12 },
       { header: 'Titre', key: 'titre', width: 40 },
       { header: 'Spécification', key: 'specification', width: 14 },
+      { header: 'User Story', key: 'userStory', width: 12 },
       { header: 'Préconditions', key: 'preconditions', width: 40 },
       { header: 'Étapes', key: 'etapes', width: 60 },
+      { header: "Critères d'acceptation", key: 'criteres', width: 50 },
       { header: 'Statut', key: 'statut', width: 12 },
     ],
     (product?.testScenarios ?? []).map((t) => ({
       code: t.code,
       titre: t.title,
       specification: product?.specifications.find((s) => s.id === t.specificationId)?.code ?? '',
+      userStory: t.userStoryId ? (product?.userStories.find((us) => us.id === t.userStoryId)?.code ?? '') : '',
       preconditions: t.preconditions ?? '',
       etapes: t.steps.map((s, i) => `${i + 1}. ${s.action} → ${s.expectedResult}`).join('\n'),
+      criteres: t.acceptanceCriteria.join('\n'),
       statut: t.status,
     })),
   )

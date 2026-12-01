@@ -75,7 +75,41 @@ export const TOUR_DEMO_PRODUCT: Product = {
       title: 'Commande en ligne depuis la table',
       specificationId: SPEC_ID,
       preconditions: 'Le client est installé et scanne le QR code',
+      userStoryId: 'tour-us-1',
       steps: [{ action: 'Le client valide sa commande sur son téléphone', expectedResult: 'Le cuisinier reçoit le bon de commande instantanément' }],
+      acceptanceCriteria: ['Le bon de commande apparaît en cuisine en moins de 5 secondes'],
+      status: 'approved',
+    },
+  ],
+  // User Story Gherkin dérivée de la SSS ci-dessus (onglet "User Stories"
+  // de "Spécification et VV") — un scénario nominal et un cas limite,
+  // comme ceux produits par la génération automatique (specPipeline.ts).
+  userStories: [
+    {
+      id: 'tour-us-1',
+      code: 'US-001',
+      specificationId: SPEC_ID,
+      title: 'Commander depuis la table',
+      asA: 'client installé en salle',
+      iWant: 'commander depuis ma table en scannant le QR code',
+      soThat: 'ne pas attendre le passage du serveur',
+      scenarios: [
+        {
+          title: 'Commande validée',
+          edgeCase: false,
+          given: ['le client a scanné le QR code de sa table'],
+          when: ['il valide sa commande'],
+          then: ['le bon de commande arrive en cuisine', 'la table est identifiée sur le bon'],
+        },
+        {
+          title: 'Plat en rupture',
+          edgeCase: true,
+          given: ['un plat est en rupture de stock'],
+          when: ["le client tente de l'ajouter à sa commande"],
+          then: ['le plat est signalé indisponible', "la commande reste modifiable"],
+        },
+      ],
+      acceptanceCriteria: ['La table est identifiée sans saisie du client'],
       status: 'approved',
     },
   ],

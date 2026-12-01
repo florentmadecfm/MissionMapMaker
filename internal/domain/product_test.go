@@ -79,3 +79,70 @@ func TestProductValidate_RejectsBlankName(t *testing.T) {
 		t.Fatalf("expected ErrInvalidProduct (blank name), got %v", err)
 	}
 }
+
+func productWithStory() *Product {
+	return &Product{
+		Name:           "Produit",
+		Specifications: []Specification{{ID: "spec1", Code: "SSS-001"}},
+		UserStories:    []GherkinUserStory{{ID: "us1", Code: "US-001", SpecificationID: "spec1"}},
+		TestScenarios: []TestScenario{
+			{ID: "t1", Code: "TC-001", SpecificationID: "spec1"},
+			{ID: "t2", Code: "TC-002", SpecificationID: "spec1", UserStoryID: "us1"},
+		},
+	}
+}
+
+func TestProductValidate_AcceptsUserStoriesAndLinkedTests(t *testing.T) {
+	if err := productWithStory().Validate(); err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+}
+
+func TestProductValidate_RejectsUserStoryWithUnknownSpecification(t *testing.T) {
+	p := productWithStory()
+	p.UserStories[0].SpecificationID = "inconnue"
+	p.TestScenarios = p.TestScenarios[:1]
+	if err := p.Validate(); !errors.Is(err, ErrInvalidProduct) {
+		t.Fatalf("expected ErrInvalidProduct (user story -> unknown spec), got %v", err)
+	}
+}
+
+func TestProductValidate_RejectsTestWithUnknownUserStory(t *testing.T) {
+	p := productWithStory()
+	p.TestScenarios[1].UserStoryID = "inconnue"
+	if err := p.Validate(); !errors.Is(err, ErrInvalidProduct) {
+		t.Fatalf("expected ErrInvalidProduct (test -> unknown user story), got %v", err)
+	}
+}
+
+// Données enregistrées avant l'introduction des User Stories Gherkin et
+// des critères d'acceptation : aucune de ces listes n'existe en JSON, elles
+// doivent ressortir vides (jamais nil, sérialisé en `null` côté frontend).
+func TestProductNormalize_DefaultsUserStoriesAndCriteria(t *testing.T) {
+	p := &Product{
+		Name:           "Produit",
+		Specifications: []Specification{{ID: "spec1"}},
+		TestScenarios:  []TestScenario{{ID: "t1", SpecificationID: "spec1"}},
+		UserStories: []GherkinUserStory{{
+			ID: "us1", SpecificationID: "spec1",
+			Scenarios: []GherkinScenario{{Title: "Nominal"}},
+		}},
+	}
+	p.Normalize()
+	if p.TestScenarios[0].AcceptanceCriteria == nil {
+		t.Error("TestScenario.AcceptanceCriteria is nil, want empty slice")
+	}
+	us := p.UserStories[0]
+	if us.AcceptanceCriteria == nil {
+		t.Error("UserStory.AcceptanceCriteria is nil, want empty slice")
+	}
+	if sc := us.Scenarios[0]; sc.Given == nil || sc.When == nil || sc.Then == nil {
+		t.Errorf("scenario steps must be empty slices, got %+v", sc)
+	}
+
+	empty := &Product{Name: "Vide"}
+	empty.Normalize()
+	if empty.UserStories == nil {
+		t.Error("Product.UserStories is nil, want empty slice")
+	}
+}
