@@ -167,13 +167,13 @@ test('Cible d’une mission liée : SSS → User Stories Gherkin → tests gén�
     await page.getByRole('button', { name: 'Spécifications et VV' }).click()
     const missionTab = page.locator('.mission-specs')
     await expect(missionTab.locator('.tabs.subtabs button', { hasText: 'Spécifications (4)' })).toBeVisible()
-    await expect(missionTab.locator('.tabs.subtabs button', { hasText: 'User Stories (4)' })).toBeVisible()
+    await expect(missionTab.locator('.tabs.subtabs button', { hasText: 'User Stories (4 · 4 SSS)' })).toBeVisible()
     await expect(missionTab.locator('.tabs.subtabs button', { hasText: 'Tests V&V (8)' })).toBeVisible()
     await expect(missionTab.getByRole('button', { name: /Proposer les SSS/ })).toBeDisabled()
 
     // 4. "Voir dans le produit" ouvre directement les User Stories.
     await page.getByRole('button', { name: 'Voir dans le produit' }).click()
-    await expect(page.locator('.tabs.subtabs button', { hasText: 'User Stories (4)' })).toHaveClass(/active/)
+    await expect(page.locator('.tabs.subtabs button', { hasText: 'User Stories (4 · 4 SSS)' })).toHaveClass(/active/)
     await expect(page.locator('.user-story-card')).toHaveCount(4)
     const preview = page.locator('.user-story-card').first().locator('.gherkin-preview')
     await preview.locator('summary').click()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Product } from '../../api/types'
-import { mergeScoped, traceForSpecIds } from './traceability'
+import { mergeScoped, traceForSpecIds, userStoriesCountLabel, userStoriesCountTitle } from './traceability'
 
 type Item = { id: string; v: string }
 const item = (id: string, v = id): Item => ({ id, v })
@@ -43,5 +43,14 @@ describe('traceForSpecIds', () => {
   it('rien sans produit ou sans lien', () => {
     expect(traceForSpecIds(undefined, ['s1']).specs).toEqual([])
     expect(traceForSpecIds(product, []).tests).toEqual([])
+  })
+})
+
+describe('userStoriesCountLabel', () => {
+  it('distingue le nombre de User Stories du nombre de SSS couvertes', () => {
+    const stories = ['s1', 's1', 's2', 's3', 's3'].map((specificationId) => ({ specificationId }))
+    expect(userStoriesCountLabel(stories)).toBe(' (5 · 3 SSS)')
+    expect(userStoriesCountTitle(stories)).toBe('5 User Stories couvrant 3 SSS')
+    expect(userStoriesCountLabel([])).toBe('')
   })
 })

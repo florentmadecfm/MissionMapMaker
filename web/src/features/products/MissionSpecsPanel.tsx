@@ -7,7 +7,7 @@ import { exportSpecsToExcel } from './exportSpecs'
 import type { ProductCollections } from './specPipeline'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
-import { mergeScoped, type SpecVVItemKind } from './traceability'
+import { mergeScoped, type SpecVVItemKind, userStoriesCountLabel, userStoriesCountTitle } from './traceability'
 import { useProductAutosave } from './useProductAutosave'
 import { useTraceFocus } from './useTraceFocus'
 import { UserStoriesPanel } from './UserStoriesPanel'
@@ -243,8 +243,13 @@ export function MissionSpecsPanel({
         <button type="button" className={subTab === 'specifications' ? 'active' : ''} onClick={() => setSubTab('specifications')}>
           Spécifications{scoped.specifications.length > 0 ? ` (${scoped.specifications.length})` : ''}
         </button>
-        <button type="button" className={subTab === 'stories' ? 'active' : ''} onClick={() => setSubTab('stories')}>
-          User Stories{scoped.userStories.length > 0 ? ` (${scoped.userStories.length})` : ''}
+        <button
+          type="button"
+          className={subTab === 'stories' ? 'active' : ''}
+          title={userStoriesCountTitle(scoped.userStories)}
+          onClick={() => setSubTab('stories')}
+        >
+          User Stories{userStoriesCountLabel(scoped.userStories)}
         </button>
         <button type="button" className={subTab === 'tests' ? 'active' : ''} onClick={() => setSubTab('tests')}>
           Tests V&V{scoped.testScenarios.length > 0 ? ` (${scoped.testScenarios.length})` : ''}

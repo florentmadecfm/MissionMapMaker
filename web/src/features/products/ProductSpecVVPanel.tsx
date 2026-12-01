@@ -10,6 +10,7 @@ import { withTraceLinks } from './specPipeline'
 import { exportSpecsToExcel } from './exportSpecs'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
+import { userStoriesCountLabel, userStoriesCountTitle } from './traceability'
 import { type SubTab, useTraceFocus } from './useTraceFocus'
 import { UserStoriesPanel } from './UserStoriesPanel'
 
@@ -520,8 +521,13 @@ export function ProductSpecVVPanel({
         <button type="button" className={subTab === 'specifications' ? 'active' : ''} onClick={() => setSubTab('specifications')}>
           Spécifications
         </button>
-        <button type="button" className={subTab === 'stories' ? 'active' : ''} onClick={() => setSubTab('stories')}>
-          User Stories{product.userStories.length > 0 ? ` (${product.userStories.length})` : ''}
+        <button
+          type="button"
+          className={subTab === 'stories' ? 'active' : ''}
+          title={userStoriesCountTitle(product.userStories)}
+          onClick={() => setSubTab('stories')}
+        >
+          User Stories{userStoriesCountLabel(product.userStories)}
         </button>
         <button type="button" className={subTab === 'tests' ? 'active' : ''} onClick={() => setSubTab('tests')}>
           Tests V&V{product.testScenarios.length > 0 ? ` (${product.testScenarios.length})` : ''}
