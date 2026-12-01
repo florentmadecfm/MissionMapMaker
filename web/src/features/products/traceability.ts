@@ -66,3 +66,20 @@ export function mergeScoped<T extends { id: string }>(full: T[], scopedBefore: T
   }
   return result
 }
+
+// Compteur du sous-onglet "User Stories" : le nombre de User Stories
+// elles-mêmes, et le nombre de SSS qu'elles couvrent — une SSS pouvant en
+// avoir plusieurs, le premier dépasse souvent le nombre de SSS, ce qui
+// prêtait à confusion avec le compteur des spécifications (retour
+// utilisateur). Ex. " (5 · 3 SSS)" ; vide sans User Story.
+export function userStoriesCountLabel(userStories: { specificationId: string }[]): string {
+  if (userStories.length === 0) return ''
+  const coveredSpecs = new Set(userStories.map((us) => us.specificationId)).size
+  return ` (${userStories.length} · ${coveredSpecs} SSS)`
+}
+
+export function userStoriesCountTitle(userStories: { specificationId: string }[]): string {
+  const coveredSpecs = new Set(userStories.map((us) => us.specificationId)).size
+  const n = userStories.length
+  return `${n} User Stor${n > 1 ? 'ies' : 'y'} couvrant ${coveredSpecs} SSS`
+}

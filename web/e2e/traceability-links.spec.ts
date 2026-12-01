@@ -97,7 +97,7 @@ test('SSS, User Stories et tests sont affichés et reliés entre mission map et 
 
     // Puce US-001 → produit, sous-onglet User Stories, carte en surbrillance.
     await modal.getByRole('button', { name: 'US-001' }).click()
-    await expect(page.locator('.tabs.subtabs button', { hasText: 'User Stories (1)' })).toHaveClass(/active/)
+    await expect(page.locator('.tabs.subtabs button', { hasText: 'User Stories (1 · 1 SSS)' })).toHaveClass(/active/)
     const storyCard = page.locator('[data-trace-id="us1"]')
     await expect(storyCard).toHaveClass(/focus-flash/)
     await expect(storyCard).toContainText('Tracée depuis : Commander — Client')

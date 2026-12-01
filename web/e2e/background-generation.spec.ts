@@ -168,7 +168,7 @@ test('une génération de User Stories lancée depuis l’onglet de mission cont
     expect(saved.testScenarios.length).toBeGreaterThan(0)
 
     await page.getByRole('button', { name: 'Spécifications et VV' }).click()
-    await panel.locator('.tabs.subtabs button', { hasText: 'User Stories (1)' }).click()
+    await panel.locator('.tabs.subtabs button', { hasText: 'User Stories (1 · 1 SSS)' }).click()
     await expect(panel.locator('.user-story-card')).toHaveCount(1)
   } finally {
     await apiClearLlm()
