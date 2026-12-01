@@ -1,4 +1,5 @@
-import type { Project } from '../../api/types'
+import type { Product, Project } from '../../api/types'
+import { traceForSpecIds } from '../products/traceability'
 
 export const LANE_LABEL_WIDTH = 190
 // Assez haut pour l'emoji illustratif d'une phase (mode storyboard,
@@ -257,9 +258,13 @@ function resolveColumns(activities: Project['activities']): Map<string, number> 
 // appel interne de ProcessDiagram.tsx qui ne calcule qu'une position) :
 // aucun KPI compté plutôt qu'une longueur brute potentiellement gonflée
 // par un id orphelin (KPI supprimé du produit depuis).
+// product (optionnel) : sert à compter, par activité, les User Stories
+// Gherkin et les tests V&V des spécifications qu'elle trace (voir
+// traceability.ts) — absent, ces compteurs restent à 0.
 export function computeLayout(
   project: Project,
   validKpiIds?: Set<string>,
+  product?: Pick<Product, 'specifications' | 'userStories' | 'testScenarios'> | null,
 ): { nodes: LayoutNode[]; edges: LayoutEdge[] } {
   const phases = [...project.phases].sort((a, b) => a.order - b.order)
   // Acteurs front-stage (visibles/en interaction directe avec le client)
@@ -542,6 +547,7 @@ export function computeLayout(
       y: actorOffsets[ai] + subRow * SUBLANE_HEIGHT + CARD_MARGIN + clamp(activity.offsetY, 0, MAX_OFFSET_Y),
     }
     activityCenters.set(activity.id, { x: position.x + CARD_WIDTH / 2, y: position.y + CARD_HEIGHT_ESTIMATE / 2 })
+    const trace = traceForSpecIds(product, activity.traceLinks)
     nodes.push({
       id: activity.id,
       type: 'activity',
@@ -551,6 +557,8 @@ export function computeLayout(
         color: actor.color,
         storyCount: activity.userStories.length,
         specCount: activity.traceLinks.length,
+        gherkinStoryCount: trace.userStories.length,
+        testCount: trace.tests.length,
         painPointCount: activity.painPoints.length,
         branchCount: branchCountByActivity.get(activity.id) ?? 0,
         kpiCount: countValidKpis(activity.kpiLinks),

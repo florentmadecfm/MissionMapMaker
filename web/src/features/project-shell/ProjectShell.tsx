@@ -15,6 +15,7 @@ import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
 import { ProductsScreen } from '../products/ProductsScreen'
+import type { OpenProductItem, SpecVVItemKind } from '../products/traceability'
 import {
   applyProductChanges,
   describePipelineResult,
@@ -170,10 +171,15 @@ export function ProjectShell() {
   // concurrentes sur le même produit numéroteraient leurs SSS/US/tests en
   // parallèle (doublons de codes) à partir de la même version du produit.
   const specPipelineRunningRef = useRef(false)
-  // Produit à ouvrir par "Voir dans le produit" (bandeau ci-dessus) —
-  // effacé dès qu'on quitte l'écran Produits, pour ne pas forcer la
-  // sélection lors d'une visite ultérieure par la barre latérale.
-  const [productFocus, setProductFocus] = useState<string | null>(null)
+  // Élément du produit à ouvrir — "Voir dans le produit" (bandeau
+  // ci-dessus) ou puce SSS/User Story/test cliquée dans la mission map
+  // (fiche d'activité, vue par persona) : produit, sous-onglet de
+  // "Spécification et VV" et, le cas échéant, élément à montrer. Effacé
+  // dès qu'on quitte l'écran Produits, pour ne pas forcer la sélection
+  // lors d'une visite ultérieure par la barre latérale.
+  const [productFocus, setProductFocus] = useState<{ productId: string; subTab: SpecVVItemKind; itemId?: string } | null>(
+    null,
+  )
   useEffect(() => {
     if (view !== 'products') setProductFocus(null)
   }, [view])
@@ -454,11 +460,17 @@ export function ProjectShell() {
     }
   }
 
-  async function handleOpen(id: string) {
+  // `target` : ouvre directement la variante Cible sur le diagramme — lien
+  // "activité" depuis la vue produit (ProductSpecVVPanel.tsx), où seules
+  // les activités Cible sont tracées.
+  async function handleOpen(id: string, options?: { target?: boolean }) {
     try {
-      setProject(await api.getProject(id))
+      const opened = await api.getProject(id)
+      setProject(opened)
       setInitialActorId(undefined)
-      setActiveVariant('current')
+      const onTarget = Boolean(options?.target && opened.target)
+      setActiveVariant(onTarget ? 'target' : 'current')
+      if (onTarget) setTab('diagramme')
       resetAutosaveState()
       setView('project')
     } catch (e) {
@@ -699,6 +711,25 @@ export function ProjectShell() {
   // celle-ci route déjà chaque modification vers la bonne moitié du projet
   // réel (fromWorkingProject par panneau) avant d'appeler ceci — contrairement
   // à handleWorkingChange ci-dessus, pas de second passage par activeVariant.
+  // Puce SSS/User Story/test cliquée dans la mission map : ouvre l'élément
+  // dans l'écran Produits (sous-onglet de "Spécification et VV" où il
+  // s'édite). La mission reste ouverte et sauvegardée automatiquement.
+  const openProductItem: OpenProductItem | undefined =
+    project?.productId && !tourOpen
+      ? (subTab, itemId) => {
+          setProductFocus({ productId: project.productId!, subTab, itemId })
+          setView('products')
+        }
+      : undefined
+  // Seule la Cible est tracée vers le produit : en vue Actuel, "aucune
+  // spécification" serait trompeur — on dit où regarder à la place.
+  const traceHint =
+    project && activeVariant === 'current' && project.productId
+      ? project.target
+        ? 'Spécifications, User Stories et tests sont tracés sur la variante Cible : basculez sur « Cible » pour les voir.'
+        : "Spécifications, User Stories et tests sont tracés sur la variante Cible, que cette mission n'a pas encore : « + Créer la cible » lance leur génération."
+      : undefined
+
   function handleComparisonChange(updated: Project) {
     if (tourOpen) return
     dirtyRef.current = true
@@ -912,8 +943,9 @@ export function ProjectShell() {
             onOpenMission={handleOpen}
             onMissionsChanged={refreshList}
             initialTab={tourOpen ? TOUR_STEPS[tourStep].productTab : productFocus ? 'specs' : undefined}
-            initialSpecSubTab={tourOpen ? TOUR_STEPS[tourStep].specSubTab : productFocus ? 'stories' : undefined}
-            focusProductId={tourOpen ? undefined : productFocus ?? undefined}
+            initialSpecSubTab={tourOpen ? TOUR_STEPS[tourStep].specSubTab : productFocus?.subTab}
+            focusProductId={tourOpen ? undefined : productFocus?.productId}
+            initialSpecFocusId={tourOpen ? undefined : productFocus?.itemId}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
           />
         ) : view === 'compare' && project ? (
@@ -991,7 +1023,7 @@ export function ProjectShell() {
                   <button
                     type="button"
                     onClick={() => {
-                      setProductFocus(specPipeline.productId ?? null)
+                      if (specPipeline.productId) setProductFocus({ productId: specPipeline.productId, subTab: 'stories' })
                       setView('products')
                     }}
                   >
@@ -1033,6 +1065,8 @@ export function ProjectShell() {
                   rootProject={project}
                   product={products?.find((p) => p.id === project.productId)}
                   onProductChange={handleProductChange}
+                  onOpenProductItem={openProductItem}
+                  traceHint={traceHint}
                 />
               </DiagramErrorBoundary>
             )}
@@ -1043,6 +1077,8 @@ export function ProjectShell() {
                 onChange={handleWorkingChange}
                 initialActorId={initialActorId}
                 products={products}
+                onOpenProductItem={openProductItem}
+                traceHint={traceHint}
               />
             )}
           </>

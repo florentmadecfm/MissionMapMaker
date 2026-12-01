@@ -5,6 +5,8 @@ import { ListFilterInput } from '../../components/ListFilterInput'
 import { Spinner } from '../../components/Spinner'
 import { nextCode } from './codes'
 import { describePipelineResult, generateTestsFor, type ProductCollections } from './specPipeline'
+import { TraceChip } from './TraceChip'
+import type { SpecVVItemKind } from './traceability'
 
 function newId(prefix: string) {
   return `${prefix}_${crypto.randomUUID().slice(0, 8)}`
@@ -41,6 +43,9 @@ interface Props {
   // Résultat d'une génération, à fusionner dans la version la plus récente
   // du produit (voir UserStoriesPanel.tsx, même contrat).
   onGenerated: (baseline: ProductCollections, computed: ProductCollections) => void
+  // Ouvre la SSS / la User Story vérifiée dans son sous-onglet (liens
+  // croisés, ProductSpecVVPanel.navigate).
+  onNavigate: (tab: SpecVVItemKind, id: string) => void
 }
 
 // Sous-onglet "Tests V&V" de ProductSpecVVPanel.tsx : scénarios de test de
@@ -55,7 +60,14 @@ interface Props {
 // ce composant ne modifie donc plus que `testScenarios`, jamais
 // `specifications` (en lecture seule ici, pour le libellé/la sélection de
 // la spécification liée).
-export function TestScenariosPanel({ specifications, userStories, testScenarios, onTestScenariosChange, onGenerated }: Props) {
+export function TestScenariosPanel({
+  specifications,
+  userStories,
+  testScenarios,
+  onTestScenariosChange,
+  onGenerated,
+  onNavigate,
+}: Props) {
   const [generating, setGenerating] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const [generateNotConfigured, setGenerateNotConfigured] = useState(false)
@@ -210,7 +222,7 @@ export function TestScenariosPanel({ specifications, userStories, testScenarios,
           const specStories = userStories.filter((us) => us.specificationId === scenario.specificationId)
           const linkedStory = scenario.userStoryId ? userStories.find((us) => us.id === scenario.userStoryId) : undefined
           return (
-            <li key={scenario.id} className="spec-card">
+            <li key={scenario.id} className="spec-card" data-trace-id={scenario.id}>
               <div className="spec-card-meta">
                 <input
                   className="spec-code"
@@ -271,12 +283,28 @@ export function TestScenariosPanel({ specifications, userStories, testScenarios,
               </div>
               {linkedSpec && (
                 <p className="test-linked-spec">
-                  Vérifie <strong>{linkedSpec.code}</strong> — {linkedSpec.text}
+                  Vérifie{' '}
+                  <TraceChip
+                    kind="spec"
+                    code={linkedSpec.code}
+                    title={linkedSpec.text}
+                    actionLabel="Voir la spécification"
+                    onOpen={() => onNavigate('specifications', linkedSpec.id)}
+                  />{' '}
+                  — {linkedSpec.text}
                 </p>
               )}
               {linkedStory && (
                 <p className="test-linked-spec">
-                  Vérifie <strong>{linkedStory.code}</strong> — {linkedStory.title}
+                  Vérifie{' '}
+                  <TraceChip
+                    kind="story"
+                    code={linkedStory.code}
+                    title={linkedStory.title}
+                    actionLabel="Voir la User Story"
+                    onOpen={() => onNavigate('stories', linkedStory.id)}
+                  />{' '}
+                  — {linkedStory.title}
                 </p>
               )}
               <textarea

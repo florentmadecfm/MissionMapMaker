@@ -16,6 +16,8 @@ import {
 } from './specPipeline'
 import { TestScenariosPanel } from './TestScenariosPanel'
 import { TraceabilityMatrix } from './TraceabilityMatrix'
+import { TraceChip } from './TraceChip'
+import type { SpecVVItemKind } from './traceability'
 import { UserStoriesPanel } from './UserStoriesPanel'
 
 function newId(prefix: string) {
@@ -79,7 +81,18 @@ interface Props {
   // en usage normal (le comportement par défaut, basé sur `linkedMissions`,
   // reste inchangé).
   demoMissionProjects?: Project[]
+  // Élément à montrer à l'ouverture (puce SSS/User Story/test cliquée dans
+  // la mission map, voir ProjectShell.openProductItem) — sous-onglet donné
+  // par forcedSubTab.
+  forcedFocusId?: string
+  // Ouvre une mission sur sa variante Cible (lien depuis une activité
+  // tracée) — absent pendant la visite guidée.
+  onOpenMission?: (missionId: string) => void
 }
+
+// Libellé d'une activité tracée : "Activité — Persona (Mission)".
+const activityLabel = (row: ActivityRow) =>
+  `${row.activity.name}${row.actorName ? ` — ${row.actorName}` : ''} (${row.missionName})`
 
 // Onglet "Spécification et VV" de ProductsScreen.tsx — déplacé depuis
 // l'ancien onglet mission "Spécifications" (SpecificationsPanel.tsx,
@@ -100,11 +113,43 @@ export function ProductSpecVVPanel({
   onMissionsChanged,
   forcedSubTab,
   demoMissionProjects,
+  forcedFocusId,
+  onOpenMission,
 }: Props) {
   const [subTab, setSubTab] = useState<SubTab>('specifications')
   useEffect(() => {
     if (forcedSubTab) setSubTab(forcedSubTab)
   }, [forcedSubTab])
+
+  // Navigation entre sous-onglets par les puces SSS/User Story/test (liens
+  // croisés) : bascule sur le sous-onglet de l'élément, puis le fait
+  // défiler au centre et le met brièvement en surbrillance — l'effet
+  // ci-dessous s'exécute après le rendu du nouveau sous-onglet, donc
+  // l'élément (data-trace-id) existe déjà. nonce : recliquer la même puce
+  // relance la surbrillance.
+  const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null)
+  function navigate(tab: SpecVVItemKind, id: string) {
+    setSpecFilter('')
+    setSubTab(tab)
+    setFocus({ id, nonce: Date.now() })
+  }
+  useEffect(() => {
+    if (forcedFocusId && forcedSubTab && forcedSubTab !== 'matrix') navigate(forcedSubTab, forcedFocusId)
+    // Une seule fois par élément demandé, pas à chaque rendu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forcedFocusId])
+  useEffect(() => {
+    if (!focus) return
+    const el = document.querySelector<HTMLElement>(`[data-trace-id="${CSS.escape(focus.id)}"]`)
+    if (!el) return
+    el.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    el.classList.add('focus-flash')
+    const timer = window.setTimeout(() => el.classList.remove('focus-flash'), 1800)
+    return () => {
+      window.clearTimeout(timer)
+      el.classList.remove('focus-flash')
+    }
+  }, [focus])
 
   const [missionProjects, setMissionProjects] = useState<Project[]>([])
   const [loadingMissions, setLoadingMissions] = useState(false)
@@ -264,14 +309,19 @@ export function ProductSpecVVPanel({
   const missionProjectsRef = useRef(missionProjects)
   missionProjectsRef.current = missionProjects
 
-  // Activités Cible qui tracent chaque spécification (rôle "En tant
-  // que…" des User Stories générées depuis l'onglet User Stories).
-  const activitiesBySpec = new Map<string, ActivityRef[]>()
+  // Activités Cible qui tracent chaque spécification — affichées (liens
+  // vers la mission) sur les cartes SSS et User Story, et transmises au
+  // LLM (rôle "En tant que…" des User Stories générées depuis l'onglet
+  // User Stories).
+  const rowsBySpec = new Map<string, ActivityRow[]>()
   for (const row of activityRows) {
     for (const specId of row.activity.traceLinks) {
-      activitiesBySpec.set(specId, [...(activitiesBySpec.get(specId) ?? []), { name: row.activity.name, actorName: row.actorName }])
+      rowsBySpec.set(specId, [...(rowsBySpec.get(specId) ?? []), row])
     }
   }
+  const activitiesBySpec = new Map<string, ActivityRef[]>(
+    [...rowsBySpec].map(([specId, rows]) => [specId, rows.map((r) => ({ name: r.activity.name, actorName: r.actorName }))]),
+  )
 
   function applyGenerated(baseline: ProductCollections, computed: ProductCollections) {
     onChange(applyProductChanges(productRef.current, baseline, computed))
@@ -632,8 +682,12 @@ export function ProductSpecVVPanel({
             {filteredSpecs.length === 0 && specFilter.trim() && (
               <li className="empty">Aucune spécification ne correspond à « {specFilter} ».</li>
             )}
-            {filteredSpecs.map((spec) => (
-              <li key={spec.id} className="spec-card">
+            {filteredSpecs.map((spec) => {
+              const specStories = product.userStories.filter((us) => us.specificationId === spec.id)
+              const specTests = product.testScenarios.filter((t) => t.specificationId === spec.id)
+              const tracedBy = rowsBySpec.get(spec.id) ?? []
+              return (
+              <li key={spec.id} className="spec-card" data-trace-id={spec.id}>
                 <div className="spec-card-meta">
                   <input
                     className="spec-code"
@@ -693,8 +747,70 @@ export function ProductSpecVVPanel({
                     pertinente (une mission qui la justifiait a peut-être été déliée).
                   </p>
                 )}
+                {/* Liens croisés : d'où vient cette SSS (activités Cible) et
+                    ce qui en découle (User Stories, tests) — chaque puce
+                    ouvre l'élément dans son sous-onglet ou sa mission. */}
+                <div className="trace-links">
+                  {tracedBy.length > 0 && (
+                    <span className="trace-links-group">
+                      <span className="trace-links-label">Activités</span>
+                      {tracedBy.map((row) =>
+                        onOpenMission ? (
+                          <button
+                            key={`${row.missionId}:${row.activity.id}`}
+                            type="button"
+                            className="activity-link"
+                            title="Ouvrir la mission sur sa variante Cible"
+                            onClick={() => onOpenMission(row.missionId)}
+                          >
+                            {activityLabel(row)}
+                          </button>
+                        ) : (
+                          <span key={`${row.missionId}:${row.activity.id}`} className="activity-link">
+                            {activityLabel(row)}
+                          </span>
+                        ),
+                      )}
+                    </span>
+                  )}
+                  <span className="trace-links-group">
+                    <span className="trace-links-label">User Stories</span>
+                    {specStories.length === 0 ? (
+                      <span className="trace-links-empty">aucune</span>
+                    ) : (
+                      specStories.map((us) => (
+                        <TraceChip
+                          key={us.id}
+                          kind="story"
+                          code={us.code}
+                          title={us.title}
+                          actionLabel="Voir la User Story"
+                          onOpen={() => navigate('stories', us.id)}
+                        />
+                      ))
+                    )}
+                  </span>
+                  <span className="trace-links-group">
+                    <span className="trace-links-label">Tests</span>
+                    {specTests.length === 0 ? (
+                      <span className="trace-links-empty">aucun</span>
+                    ) : (
+                      specTests.map((t) => (
+                        <TraceChip
+                          key={t.id}
+                          kind="test"
+                          code={t.code}
+                          title={t.title}
+                          actionLabel="Voir le test"
+                          onOpen={() => navigate('tests', t.id)}
+                        />
+                      ))
+                    )}
+                  </span>
+                </div>
               </li>
-            ))}
+              )
+            })}
             {product.specifications.length === 0 && <li className="empty">Aucune spécification pour l'instant.</li>}
           </ul>
           <button type="button" onClick={addSpec}>
@@ -709,8 +825,10 @@ export function ProductSpecVVPanel({
           userStories={product.userStories}
           testScenarios={product.testScenarios}
           activitiesBySpec={activitiesBySpec}
+          tracedByLabels={new Map([...rowsBySpec].map(([specId, rows]) => [specId, rows.map(activityLabel)]))}
           onChange={(patch) => onChange({ ...productRef.current, ...patch })}
           onGenerated={applyGenerated}
+          onNavigate={navigate}
         />
       )}
 
@@ -721,6 +839,7 @@ export function ProductSpecVVPanel({
           testScenarios={product.testScenarios}
           onTestScenariosChange={(testScenarios) => onChange({ ...productRef.current, testScenarios })}
           onGenerated={applyGenerated}
+          onNavigate={navigate}
         />
       )}
 
@@ -731,6 +850,8 @@ export function ProductSpecVVPanel({
           ) : (
             <TraceabilityMatrix
               specifications={product.specifications}
+              userStories={product.userStories}
+              onNavigate={navigate}
               testScenarios={product.testScenarios}
               activityRows={activityRows}
               onToggle={handleToggleTraceLink}

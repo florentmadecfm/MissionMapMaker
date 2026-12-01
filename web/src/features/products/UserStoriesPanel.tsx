@@ -6,6 +6,8 @@ import { Spinner } from '../../components/Spinner'
 import { nextCode } from './codes'
 import { formatUserStoryGherkin } from './gherkin'
 import { describePipelineResult, generateStoriesAndTests, type ProductCollections } from './specPipeline'
+import { TraceChip } from './TraceChip'
+import type { SpecVVItemKind } from './traceability'
 
 function newId(prefix: string) {
   return `${prefix}_${crypto.randomUUID().slice(0, 8)}`
@@ -29,12 +31,19 @@ interface Props {
   // Activités Cible qui tracent chaque spécification — rôle "En tant
   // que…" proposé au LLM (voir specPipeline.ts).
   activitiesBySpec: Map<string, ActivityRef[]>
+  // Libellés des activités Cible qui tracent chaque spécification
+  // ("Activité — Persona (Mission)"), affichés sur la carte : d'où vient
+  // la User Story dans la mission map.
+  tracedByLabels: Map<string, string[]>
   // Modification manuelle (une ou plusieurs collections du produit).
   onChange: (patch: Partial<ProductCollections>) => void
   // Résultat d'une génération : à fusionner dans la version la plus
   // récente du produit (applyProductChanges, ProductSpecVVPanel.tsx) —
   // l'utilisateur a pu continuer d'éditer pendant l'appel.
   onGenerated: (baseline: ProductCollections, computed: ProductCollections) => void
+  // Ouvre la SSS couverte / un test dans son sous-onglet (liens croisés,
+  // ProductSpecVVPanel.navigate).
+  onNavigate: (tab: SpecVVItemKind, id: string) => void
 }
 
 // Sous-onglet "User Stories" de ProductSpecVVPanel.tsx : traduction de
@@ -44,7 +53,16 @@ interface Props {
 // mission liée (ProjectShell.tsx) ou ici à la demande, toujours éditables
 // à la main. Le texte Gherkin (aperçu, copie) est dérivé des champs
 // structurés (gherkin.ts), jamais stocké.
-export function UserStoriesPanel({ specifications, userStories, testScenarios, activitiesBySpec, onChange, onGenerated }: Props) {
+export function UserStoriesPanel({
+  specifications,
+  userStories,
+  testScenarios,
+  activitiesBySpec,
+  tracedByLabels,
+  onChange,
+  onGenerated,
+  onNavigate,
+}: Props) {
   const [generating, setGenerating] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const [generateInfo, setGenerateInfo] = useState<string | null>(null)
@@ -219,7 +237,7 @@ export function UserStoriesPanel({ specifications, userStories, testScenarios, a
           const edgeCases = story.scenarios.filter((sc) => sc.edgeCase).length
           const nominals = story.scenarios.length - edgeCases
           return (
-            <li key={story.id} className="spec-card user-story-card">
+            <li key={story.id} className="spec-card user-story-card" data-trace-id={story.id}>
               <div className="spec-card-meta">
                 <input
                   className="spec-code"
@@ -264,8 +282,19 @@ export function UserStoriesPanel({ specifications, userStories, testScenarios, a
               </div>
               {spec && (
                 <p className="test-linked-spec">
-                  Couvre <strong>{spec.code}</strong> — {spec.text}
+                  Couvre{' '}
+                  <TraceChip
+                    kind="spec"
+                    code={spec.code}
+                    title={spec.text}
+                    actionLabel="Voir la spécification"
+                    onOpen={() => onNavigate('specifications', spec.id)}
+                  />{' '}
+                  — {spec.text}
                 </p>
+              )}
+              {spec && (tracedByLabels.get(spec.id) ?? []).length > 0 && (
+                <p className="test-linked-spec">Tracée depuis : {(tracedByLabels.get(spec.id) ?? []).join(' · ')}</p>
               )}
 
               <div className="gherkin-narrative">
@@ -378,7 +407,17 @@ export function UserStoriesPanel({ specifications, userStories, testScenarios, a
               <p className="test-linked-spec">
                 {tests.length > 0 ? (
                   <>
-                    Vérifiée par <strong>{tests.map((t) => t.code).join(', ')}</strong>
+                    Vérifiée par{' '}
+                    {tests.map((t) => (
+                      <TraceChip
+                        key={t.id}
+                        kind="test"
+                        code={t.code}
+                        title={t.title}
+                        actionLabel="Voir le test"
+                        onOpen={() => onNavigate('tests', t.id)}
+                      />
+                    ))}
                   </>
                 ) : (
                   'Aucun test ne cible encore cette User Story (onglet « Tests V&V »).'

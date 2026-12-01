@@ -264,6 +264,8 @@ export function AddActivityNode({ data }: NodeProps) {
 export function ActivityNode({ data }: NodeProps) {
   const storyCount = data.storyCount as number
   const specCount = data.specCount as number
+  const gherkinStoryCount = (data.gherkinStoryCount as number | undefined) ?? 0
+  const testCount = (data.testCount as number | undefined) ?? 0
   const painPointCount = data.painPointCount as number
   const branchCount = data.branchCount as number
   const kpiCount = data.kpiCount as number
@@ -349,6 +351,11 @@ export function ActivityNode({ data }: NodeProps) {
         <div className="activity-card-meta">
           {storyCount > 0 && <span>{storyCount} {storyCount > 1 ? 'stories' : 'story'}</span>}
           {specCount > 0 && <span>{specCount} spec{specCount > 1 ? 's' : ''}</span>}
+          {/* User Stories Gherkin et tests V&V des specs ci-dessus
+              (produit, voir traceability.ts) — le détail est dans la
+              fiche d'activité (clic sur la carte). */}
+          {gherkinStoryCount > 0 && <span>{gherkinStoryCount} US</span>}
+          {testCount > 0 && <span>{testCount} test{testCount > 1 ? 's' : ''}</span>}
           {/* KPI liés (Phase 3 du plan Produit/Vision/KPI) — même ligne de
               méta que stories/specs ci-dessus. */}
           {kpiCount > 0 && <span>{kpiCount} KPI</span>}

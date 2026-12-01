@@ -23,7 +23,9 @@ interface Props {
   // rattachées au produit sélectionné sans requête dédiée, et proposer
   // d'en lier de nouvelles (voir handleLinkMission).
   missions: ProjectSummary[]
-  onOpenMission: (projectId: string) => void
+  // `target` : ouvre la mission sur sa variante Cible (lien depuis une
+  // activité tracée, voir ProductSpecVVPanel.tsx).
+  onOpenMission: (projectId: string, options?: { target?: boolean }) => void
   // Rafraîchit `missions` (ProjectShell.refreshList) après avoir lié une
   // mission à ce produit — distinct de onProductsChanged, qui ne
   // recharge que les produits. Aussi transmis à ProductSpecVVPanel.tsx,
@@ -39,6 +41,9 @@ interface Props {
   // produit" du bandeau de génération automatique des SSS/User Stories/
   // tests d'une mission (ProjectShell.tsx). undefined en usage normal.
   focusProductId?: string
+  // Élément à montrer dans "Spécification et VV" (puce cliquée dans la
+  // mission map) — voir ProductSpecVVPanel.forcedFocusId.
+  initialSpecFocusId?: string
   // Missions à afficher directement dans ProductSpecVVPanel sans passer
   // par l'API (visite guidée, ProjectShell.tsx) — voir le commentaire sur
   // ce même nom de prop dans ProductSpecVVPanel.tsx. undefined en usage
@@ -80,6 +85,7 @@ export function ProductsScreen({
   initialTab,
   initialSpecSubTab,
   focusProductId,
+  initialSpecFocusId,
   demoMissionProjects,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -573,6 +579,8 @@ export function ProductsScreen({
               linkedMissions={linkedMissions}
               onMissionsChanged={onMissionsChanged}
               forcedSubTab={initialSpecSubTab}
+              forcedFocusId={initialSpecFocusId}
+              onOpenMission={demoMissionProjects ? undefined : (missionId) => onOpenMission(missionId, { target: true })}
               demoMissionProjects={demoMissionProjects}
             />
           )}
