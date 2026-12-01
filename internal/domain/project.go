@@ -355,11 +355,54 @@ type TestStep struct {
 // requis (un scénario vérifie une spécification précise, jamais
 // "flottant").
 type TestScenario struct {
-	ID              string     `json:"id"`
-	Code            string     `json:"code"`
-	Title           string     `json:"title"`
-	SpecificationID string     `json:"specificationId"`
-	Preconditions   string     `json:"preconditions,omitempty"`
-	Steps           []TestStep `json:"steps"`
-	Status          string     `json:"status"` // draft | approved | deprecated
+	ID              string `json:"id"`
+	Code            string `json:"code"`
+	Title           string `json:"title"`
+	SpecificationID string `json:"specificationId"`
+	// UserStoryID, optionnel, restreint ce test à UNE User Story Gherkin
+	// précise de la spécification (Product.UserStories) — vide pour un test
+	// qui vérifie la spécification dans son ensemble. SpecificationID reste
+	// requis dans les deux cas (jamais "flottant").
+	UserStoryID   string     `json:"userStoryId,omitempty"`
+	Preconditions string     `json:"preconditions,omitempty"`
+	Steps         []TestStep `json:"steps"`
+	// AcceptanceCriteria liste les conditions de succès de ce test (une par
+	// entrée, texte libre) — en plus des résultats attendus étape par étape,
+	// ce qui doit être vrai pour prononcer le test réussi.
+	AcceptanceCriteria []string `json:"acceptanceCriteria"`
+	Status             string   `json:"status"` // draft | approved | deprecated
+}
+
+// GherkinScenario est un scénario d'une User Story au format Gherkin
+// (Étant donné / Quand / Alors) — Given/When/Then portent chacun une ou
+// plusieurs étapes (les suivantes s'écrivent "Et ..." à l'affichage, voir
+// gherkin.ts côté frontend). EdgeCase distingue un cas limite (tag
+// @cas-limite) du scénario nominal.
+type GherkinScenario struct {
+	Title    string   `json:"title"`
+	EdgeCase bool     `json:"edgeCase,omitempty"`
+	Given    []string `json:"given"`
+	When     []string `json:"when"`
+	Then     []string `json:"then"`
+}
+
+// GherkinUserStory traduit une spécification (SSS) du produit en User
+// Story au format Gherkin : un récit ("En tant que… je veux… afin de…"),
+// un scénario nominal et des scénarios de cas limites, plus ses propres
+// critères d'acceptation (définition du "fini" de la story). Distinct de
+// UserStory ci-dessus (élément de backlog porté par une activité d'une
+// mission, sans format Gherkin) : celle-ci qualifie le PRODUIT et dérive
+// d'une spécification, comme TestScenario — d'où son stockage sur Product,
+// jamais sur une mission. SpecificationID est toujours requis.
+type GherkinUserStory struct {
+	ID                 string            `json:"id"`
+	Code               string            `json:"code"`
+	SpecificationID    string            `json:"specificationId"`
+	Title              string            `json:"title"`
+	AsA                string            `json:"asA"`
+	IWant              string            `json:"iWant"`
+	SoThat             string            `json:"soThat"`
+	Scenarios          []GherkinScenario `json:"scenarios"`
+	AcceptanceCriteria []string          `json:"acceptanceCriteria"`
+	Status             string            `json:"status"` // draft | approved | deprecated
 }

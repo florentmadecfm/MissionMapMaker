@@ -16,6 +16,7 @@ import '@xyflow/react/dist/style.css'
 import { api } from '../../api/client'
 import { classifyGenerationError } from '../../api/generationErrors'
 import type { Activity, Interaction, Phase, Product, Project } from '../../api/types'
+import type { OpenProductItem } from '../products/traceability'
 import { Spinner } from '../../components/Spinner'
 import { generateAndMerge } from '../nl-input/generateUpdate'
 import { ActorProfileModal } from '../actor-view/ActorProfileModal'
@@ -79,6 +80,14 @@ interface Props {
   // "ajouté" sélectionné ne concerne que le panneau Cible). Sans effet si
   // `diff` lui-même est absent.
   focusedDiff?: DiffFocusTarget | null
+  // Ouvre une SSS/User Story/un test dans l'écran Produits (puces de la
+  // fiche d'activité) — absent (puces non cliquables) hors de l'onglet
+  // Diagramme d'une mission ouverte (ex. vue de comparaison).
+  onOpenProductItem?: OpenProductItem
+  // Message à afficher dans la fiche d'activité à la place de "aucune
+  // spécification liée" quand la traçabilité porte sur une AUTRE variante
+  // que celle affichée (vue Actuel d'une mission qui a une Cible).
+  traceHint?: string
 }
 
 // Retrouve le statut de comparaison (ajouté/supprimé/modifié) d'un nœud du
@@ -408,14 +417,25 @@ function DownloadPngButton({
 
 // Sauvegarde automatique (ProjectShell.tsx) : cet onglet ne persiste plus
 // lui-même, il se contente de remonter chaque changement via onChange.
-export function ProcessDiagram({ project, onChange, isTargetActive = false, rootProject = null, diff, focusedDiff, product, onProductChange }: Props) {
+export function ProcessDiagram({
+  project,
+  onChange,
+  isTargetActive = false,
+  rootProject = null,
+  diff,
+  focusedDiff,
+  product,
+  onProductChange,
+  onOpenProductItem,
+  traceHint,
+}: Props) {
   // Ensemble des ids de KPI réellement connus du produit lié — computeLayout
   // filtre Activity/Phase.kpiLinks contre cet ensemble pour le compte du
   // badge (jamais la longueur brute, voir layout.ts) : un id qui ne
   // correspond plus à aucun KPI du produit (supprimé entretemps) ne doit
   // pas gonfler artificiellement le compte affiché sur la carte/l'en-tête.
   const validKpiIds = useMemo(() => new Set((product?.kpis ?? []).map((k) => k.id)), [product])
-  const { nodes, edges } = useMemo(() => computeLayout(project, validKpiIds), [project, validKpiIds])
+  const { nodes, edges } = useMemo(() => computeLayout(project, validKpiIds, product), [project, validKpiIds, product])
   // Id(s) de nœud correspondant à la différence sélectionnée dans la liste
   // détaillée (DiffList.tsx), résolus pour CE panneau — `null` si absente
   // ou sans équivalent ici (voir resolveFocusNodeIds ci-dessus), auquel
@@ -1059,6 +1079,8 @@ export function ProcessDiagram({ project, onChange, isTargetActive = false, root
           isTargetActive={isTargetActive}
           product={product}
           onProductChange={onProductChange}
+          onOpenProductItem={onOpenProductItem}
+          traceHint={traceHint}
         />
       )}
       {selectedPhaseId && (

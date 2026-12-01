@@ -44,6 +44,7 @@ function baseProduct(): Product {
     kpis: [{ id: 'kpi1', name: "Temps d'attente réduit", baseline: '12', target: '5', unit: 'min' }],
     specifications: [],
     testScenarios: [],
+    userStories: [],
     pendingImpactReviewMissionIds: [],
     pendingScopeReviewMissionIds: [],
   }
@@ -66,5 +67,59 @@ describe('ActorDetail — angle "Produit → Persona"', () => {
     const emptyProduct: Product = { ...baseProduct(), kpis: [] }
     render(<ActorDetail project={baseProject()} actorId="a1" product={emptyProduct} />)
     expect(screen.queryByText(/Valeur apportée par/)).not.toBeInTheDocument()
+  })
+})
+
+describe('ActorDetail — traçabilité SSS → User Stories → tests', () => {
+  function tracedProject(): Project {
+    const project = baseProject()
+    return { ...project, activities: project.activities.map((a) => ({ ...a, traceLinks: ['spec1'] })) }
+  }
+  function tracedProduct(): Product {
+    return {
+      ...baseProduct(),
+      specifications: [{ id: 'spec1', code: 'SSS-001', type: 'StakeholderNeed', text: 'Accueillir sans attente', status: 'draft', priority: 'must' }],
+      userStories: [
+        {
+          id: 'us1',
+          code: 'US-001',
+          specificationId: 'spec1',
+          title: 'Être accueilli',
+          asA: 'client',
+          iWant: 'être placé',
+          soThat: 'ne pas attendre',
+          scenarios: [],
+          acceptanceCriteria: [],
+          status: 'draft',
+        },
+      ],
+      testScenarios: [
+        { id: 't1', code: 'TC-001', title: 'Accueil', specificationId: 'spec1', userStoryId: 'us1', steps: [], acceptanceCriteria: ['Moins de 2 min'], status: 'draft' },
+      ],
+    }
+  }
+
+  it('affiche les puces SSS, User Story et test, cliquables vers le produit', () => {
+    const opened: string[] = []
+    render(
+      <ActorDetail
+        project={tracedProject()}
+        actorId="a1"
+        product={tracedProduct()}
+        onOpenProductItem={(tab, id) => opened.push(`${tab}:${id}`)}
+      />,
+    )
+    screen.getByRole('button', { name: 'US-001' }).click()
+    screen.getByRole('button', { name: 'TC-001' }).click()
+    screen.getByRole('button', { name: 'SSS-001' }).click()
+    expect(opened).toEqual(['stories:us1', 'tests:t1', 'specifications:spec1'])
+    expect(screen.getByText('0 sans User Story')).toBeInTheDocument()
+  })
+
+  it('remplace compteurs et alertes par le message de variante quand la traçabilité est sur la Cible', () => {
+    render(<ActorDetail project={baseProject()} actorId="a1" product={tracedProduct()} traceHint="Tracé sur la Cible" />)
+    expect(screen.getByText('Tracé sur la Cible')).toBeInTheDocument()
+    expect(screen.queryByText(/sans spécification liée/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Aucune spécification liée.')).not.toBeInTheDocument()
   })
 })

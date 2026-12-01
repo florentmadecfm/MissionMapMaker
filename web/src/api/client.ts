@@ -6,6 +6,7 @@ import type {
   DraftProcess,
   DraftSpecification,
   DraftTestScenario,
+  DraftUserStory,
   DraftVisionRefinement,
   PainPointContext,
   PainPointResolution,
@@ -19,6 +20,8 @@ import type {
   Provider,
   Settings,
   SpecRef,
+  UserStoryRef,
+  UserStorySpecRef,
 } from './types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -76,7 +79,21 @@ function normalizeProduct(product: Product): Product {
     pillars: product.pillars ?? [],
     kpis: product.kpis ?? [],
     specifications: product.specifications ?? [],
-    testScenarios: (product.testScenarios ?? []).map((t) => ({ ...t, steps: t.steps ?? [] })),
+    testScenarios: (product.testScenarios ?? []).map((t) => ({
+      ...t,
+      steps: t.steps ?? [],
+      acceptanceCriteria: t.acceptanceCriteria ?? [],
+    })),
+    userStories: (product.userStories ?? []).map((us) => ({
+      ...us,
+      acceptanceCriteria: us.acceptanceCriteria ?? [],
+      scenarios: (us.scenarios ?? []).map((sc) => ({
+        ...sc,
+        given: sc.given ?? [],
+        when: sc.when ?? [],
+        then: sc.then ?? [],
+      })),
+    })),
     pendingImpactReviewMissionIds: product.pendingImpactReviewMissionIds ?? [],
     pendingScopeReviewMissionIds: product.pendingScopeReviewMissionIds ?? [],
   }
@@ -115,8 +132,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ activities, existingSpecifications }),
     }),
-  generateTestScenarios: (specifications: SpecRef[]) =>
+  // userStories (optionnel) : les User Stories déjà rédigées de ces
+  // spécifications — le LLM propose alors aussi des tests ciblant chacune.
+  generateTestScenarios: (specifications: SpecRef[], userStories: UserStoryRef[] = []) =>
     request<DraftTestScenario[]>('/generate-test-scenarios', {
+      method: 'POST',
+      body: JSON.stringify({ specifications, userStories }),
+    }),
+  generateUserStories: (specifications: UserStorySpecRef[]) =>
+    request<DraftUserStory[]>('/generate-user-stories', {
       method: 'POST',
       body: JSON.stringify({ specifications }),
     }),

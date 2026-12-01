@@ -305,8 +305,53 @@ func (c *anthropicClient) GenerateKpiSuggestions(ctx context.Context, productCon
 	return nil, fmt.Errorf("Claude n'a pas appelé l'outil %s (stop_reason=%s)", spec.Name, resp.StopReason)
 }
 
-func (c *anthropicClient) GenerateTestScenarios(ctx context.Context, specifications []SpecRef, systemPrompt string) ([]DraftTestScenario, error) {
-	input, err := json.Marshal(specifications)
+// userStoryMaxTokens borne la réponse des générations de User Stories et
+// de tests : plus volumineuses que les autres (récit + plusieurs scénarios
+// Gherkin + critères par story, et désormais des tests par story en plus
+// des tests par spécification) — 8000 tronquait l'appel d'outil en cours
+// de JSON sur un lot réaliste. L'appelant (specPipeline.ts) découpe déjà
+// les spécifications en petits lots pour rester bien en deçà.
+const userStoryMaxTokens = 16000
+
+func (c *anthropicClient) GenerateUserStories(ctx context.Context, specifications []UserStorySpecRef, systemPrompt string) ([]DraftUserStory, error) {
+	input, err := json.Marshal(userStoriesRequest{Specifications: specifications})
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation des spécifications : %w", err)
+	}
+
+	spec := proposeUserStoriesToolSpec()
+	resp, err := c.api.Messages.New(ctx, anthropic.MessageNewParams{
+		Model:     anthropic.Model(c.model),
+		MaxTokens: userStoryMaxTokens,
+		System: []anthropic.TextBlockParam{
+			{Text: systemPrompt},
+		},
+		Tools: []anthropic.ToolUnionParam{toAnthropicTool(spec)},
+		Messages: []anthropic.MessageParam{
+			anthropic.NewUserMessage(anthropic.NewTextBlock(string(input))),
+		},
+	})
+	if err != nil {
+		return nil, wrapAnthropicErr(err)
+	}
+
+	for _, block := range resp.Content {
+		if toolUse, ok := block.AsAny().(anthropic.ToolUseBlock); ok && toolUse.Name == spec.Name {
+			var result struct {
+				UserStories []DraftUserStory `json:"userStories"`
+			}
+			if err := json.Unmarshal([]byte(toolUse.JSON.Input.Raw()), &result); err != nil {
+				return nil, fmt.Errorf("parsing de la réponse Claude : %w", err)
+			}
+			return normalizeUserStories(result.UserStories), nil
+		}
+	}
+
+	return nil, fmt.Errorf("Claude n'a pas appelé l'outil %s (stop_reason=%s)", spec.Name, resp.StopReason)
+}
+
+func (c *anthropicClient) GenerateTestScenarios(ctx context.Context, specifications []SpecRef, userStories []UserStoryRef, systemPrompt string) ([]DraftTestScenario, error) {
+	input, err := json.Marshal(testScenariosRequest{Specifications: specifications, UserStories: userStories})
 	if err != nil {
 		return nil, fmt.Errorf("sérialisation des spécifications : %w", err)
 	}
@@ -314,7 +359,7 @@ func (c *anthropicClient) GenerateTestScenarios(ctx context.Context, specificati
 	spec := proposeTestScenariosToolSpec()
 	resp, err := c.api.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
-		MaxTokens: 8000,
+		MaxTokens: userStoryMaxTokens,
 		System: []anthropic.TextBlockParam{
 			{Text: systemPrompt},
 		},
@@ -335,10 +380,7 @@ func (c *anthropicClient) GenerateTestScenarios(ctx context.Context, specificati
 			if err := json.Unmarshal([]byte(toolUse.JSON.Input.Raw()), &result); err != nil {
 				return nil, fmt.Errorf("parsing de la réponse Claude : %w", err)
 			}
-			if result.Scenarios == nil {
-				result.Scenarios = []DraftTestScenario{}
-			}
-			return result.Scenarios, nil
+			return normalizeTestScenarios(result.Scenarios), nil
 		}
 	}
 

@@ -232,8 +232,46 @@ export interface TestScenario {
   code: string
   title: string
   specificationId: string
+  // Optionnel : restreint ce test à UNE User Story Gherkin de la
+  // spécification (Product.userStories) — absent/vide pour un test de la
+  // spécification dans son ensemble.
+  userStoryId?: string
   preconditions?: string
   steps: TestStep[]
+  // Conditions de succès du test (une par entrée), en plus des résultats
+  // attendus étape par étape.
+  acceptanceCriteria: string[]
+  status: 'draft' | 'approved' | 'deprecated'
+}
+
+// Scénario Gherkin d'une User Story (Étant donné / Quand / Alors) : chaque
+// liste porte une ou plusieurs étapes, SANS leur mot-clé (ajouté à
+// l'affichage, voir gherkin.ts — les suivantes s'écrivent "Et ...").
+// edgeCase distingue un cas limite (tag @cas-limite) du scénario nominal.
+export interface GherkinScenario {
+  title: string
+  edgeCase?: boolean
+  given: string[]
+  when: string[]
+  then: string[]
+}
+
+// User Story au format Gherkin dérivée d'une spécification du produit :
+// récit (asA/iWant/soThat, sans les mots-clés "En tant que"/"je veux"/
+// "afin de"), scénario nominal + cas limites, critères d'acceptation.
+// DISTINCTE de UserStory ci-dessus (élément de backlog d'une activité de
+// mission, sans Gherkin) : celle-ci qualifie le PRODUIT, comme
+// TestScenario, et ne vit donc jamais sur une mission.
+export interface GherkinUserStory {
+  id: string
+  code: string
+  specificationId: string
+  title: string
+  asA: string
+  iWant: string
+  soThat: string
+  scenarios: GherkinScenario[]
+  acceptanceCriteria: string[]
   status: 'draft' | 'approved' | 'deprecated'
 }
 
@@ -346,6 +384,10 @@ export interface Product {
   // produit vise l'état futur du processus.
   specifications: Specification[]
   testScenarios: TestScenario[]
+  // User Stories Gherkin dérivées des spécifications (une ou plusieurs par
+  // spécification, voir GherkinUserStory) — portées par le produit comme
+  // les spécifications/tests.
+  userStories: GherkinUserStory[]
   // Missions récemment liées à ce produit (ProductsScreen.handleLinkMission)
   // dont l'impact sur les spécifications/tests existants n'a pas encore été
   // évalué — fait apparaître un bandeau dans ProductSpecVVPanel.tsx invitant
@@ -500,6 +542,9 @@ export interface PromptSettings {
   visionRefinementContext: string
   kpiSuggestions: string
   kpiSuggestionsContext: string
+  // userStory : 8e paire — traduction des SSS en User Stories Gherkin.
+  userStory: string
+  userStoryContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -518,6 +563,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     visionRefinementContext: boolean
     kpiSuggestions: boolean
     kpiSuggestionsContext: boolean
+    userStory: boolean
+    userStoryContext: boolean
   }
   defaults: PromptSettings
 }
@@ -574,7 +621,47 @@ export interface DraftTestStep {
 
 export interface DraftTestScenario {
   specificationCode: string
+  // Non vide : ce test cible la User Story portant ce code (fourni en
+  // entrée, voir UserStoryRef) plutôt que la spécification entière.
+  userStoryCode?: string
   title: string
   preconditions?: string
   steps: DraftTestStep[]
+  acceptanceCriteria: string[]
+}
+
+// Spécification à traduire en User Stories : son code, son texte, et les
+// activités/acteurs qui la tracent (pour le rôle "En tant que…").
+export interface UserStorySpecRef {
+  code: string
+  text: string
+  activities: ActivityRef[]
+}
+
+export interface DraftGherkinScenario {
+  title: string
+  edgeCase: boolean
+  given: string[]
+  when: string[]
+  then: string[]
+}
+
+export interface DraftUserStory {
+  specificationCode: string
+  title: string
+  asA: string
+  iWant: string
+  soThat: string
+  scenarios: DraftGherkinScenario[]
+  acceptanceCriteria: string[]
+}
+
+// User Story déjà rédigée, transmise au LLM pour proposer des tests qui la
+// ciblent : texte Gherkin complet (formatUserStoryGherkin, gherkin.ts).
+export interface UserStoryRef {
+  code: string
+  specificationCode: string
+  title: string
+  gherkin: string
+  acceptanceCriteria: string[]
 }

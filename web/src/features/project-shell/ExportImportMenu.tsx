@@ -54,7 +54,8 @@ export function ExportImportMenu({ project, product, onProductChange, linkedMiss
   // activités, interactions) par le contenu du fichier, y compris les
   // liens KPI des activités/phases résolus contre le produit ACTUELLEMENT
   // associé (voir importExcel.ts). Les feuilles Spécifications/Tests V&V,
-  // elles, remplacent intégralement celles du PRODUIT associé (déplacées
+  // (et User Stories Gherkin), elles, remplacent intégralement celles du
+  // PRODUIT associé (déplacées
   // depuis le projet, voir api/types.ts) — PARTAGÉ par d'éventuelles
   // AUTRES missions (linkedMissionNames), d'où l'avertissement explicite
   // dans la confirmation ci-dessous, plus appuyé que pour le reste
@@ -72,7 +73,7 @@ export function ExportImportMenu({ project, product, onProductChange, linkedMiss
     e.target.value = '' // permet de resélectionner le même fichier après un échec
     if (!file) return
     const specWarning = product
-      ? ` et les spécifications/tests du produit « ${product.name} »${linkedMissionNames.length > 0 ? ' (partagé avec ' + linkedMissionNames.join(', ') + ')' : ''}`
+      ? ` et les spécifications/User Stories/tests du produit « ${product.name} »${linkedMissionNames.length > 0 ? ' (partagé avec ' + linkedMissionNames.join(', ') + ')' : ''}`
       : ''
     if (
       !window.confirm(
@@ -87,7 +88,12 @@ export function ExportImportMenu({ project, product, onProductChange, linkedMiss
       const result = await importProjectFromExcel(file, project, product)
       onChange(result.project)
       if (product) {
-        onProductChange({ ...product, specifications: result.specifications, testScenarios: result.testScenarios })
+        onProductChange({
+          ...product,
+          specifications: result.specifications,
+          testScenarios: result.testScenarios,
+          userStories: result.userStories,
+        })
       }
     } catch (err) {
       setImportError(String(err))

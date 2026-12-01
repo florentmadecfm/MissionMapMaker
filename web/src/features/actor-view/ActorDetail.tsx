@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Target, TriangleAlert } from 'lucide-react'
 import type { Product, Project } from '../../api/types'
 import { formatKpiValue } from '../products/kpiTree'
+import { TraceChip } from '../products/TraceChip'
+import { type OpenProductItem, traceForSpecIds } from '../products/traceability'
 
 interface Props {
   project: Project
@@ -15,6 +17,14 @@ interface Props {
   // gagnée par cette persona grâce au produit, pas seulement une
   // traçabilité de noms.
   product?: Product
+  // Ouvre une SSS/User Story/un test dans l'écran Produits (puces
+  // cliquables) — absent (simples étiquettes) sur l'écran transverse
+  // Personas, qui n'a pas de mission ouverte à quitter.
+  onOpenProductItem?: OpenProductItem
+  // Variante affichée sans traçabilité (vue Actuel d'une mission qui a une
+  // Cible) : ce message remplace les compteurs et alertes "sans
+  // spécification/User Story/test", qui seraient trompeurs ici.
+  traceHint?: string
 }
 
 // Rendu détaillé d'un acteur donné au sein d'un projet : résumé (nombre
@@ -23,7 +33,7 @@ interface Props {
 // sélection par chips au sein d'un seul projet) pour être réutilisé tel
 // quel par l'écran transverse "Acteurs" (ActorMissionsScreen.tsx), qui
 // l'affiche une fois par mission où l'acteur sélectionné apparaît.
-export function ActorDetail({ project, actorId, product }: Props) {
+export function ActorDetail({ project, actorId, product, onOpenProductItem, traceHint }: Props) {
   // Ombres de bord de la timeline (voir plus bas, .actor-timeline-fade) :
   // affichées seulement là où il reste vraiment du contenu hors champ,
   // recalculé à chaque défilement/redimensionnement — jamais un simple
@@ -84,6 +94,13 @@ export function ActorDetail({ project, actorId, product }: Props) {
       act.traceLinks.length > 0 &&
       !(product?.testScenarios ?? []).some((t) => act.traceLinks.includes(t.specificationId)),
   ).length
+  // Même logique pour les User Stories Gherkin : spécifiée, mais aucune
+  // de ses spécifications n'est encore traduite en User Story.
+  const noStoryCount = actorActivities.filter(
+    (act) => act.traceLinks.length > 0 && traceForSpecIds(product, act.traceLinks).userStories.length === 0,
+  ).length
+  const open = (tab: 'specifications' | 'stories' | 'tests', id: string) =>
+    onOpenProductItem ? () => onOpenProductItem(tab, id) : undefined
 
   // Angle "Produit → Persona" (plan Produit/KPI/Missions) : KPI DÉDUPLIQUÉS
   // touchés par au moins une activité de cette persona dans cette mission
@@ -102,9 +119,17 @@ export function ActorDetail({ project, actorId, product }: Props) {
         {' · '}
         <span className={isolatedCount > 0 ? 'summary-warn' : ''}>{isolatedCount} sans interaction</span>
         {' · '}
-        <span className={noSpecCount > 0 ? 'summary-warn' : ''}>{noSpecCount} sans spécification liée</span>
-        {' · '}
-        <span className={noTestCount > 0 ? 'summary-warn' : ''}>{noTestCount} sans test lié</span>
+        {traceHint ? (
+          <span>{traceHint}</span>
+        ) : (
+          <>
+            <span className={noSpecCount > 0 ? 'summary-warn' : ''}>{noSpecCount} sans spécification liée</span>
+            {' · '}
+            <span className={noStoryCount > 0 ? 'summary-warn' : ''}>{noStoryCount} sans User Story</span>
+            {' · '}
+            <span className={noTestCount > 0 ? 'summary-warn' : ''}>{noTestCount} sans test lié</span>
+          </>
+        )}
       </div>
 
       {product && contributedKpis.length > 0 && (
@@ -154,16 +179,10 @@ export function ActorDetail({ project, actorId, product }: Props) {
                 const incoming = project.interactions.filter((i) => i.toActivityId === act.id)
                 const outgoing = project.interactions.filter((i) => i.fromActivityId === act.id)
                 const isolated = incoming.length === 0 && outgoing.length === 0
-                const specs = act.traceLinks
-                  .map((id) => product?.specifications.find((s) => s.id === id))
-                  .filter((s): s is NonNullable<typeof s> => Boolean(s))
-                // Scénarios de test vérifiant l'une des spécifications de
-                // cette activité (une spécification peut avoir plusieurs
-                // scénarios, d'où le dédoublonnage par id).
-                const specIds = new Set(specs.map((s) => s.id))
-                const tests = [...new Map(
-                  (product?.testScenarios ?? []).filter((t) => specIds.has(t.specificationId)).map((t) => [t.id, t]),
-                ).values()]
+                // SSS de cette activité, leurs User Stories Gherkin et leurs
+                // tests (traceability.ts — même définition que la fiche
+                // d'activité et la carte du diagramme).
+                const { specs, userStories, tests } = traceForSpecIds(product, act.traceLinks)
 
                 return (
                   <div key={act.id} className={`actor-activity-card${isolated ? ' isolated' : ''}`}>
@@ -208,25 +227,36 @@ export function ActorDetail({ project, actorId, product }: Props) {
                     )}
                     {isolated && <p className="actor-warning">Aucune interaction : activité isolée du processus.</p>}
 
-                    {specs.length > 0 ? (
+                    {traceHint ? null : specs.length > 0 ? (
                       <div className="actor-specs">
                         {specs.map((s) => (
-                          <span key={s.id} className="spec-chip" title={s.text}>
-                            {s.code}
-                          </span>
+                          <TraceChip key={s.id} kind="spec" code={s.code} title={s.text} onOpen={open('specifications', s.id)} />
                         ))}
                       </div>
                     ) : (
                       <p className="actor-warning">Aucune spécification liée.</p>
                     )}
 
-                    {specs.length > 0 &&
+                    {!traceHint && specs.length > 0 && userStories.length > 0 && (
+                      <div className="actor-stories">
+                        {userStories.map((us) => (
+                          <TraceChip key={us.id} kind="story" code={us.code} title={us.title} onOpen={open('stories', us.id)} />
+                        ))}
+                      </div>
+                    )}
+
+                    {!traceHint &&
+                      specs.length > 0 &&
                       (tests.length > 0 ? (
                         <div className="actor-tests">
                           {tests.map((t) => (
-                            <span key={t.id} className="test-chip" title={t.title}>
-                              {t.code}
-                            </span>
+                            <TraceChip
+                              key={t.id}
+                              kind="test"
+                              code={t.code}
+                              title={[t.title, ...t.acceptanceCriteria.map((c) => `✓ ${c}`)].join('\n')}
+                              onOpen={open('tests', t.id)}
+                            />
                           ))}
                         </div>
                       ) : (

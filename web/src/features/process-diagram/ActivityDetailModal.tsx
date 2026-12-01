@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import type { PainPoint, Product, Project } from '../../api/types'
+import { formatUserStoryGherkin } from '../products/gherkin'
 import { KpiLinksSection } from '../products/KpiLinksSection'
+import { TraceChip } from '../products/TraceChip'
+import { type OpenProductItem, traceForSpecIds } from '../products/traceability'
 import { PainPointSolutionsModal } from './PainPointSolutionsModal'
 
 interface Props {
@@ -22,6 +25,12 @@ interface Props {
   // quand `product` l'est aussi (ProcessDiagram.tsx) : sans conséquence,
   // PainPointSolutionsModal n'appelle jamais cette fonction sans produit.
   onProductChange?: (product: Product) => void
+  // Ouvre une SSS/User Story/un test dans l'écran Produits (puces
+  // cliquables) — voir ProcessDiagram.tsx.
+  onOpenProductItem?: OpenProductItem
+  // Remplace "aucune spécification liée" quand la traçabilité porte sur
+  // l'autre variante (voir ProcessDiagram.tsx).
+  traceHint?: string
 }
 
 const SPEC_TYPE_LABELS: Record<string, string> = {
@@ -48,7 +57,17 @@ function sameText(a: string, b: string) {
 // voir ProjectShell.tsx). Un point de friction peut être repris depuis la liste déjà
 // connue de l'acteur (sa fiche persona, ADR-055/056) plutôt que retapé, et
 // un point réellement nouveau enrichit cette même fiche au passage.
-export function ActivityDetailModal({ project, activityId, onChange, onClose, isTargetActive, product, onProductChange }: Props) {
+export function ActivityDetailModal({
+  project,
+  activityId,
+  onChange,
+  onClose,
+  isTargetActive,
+  product,
+  onProductChange,
+  onOpenProductItem,
+  traceHint,
+}: Props) {
   const [newPainPoint, setNewPainPoint] = useState('')
   const [knownPainPointId, setKnownPainPointId] = useState('')
   // Point de friction en cours de résolution (ADR-066) — ouvre
@@ -125,16 +144,15 @@ export function ActivityDetailModal({ project, activityId, onChange, onClose, is
 
   const phase = project.phases.find((p) => p.id === activity.phaseId)
 
-  const specs = activity.traceLinks
-    .map((specId) => product?.specifications.find((s) => s.id === specId))
-    .filter((s): s is NonNullable<typeof s> => Boolean(s))
-
-  const specIds = new Set(specs.map((s) => s.id))
-  const tests = [
-    ...new Map(
-      (product?.testScenarios ?? []).filter((t) => specIds.has(t.specificationId)).map((t) => [t.id, t]),
-    ).values(),
-  ]
+  // SSS tracées par cette activité, leurs User Stories Gherkin et leurs
+  // tests (traceability.ts, même définition que la carte du diagramme et
+  // la vue par persona).
+  const { specs, userStories, tests } = traceForSpecIds(product, activity.traceLinks)
+  const open = (tab: 'specifications' | 'stories' | 'tests', id: string) =>
+    onOpenProductItem ? () => onOpenProductItem(tab, id) : undefined
+  const emptyTraceMessage =
+    traceHint ??
+    "Aucune spécification liée pour l'instant — générez-les ou ajoutez-les depuis l'écran Produits, onglet « Spécification et VV »."
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -214,16 +232,13 @@ export function ActivityDetailModal({ project, activityId, onChange, onClose, is
 
         <h3>Spécifications liées</h3>
         {specs.length === 0 ? (
-          <p className="actor-warning">
-            Aucune spécification liée pour l'instant — générez-les ou ajoutez-les depuis l'écran Produits, onglet
-            « Spécification et VV ».
-          </p>
+          <p className="actor-warning">{emptyTraceMessage}</p>
         ) : (
           <ul className="spec-list">
             {specs.map((s) => (
               <li key={s.id} className="spec-view-card">
                 <div className="spec-view-meta">
-                  <span className="spec-chip">{s.code}</span>
+                  <TraceChip kind="spec" code={s.code} title={s.text} onOpen={open('specifications', s.id)} />
                   <span>{SPEC_TYPE_LABELS[s.type] ?? s.type}</span>
                   <span>{s.status}</span>
                 </div>
@@ -233,7 +248,58 @@ export function ActivityDetailModal({ project, activityId, onChange, onClose, is
           </ul>
         )}
 
-        <h3>Tests V&V liés</h3>
+        {specs.length > 0 && (
+          <>
+            <h3>User Stories liées</h3>
+            {userStories.length === 0 ? (
+              <p className="actor-warning">
+                Aucune User Story pour ces spécifications — générez-les depuis l'écran Produits, onglet « Spécification
+                et VV » › « User Stories ».
+              </p>
+            ) : (
+              <ul className="spec-list">
+                {userStories.map((us) => {
+                  const spec = specs.find((s) => s.id === us.specificationId)
+                  const edgeCases = us.scenarios.filter((sc) => sc.edgeCase).length
+                  const nominals = us.scenarios.length - edgeCases
+                  return (
+                    <li key={us.id} className="spec-view-card">
+                      <div className="spec-view-meta">
+                        <TraceChip kind="story" code={us.code} title={us.title} onOpen={open('stories', us.id)} />
+                        <span>{us.title}</span>
+                        {spec && <span>— couvre {spec.code}</span>}
+                      </div>
+                      {(us.asA || us.iWant || us.soThat) && (
+                        <p className="spec-view-text">
+                          {us.asA && <>En tant que {us.asA}, </>}
+                          {us.iWant && <>je veux {us.iWant}</>}
+                          {us.soThat && <> afin de {us.soThat}</>}.
+                        </p>
+                      )}
+                      <p className="spec-view-text">
+                        {nominals > 1 ? `${nominals} scénarios nominaux` : `${nominals} scénario nominal`} ·{' '}
+                        {edgeCases > 1 ? `${edgeCases} cas limites` : `${edgeCases} cas limite`}
+                      </p>
+                      {us.acceptanceCriteria.length > 0 && (
+                        <ul className="acceptance-criteria-list">
+                          {us.acceptanceCriteria.map((c, i) => (
+                            <li key={i}>{c}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <details className="gherkin-preview">
+                        <summary>Gherkin</summary>
+                        <pre>{formatUserStoryGherkin(us, spec?.code)}</pre>
+                      </details>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </>
+        )}
+
+        {specs.length > 0 && <h3>Tests V&V liés</h3>}
         {specs.length === 0 ? null : tests.length === 0 ? (
           <p className="actor-warning">
             Aucun test lié pour l'instant — générez-les ou ajoutez-les depuis l'écran Produits, onglet « Spécification
@@ -242,13 +308,15 @@ export function ActivityDetailModal({ project, activityId, onChange, onClose, is
         ) : (
           <ul className="spec-list">
             {tests.map((t) => {
-              const linkedSpec = product?.specifications.find((s) => s.id === t.specificationId)
+              const linkedSpec = specs.find((s) => s.id === t.specificationId)
+              const linkedStory = t.userStoryId ? userStories.find((us) => us.id === t.userStoryId) : undefined
               return (
                 <li key={t.id} className="spec-view-card">
                   <div className="spec-view-meta">
-                    <span className="test-chip">{t.code}</span>
+                    <TraceChip kind="test" code={t.code} title={t.title} onOpen={open('tests', t.id)} />
                     <span>{t.title}</span>
                     {linkedSpec && <span>— vérifie {linkedSpec.code}</span>}
+                    {linkedStory && <span>· {linkedStory.code}</span>}
                   </div>
                   {t.preconditions && <p className="spec-view-text">Préconditions : {t.preconditions}</p>}
                   {t.steps.length > 0 && (
@@ -270,6 +338,16 @@ export function ActivityDetailModal({ project, activityId, onChange, onClose, is
                         ))}
                       </tbody>
                     </table>
+                  )}
+                  {t.acceptanceCriteria.length > 0 && (
+                    <>
+                      <p className="spec-view-text">Critères d'acceptation :</p>
+                      <ul className="acceptance-criteria-list">
+                        {t.acceptanceCriteria.map((c, i) => (
+                          <li key={i}>{c}</li>
+                        ))}
+                      </ul>
+                    </>
                   )}
                 </li>
               )

@@ -20,7 +20,11 @@ func (stubGenerator) GenerateSpecifications(ctx context.Context, activities []ll
 	return nil, nil
 }
 
-func (stubGenerator) GenerateTestScenarios(ctx context.Context, specifications []llm.SpecRef, systemPrompt string) ([]llm.DraftTestScenario, error) {
+func (stubGenerator) GenerateTestScenarios(ctx context.Context, specifications []llm.SpecRef, userStories []llm.UserStoryRef, systemPrompt string) ([]llm.DraftTestScenario, error) {
+	return nil, nil
+}
+
+func (stubGenerator) GenerateUserStories(ctx context.Context, specifications []llm.UserStorySpecRef, systemPrompt string) ([]llm.DraftUserStory, error) {
 	return nil, nil
 }
 
@@ -110,7 +114,7 @@ func TestGenerate_NotConfiguredWithoutGenerator(t *testing.T) {
 
 func TestGenerateTestScenarios_RejectsEmpty(t *testing.T) {
 	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
-	_, err := s.GenerateTestScenarios(context.Background(), nil)
+	_, err := s.GenerateTestScenarios(context.Background(), nil, nil)
 	if err != errNoSpecifications {
 		t.Fatalf("expected errNoSpecifications, got %v", err)
 	}
@@ -119,7 +123,7 @@ func TestGenerateTestScenarios_RejectsEmpty(t *testing.T) {
 func TestGenerateTestScenarios_RejectsTooManySpecifications(t *testing.T) {
 	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
 	refs := make([]llm.SpecRef, maxSpecRefs+1)
-	_, err := s.GenerateTestScenarios(context.Background(), refs)
+	_, err := s.GenerateTestScenarios(context.Background(), refs, nil)
 	if err != errTooManySpecifications {
 		t.Fatalf("expected errTooManySpecifications, got %v", err)
 	}
@@ -128,7 +132,7 @@ func TestGenerateTestScenarios_RejectsTooManySpecifications(t *testing.T) {
 func TestGenerateTestScenarios_AcceptsCountAtLimit(t *testing.T) {
 	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
 	refs := make([]llm.SpecRef, maxSpecRefs)
-	_, err := s.GenerateTestScenarios(context.Background(), refs)
+	_, err := s.GenerateTestScenarios(context.Background(), refs, nil)
 	if err != nil {
 		t.Fatalf("expected no error at the limit, got %v", err)
 	}
@@ -141,7 +145,10 @@ type recordingGenerator struct {
 	lastProcessPrompt          string
 	lastSpecificationPrompt    string
 	lastTestScenarioPrompt     string
+	lastUserStoryPrompt        string
 	lastExistingSpecifications []llm.SpecRef
+	lastUserStoryRefs          []llm.UserStoryRef
+	lastUserStorySpecs         []llm.UserStorySpecRef
 }
 
 func (g *recordingGenerator) GenerateProcess(ctx context.Context, text, systemPrompt string) (*llm.DraftProcess, error) {
@@ -155,8 +162,15 @@ func (g *recordingGenerator) GenerateSpecifications(ctx context.Context, activit
 	return nil, nil
 }
 
-func (g *recordingGenerator) GenerateTestScenarios(ctx context.Context, specifications []llm.SpecRef, systemPrompt string) ([]llm.DraftTestScenario, error) {
+func (g *recordingGenerator) GenerateTestScenarios(ctx context.Context, specifications []llm.SpecRef, userStories []llm.UserStoryRef, systemPrompt string) ([]llm.DraftTestScenario, error) {
 	g.lastTestScenarioPrompt = systemPrompt
+	g.lastUserStoryRefs = userStories
+	return nil, nil
+}
+
+func (g *recordingGenerator) GenerateUserStories(ctx context.Context, specifications []llm.UserStorySpecRef, systemPrompt string) ([]llm.DraftUserStory, error) {
+	g.lastUserStoryPrompt = systemPrompt
+	g.lastUserStorySpecs = specifications
 	return nil, nil
 }
 
@@ -201,7 +215,7 @@ func TestGenerate_ComposesContextAndSkillPrompts(t *testing.T) {
 		t.Fatalf("expected composed prompt %q, got %q", want, gen.lastSpecificationPrompt)
 	}
 
-	if _, err := s.GenerateTestScenarios(context.Background(), []llm.SpecRef{{Code: "SSS-001"}}); err != nil {
+	if _, err := s.GenerateTestScenarios(context.Background(), []llm.SpecRef{{Code: "SSS-001"}}, nil); err != nil {
 		t.Fatalf("GenerateTestScenarios: %v", err)
 	}
 	want = llm.DefaultTestScenarioContextPrompt + "\n\n" + llm.DefaultTestScenarioPrompt
@@ -239,5 +253,79 @@ func TestGenerateVisionRefinement_NotConfiguredWithoutGenerator(t *testing.T) {
 	_, err := s.GenerateVisionRefinement(context.Background(), llm.ProductVisionContext{VisionStatement: "brouillon"})
 	if err != llm.ErrNotConfigured {
 		t.Fatalf("expected llm.ErrNotConfigured, got %v", err)
+	}
+}
+
+func TestGenerateUserStories_RejectsEmpty(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
+	if _, err := s.GenerateUserStories(context.Background(), nil); err != errNoSpecifications {
+		t.Fatalf("expected errNoSpecifications, got %v", err)
+	}
+}
+
+func TestGenerateUserStories_RejectsTooManySpecifications(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
+	refs := make([]llm.UserStorySpecRef, maxSpecRefs+1)
+	if _, err := s.GenerateUserStories(context.Background(), refs); err != errTooManySpecifications {
+		t.Fatalf("expected errTooManySpecifications, got %v", err)
+	}
+}
+
+func TestGenerateUserStories_NotConfiguredWithoutGenerator(t *testing.T) {
+	s := NewGenerateService(nil, "", "", "")
+	if _, err := s.GenerateUserStories(context.Background(), []llm.UserStorySpecRef{{Code: "SSS-001"}}); err != llm.ErrNotConfigured {
+		t.Fatalf("expected llm.ErrNotConfigured, got %v", err)
+	}
+}
+
+// Même composition prompt (contexte) + skill (méthode) que les autres
+// générations, avec la 8e paire (userStory/userStoryContext) — et les
+// spécifications (avec leurs activités tracées) doivent atteindre le
+// Generator inchangées.
+func TestGenerateUserStories_ComposesPromptsAndForwardsSpecifications(t *testing.T) {
+	gen := &recordingGenerator{}
+	s := NewGenerateService(gen, llm.ProviderMistral, "m", "")
+	specs := []llm.UserStorySpecRef{{Code: "SSS-001", Text: "Le système doit…", Activities: []llm.ActivityRef{{Name: "Commander", ActorName: "Client"}}}}
+
+	if _, err := s.GenerateUserStories(context.Background(), specs); err != nil {
+		t.Fatalf("GenerateUserStories: %v", err)
+	}
+	want := llm.DefaultUserStoryContextPrompt + "\n\n" + llm.DefaultUserStoryPrompt
+	if gen.lastUserStoryPrompt != want {
+		t.Fatalf("expected default composed prompt, got %q", gen.lastUserStoryPrompt)
+	}
+	if len(gen.lastUserStorySpecs) != 1 || gen.lastUserStorySpecs[0].Activities[0].ActorName != "Client" {
+		t.Fatalf("specifications not forwarded unchanged: %+v", gen.lastUserStorySpecs)
+	}
+
+	s.SetPrompts(PromptOverrides{UserStory: "Skill US personnalisé."})
+	if _, err := s.GenerateUserStories(context.Background(), specs); err != nil {
+		t.Fatalf("GenerateUserStories: %v", err)
+	}
+	if want := llm.DefaultUserStoryContextPrompt + "\n\nSkill US personnalisé."; gen.lastUserStoryPrompt != want {
+		t.Fatalf("expected customized skill, got %q", gen.lastUserStoryPrompt)
+	}
+	if !s.Prompts().UserStory.Customized || s.Prompts().UserStoryContext.Customized {
+		t.Fatalf("unexpected customized flags: %+v", s.Prompts())
+	}
+}
+
+func TestGenerateTestScenarios_ForwardsUserStories(t *testing.T) {
+	gen := &recordingGenerator{}
+	s := NewGenerateService(gen, llm.ProviderMistral, "m", "")
+	stories := []llm.UserStoryRef{{Code: "US-001", SpecificationCode: "SSS-001", Title: "Commander", Gherkin: "Scénario: …"}}
+	if _, err := s.GenerateTestScenarios(context.Background(), []llm.SpecRef{{Code: "SSS-001"}}, stories); err != nil {
+		t.Fatalf("GenerateTestScenarios: %v", err)
+	}
+	if len(gen.lastUserStoryRefs) != 1 || gen.lastUserStoryRefs[0].Code != "US-001" {
+		t.Fatalf("user stories not forwarded: %+v", gen.lastUserStoryRefs)
+	}
+}
+
+func TestGenerateTestScenarios_RejectsTooManyUserStories(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
+	stories := make([]llm.UserStoryRef, maxUserStoryRefs+1)
+	if _, err := s.GenerateTestScenarios(context.Background(), []llm.SpecRef{{Code: "SSS-001"}}, stories); err != errTooManyUserStories {
+		t.Fatalf("expected errTooManyUserStories, got %v", err)
 	}
 }

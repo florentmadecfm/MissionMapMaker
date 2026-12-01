@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Product, Project } from '../../api/types'
+import type { OpenProductItem } from '../products/traceability'
 import { ActorDetail } from './ActorDetail'
 import { ActorProfileModal } from './ActorProfileModal'
 
@@ -17,11 +18,14 @@ interface Props {
   // plan Produit/KPI/Missions). null tant que le premier chargement n'a
   // pas répondu, comme partout ailleurs où `products` est reçu.
   products?: Product[] | null
+  // Transmis tels quels à ActorDetail.tsx (voir ce fichier).
+  onOpenProductItem?: OpenProductItem
+  traceHint?: string
 }
 
 // Sauvegarde automatique (ProjectShell.tsx) : cet onglet ne persiste plus
 // lui-même, il se contente de remonter chaque changement via onChange.
-export function ActorView({ project, onChange, initialActorId, products }: Props) {
+export function ActorView({ project, onChange, initialActorId, products, onOpenProductItem, traceHint }: Props) {
   const [actorId, setActorId] = useState<string | null>(initialActorId ?? project.actors[0]?.id ?? null)
   const [profileOpen, setProfileOpen] = useState(false)
 
@@ -58,7 +62,13 @@ export function ActorView({ project, onChange, initialActorId, products }: Props
         </button>
       </div>
 
-      <ActorDetail project={project} actorId={actor.id} product={product} />
+      <ActorDetail
+        project={project}
+        actorId={actor.id}
+        product={product}
+        onOpenProductItem={onOpenProductItem}
+        traceHint={traceHint}
+      />
 
       {profileOpen && (
         <ActorProfileModal

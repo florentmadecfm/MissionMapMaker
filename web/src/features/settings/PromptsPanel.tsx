@@ -17,6 +17,11 @@ const PROMPT_FIELDS: PromptFieldDef[] = [
     description: 'Situe la tâche de rédaction des besoins partie prenante (SSS).',
   },
   {
+    key: 'userStoryContext',
+    title: 'User Stories Gherkin — contexte & objectif',
+    description: 'Situe la traduction de chaque SSS en User Stories au format Gherkin (scénario nominal + cas limites).',
+  },
+  {
     key: 'testScenarioContext',
     title: 'Scénarios de test — contexte & objectif',
     description: 'Situe la tâche de rédaction des scénarios de test V&V.',

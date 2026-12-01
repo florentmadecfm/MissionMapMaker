@@ -8,7 +8,10 @@ import { extractPdfText, type PdfExtractionProgress } from './pdfText'
 interface Props {
   project: Project
   onChange: (project: Project) => void
-  onGenerated: () => void
+  // Reçoit le projet (variante affichée) tel qu'après la génération — le
+  // shell en a besoin pour enchaîner, le cas échéant, la génération des
+  // SSS/User Stories/tests de la Cible (ProjectShell.handleNlGenerated).
+  onGenerated: (updated: Project) => void
 }
 
 // Doit rester cohérent avec maxTextLength côté serveur
@@ -82,7 +85,7 @@ export function NlInput({ project, onChange, onGenerated }: Props) {
         return
       }
       onChange(updated)
-      onGenerated()
+      onGenerated(updated)
     } catch (e) {
       switch (classifyGenerationError(e)) {
         case 'not-configured':

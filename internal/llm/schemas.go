@@ -256,20 +256,65 @@ func proposeTestScenariosToolSpec() ToolSpec {
 	scenarioSchema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"specificationCode": stringProp,
-			"title":             stringProp,
-			"preconditions":     stringProp,
-			"steps":             map[string]any{"type": "array", "items": stepSchema},
+			"specificationCode":  stringProp,
+			"userStoryCode":      stringProp,
+			"title":              stringProp,
+			"preconditions":      stringProp,
+			"steps":              map[string]any{"type": "array", "items": stepSchema},
+			"acceptanceCriteria": map[string]any{"type": "array", "items": stringProp},
 		},
-		"required": []string{"specificationCode", "title", "steps"},
+		"required": []string{"specificationCode", "title", "steps", "acceptanceCriteria"},
 	}
 
 	return ToolSpec{
 		Name:        "propose_test_scenarios",
-		Description: "Enregistre les scénarios de test de vérification/validation proposés pour chaque spécification.",
+		Description: "Enregistre les scénarios de test de vérification/validation proposés pour chaque spécification et, le cas échéant, pour chacune de ses User Stories (userStoryCode), avec leurs critères d'acceptation.",
 		Properties: map[string]any{
 			"scenarios": map[string]any{"type": "array", "items": scenarioSchema},
 		},
 		Required: []string{"scenarios"},
+	}
+}
+
+// proposeUserStoriesToolSpec décrit les User Stories Gherkin proposées par
+// spécification (voir DraftUserStory, draft.go). Les tableaux de chaque
+// scénario (given/when/then) et de la story (scenarios/acceptanceCriteria)
+// sont requis : un tableau omis désérialiserait en nil (ADR-047).
+func proposeUserStoriesToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	stringArray := map[string]any{"type": "array", "items": stringProp}
+
+	scenarioSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"title":    stringProp,
+			"edgeCase": map[string]any{"type": "boolean"},
+			"given":    stringArray,
+			"when":     stringArray,
+			"then":     stringArray,
+		},
+		"required": []string{"title", "edgeCase", "given", "when", "then"},
+	}
+	storySchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"specificationCode":  stringProp,
+			"title":              stringProp,
+			"asA":                stringProp,
+			"iWant":              stringProp,
+			"soThat":             stringProp,
+			"scenarios":          map[string]any{"type": "array", "items": scenarioSchema},
+			"acceptanceCriteria": stringArray,
+		},
+		"required": []string{"specificationCode", "title", "asA", "iWant", "soThat", "scenarios", "acceptanceCriteria"},
+	}
+
+	return ToolSpec{
+		Name:        "propose_user_stories",
+		Description: "Enregistre les User Stories au format Gherkin proposées pour chaque spécification : récit, scénario nominal, scénarios de cas limites et critères d'acceptation.",
+		Properties: map[string]any{
+			"userStories": map[string]any{"type": "array", "items": storySchema},
+		},
+		Required: []string{"userStories"},
 	}
 }

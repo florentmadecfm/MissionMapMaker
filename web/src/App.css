@@ -457,6 +457,48 @@
   gap: 0.6rem;
 }
 
+.spec-pipeline-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-primary-border);
+  background: var(--color-primary-bg);
+  color: var(--color-text);
+  font-size: 0.83rem;
+}
+
+.spec-pipeline-status[data-kind='done'] {
+  border-color: var(--color-success);
+  background: var(--color-success-bg);
+}
+
+.spec-pipeline-status[data-kind='warning'],
+.spec-pipeline-status[data-kind='info'] {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+}
+
+.spec-pipeline-status[data-kind='error'] {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+}
+
+.spec-pipeline-message {
+  flex: 1;
+}
+
+.spec-pipeline-status button {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+
+.spec-pipeline-dismiss {
+  padding: 0.1rem 0.45rem;
+}
+
 .autosave-status {
   font-size: 0.8rem;
   color: var(--color-text-muted);
@@ -1717,6 +1759,219 @@
   background: var(--color-surface);
 }
 
+/* ---------- User Stories Gherkin (UserStoriesPanel.tsx) ---------- */
+
+/* Pleine largeur dans la carte, comme les préconditions et le tableau
+   d'étapes d'un test : ".editor li" centre les enfants d'une carte
+   (align-items: center), ce qui réduisait ces blocs à la largeur de leur
+   contenu au milieu de la carte. */
+.editor .spec-card > .gherkin-narrative,
+.editor .spec-card > .gherkin-scenarios,
+.editor .spec-card > .gherkin-scenarios-summary,
+.editor .spec-card > .gherkin-scenario-actions,
+.editor .spec-card > .gherkin-preview,
+.editor .spec-card > .acceptance-criteria {
+  align-self: stretch;
+}
+
+.acceptance-criteria textarea {
+  width: 100%;
+}
+
+/* Récit "En tant que / Je veux / Afin de" et étapes "Étant donné / Quand
+   / Alors" : le mot-clé Gherkin en libellé fixe à gauche, le contenu
+   éditable à droite — l'utilisateur ne saisit jamais le mot-clé lui-même
+   (ajouté à l'affichage, voir gherkin.ts). */
+.gherkin-narrative,
+.gherkin-steps {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.gherkin-narrative label,
+.gherkin-steps label {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.gherkin-keyword {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  padding-top: 0.45rem;
+  white-space: nowrap;
+}
+
+.gherkin-narrative input,
+.gherkin-steps textarea {
+  width: 100%;
+  font-size: 0.85rem;
+  background: var(--color-surface);
+}
+
+.gherkin-steps textarea {
+  resize: vertical;
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-sm);
+}
+
+.gherkin-scenarios-summary {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-faint);
+}
+
+.gherkin-scenarios {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Cas limite : liseré d'avertissement à gauche, pour distinguer d'un coup
+   d'œil le scénario nominal des cas limites (tag @cas-limite). */
+.gherkin-scenario {
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-success);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  padding: 0.5rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.gherkin-scenario.edge-case {
+  border-left-color: var(--color-warning);
+}
+
+.gherkin-scenario-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gherkin-scenario-head .gherkin-keyword {
+  padding-top: 0;
+}
+
+.editor .gherkin-scenario-title {
+  flex: 1;
+  min-width: 180px;
+  font-weight: 600;
+}
+
+.gherkin-edge-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.gherkin-scenario-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.acceptance-criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.acceptance-criteria > span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.gherkin-preview summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.gherkin-preview pre {
+  margin: 0.4rem 0 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+/* Liens croisés d'une carte SSS (ProductSpecVVPanel.tsx) : activités
+   Cible qui la tracent, User Stories et tests qui en découlent. */
+.editor .spec-card > .trace-links {
+  align-self: stretch;
+}
+
+.trace-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.trace-links-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.trace-links-label {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 0.7rem;
+}
+
+.trace-links-empty {
+  color: var(--color-text-faint);
+  font-style: italic;
+}
+
+button.activity-link,
+span.activity-link {
+  font-size: 0.75rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+button.activity-link:hover:not(:disabled) {
+  text-decoration: underline;
+  box-shadow: none;
+}
+
+/* Élément atteint par un lien croisé : brève surbrillance pour le
+   repérer d'un coup d'œil après le défilement. */
+.focus-flash {
+  animation: focus-flash 1.8s var(--ease);
+}
+
+@keyframes focus-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 3px var(--color-primary-border);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
 /* ---------- Matrice de traçabilité ---------- */
 
 .matrix-scroll {
@@ -1757,6 +2012,7 @@
   align-items: center;
   gap: 0.2rem;
   margin-top: 0.2rem;
+  margin-right: 0.25rem;
   padding: 0.05rem 0.4rem;
   border-radius: 999px;
   font-size: 0.68rem;
@@ -2209,6 +2465,66 @@
   padding: 0.12rem 0.45rem;
   font-size: 0.72rem;
   font-weight: 500;
+}
+
+/* User Story Gherkin (TraceChip.tsx) — même famille que .spec-chip/
+   .test-chip, fond neutre cerclé pour rester distincte des deux. */
+.us-chip {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-primary-border);
+  border-radius: 4px;
+  padding: 0.05rem 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.actor-stories {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+/* Puce cliquable (lien vers l'élément dans le produit) : garde l'aspect
+   de la puce plutôt que celui d'un bouton (bordure, ombre, fond de survol
+   du style "button" global). */
+button.chip-link {
+  display: inline-block;
+  padding: 0.05rem 0.4rem;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+button.us-chip.chip-link {
+  border-color: var(--color-primary-border);
+}
+
+button.chip-link:hover:not(:disabled) {
+  border-color: currentColor;
+  box-shadow: none;
+  text-decoration: underline;
+}
+
+button.spec-chip.chip-link:hover:not(:disabled) {
+  background: var(--color-primary-bg);
+}
+
+button.test-chip.chip-link:hover:not(:disabled) {
+  background: var(--color-success-bg);
+}
+
+button.us-chip.chip-link:hover:not(:disabled) {
+  background: var(--color-surface);
+}
+
+.acceptance-criteria-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
 }
 
 /* KPI liés d'une activité (ActorDetail.tsx, angle "Produit → Persona" du

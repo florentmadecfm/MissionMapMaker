@@ -26,7 +26,15 @@ type Generator interface {
 	// Peut être vide (aucune spécification existante, ou impact non
 	// demandé) — un Generator ne doit alors proposer que des créations.
 	GenerateSpecifications(ctx context.Context, activities []ActivityRef, existingSpecifications []SpecRef, systemPrompt string) ([]DraftSpecification, error)
-	GenerateTestScenarios(ctx context.Context, specifications []SpecRef, systemPrompt string) ([]DraftTestScenario, error)
+	// GenerateUserStories traduit chaque spécification en une ou plusieurs
+	// User Stories au format Gherkin (récit, scénario nominal, cas limites,
+	// critères d'acceptation) — voir DraftUserStory.
+	GenerateUserStories(ctx context.Context, specifications []UserStorySpecRef, systemPrompt string) ([]DraftUserStory, error)
+	// userStories (optionnel) : les User Stories déjà rédigées pour ces
+	// spécifications — le modèle propose alors aussi des tests ciblant
+	// chacune d'elles (DraftTestScenario.UserStoryCode), en plus des tests
+	// de la spécification dans son ensemble.
+	GenerateTestScenarios(ctx context.Context, specifications []SpecRef, userStories []UserStoryRef, systemPrompt string) ([]DraftTestScenario, error)
 	// GeneratePainPointSolutions/GeneratePainPointResolution (ADR-066)
 	// soutiennent le flux en 2 temps résolution d'un point de friction :
 	// 5 propositions de solutions structurelles, puis la SSS + le
