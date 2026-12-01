@@ -2,7 +2,9 @@ import type { GherkinScenario, GherkinUserStory } from '../../api/types'
 
 // Mise en forme / relecture des User Stories au format Gherkin français
 // (mots-clés "Fonctionnalité", "Scénario", "Étant donné", "Quand", "Alors",
-// "Et" — reconnus par Cucumber via "# language: fr"). Les données restent
+// "Et"). Pas de ligne d'en-tête "# language: fr" (demande utilisateur :
+// jamais affichée) — un outil BDD qui l'exige la reçoit de sa propre
+// configuration (ex. Cucumber : langue par défaut "fr"). Les données restent
 // structurées (récit en 3 champs, étapes sans mot-clé, voir
 // GherkinUserStory) : le texte Gherkin n'est qu'une VUE, produite pour la
 // copie vers un fichier .feature, l'export Excel et le contexte envoyé au
@@ -78,7 +80,7 @@ type StoryForGherkin = Pick<GherkinUserStory, 'code' | 'title' | 'asA' | 'iWant'
 // specificationCode (optionnel) ajoute un commentaire de traçabilité.
 export function formatUserStoryGherkin(story: StoryForGherkin, specificationCode?: string): string {
   const title = [story.code, story.title.trim()].filter(Boolean).join(' — ')
-  const lines = ['# language: fr', `Fonctionnalité: ${title || '(sans titre)'}`]
+  const lines = [`Fonctionnalité: ${title || '(sans titre)'}`]
   if (specificationCode) lines.push(`  # Couvre : ${specificationCode}`)
   if (story.asA.trim()) lines.push(`  En tant ${elide('que', story.asA.trim())}`)
   if (story.iWant.trim()) lines.push(`  Je veux ${lowerFirst(story.iWant.trim())}`)

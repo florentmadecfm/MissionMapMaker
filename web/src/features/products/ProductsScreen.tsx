@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Maximize2 } from 'lucide-react'
 import { api } from '../../api/client'
 import type { Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
+import { rebaseOnGeneration, useSpecGeneration } from './specGeneration'
 import { buildKpiTree, excludeSelfAndDescendants } from './kpiTree'
 import { KpiMissionImpact } from './KpiMissionImpact'
 import { KpiTreeDiagram } from './KpiTreeDiagram'
@@ -72,9 +73,8 @@ const AUTOSAVE_DEBOUNCE_MS = 900
 // piliers/KPI se perdaient silencieusement si l'utilisateur oubliait de
 // cliquer sur "Enregistrer" avant de changer de produit ou de recharger
 // la page) — même mécanisme que l'éditeur de mission (dirtyRef/savingRef/
-// runSave ci-dessous). Le bouton "Enregistrer" reste présent pour forcer
-// un envoi immédiat sans attendre le délai, mais n'est plus la seule
-// façon de persister une modification.
+// runSave ci-dessous). Plus de bouton "Enregistrer" (demande utilisateur) :
+// la sauvegarde automatique est la seule façon de persister, et suffit.
 export function ProductsScreen({
   products,
   error,
@@ -194,9 +194,46 @@ export function ProductsScreen({
   // fraîchement enregistrée dès la réponse du serveur (setDraft(saved)),
   // ce garde-fou ne fait qu'éviter qu'un resync concurrent la court-circuite.
   const lastSelectedIdRef = useRef<string | null>(null)
+  // Sans bouton "Enregistrer", la sauvegarde automatique est la seule voie :
+  // une modification encore en attente de son délai (moins d'une seconde)
+  // est envoyée tout de suite quand on change de produit ou qu'on quitte
+  // l'écran, plutôt que perdue avec le brouillon.
+  // Génération terminée sur le produit affiché (exécutée par le shell, elle
+  // a pu être lancée d'un autre écran) : des modifications non encore
+  // enregistrées du brouillon sont rebasées sur son résultat plutôt que de
+  // l'écraser au prochain enregistrement (voir rebaseOnGeneration).
+  const { subscribe: subscribeToGeneration } = useSpecGeneration()
+  useEffect(
+    () =>
+      subscribeToGeneration((event) => {
+        const current = draftRef.current
+        if (!current || current.id !== event.productId) return
+        if (!dirtyRef.current && !savingRef.current) return
+        dirtyRef.current = true
+        setDraft((d) => (d && d.id === event.productId ? rebaseOnGeneration(d, event.before, event.after) : d))
+      }),
+    [subscribeToGeneration],
+  )
+
+  function flushPendingDraft() {
+    const pending = draftRef.current
+    if (!dirtyRef.current || savingRef.current || !pending || pending.name.trim() === '') return
+    dirtyRef.current = false
+    api.saveProduct(pending).then(
+      () => onProductsChanged(),
+      () => undefined,
+    )
+  }
+  useEffect(
+    () => () => flushPendingDraft(),
+    // Au démontage seulement.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
   useEffect(() => {
     const selectionChanged = lastSelectedIdRef.current !== selectedId
     if (selectionChanged) {
+      flushPendingDraft()
       lastSelectedIdRef.current = selectedId
       setSaveError(null)
       setSavedAt(null)
@@ -206,6 +243,9 @@ export function ProductsScreen({
       const selected = products?.find((p) => p.id === selectedId) ?? null
       setDraft(selected)
     }
+    // flushPendingDraft ne lit que des refs (aucune valeur périmée possible) :
+    // le resync ne dépend que de la sélection et de la liste.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, products])
 
   async function handleCreate() {
@@ -226,7 +266,7 @@ export function ProductsScreen({
   }
 
   // Sauvegarde effective — appelée automatiquement par l'effet de
-  // debounce ci-dessous, ou immédiatement par le bouton "Enregistrer".
+  // debounce ci-dessous.
   // N'utilise jamais `draft` capturé par une fermeture (qui pourrait être
   // périmé au moment où un déclenchement différé se produit), toujours
   // draftRef.current. dirtyRef/savingRef : même garde double que
@@ -855,16 +895,16 @@ export function ProductsScreen({
             </>
           )}
 
-          <div className="products-save-row">
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => void runSave()}
-              disabled={saving || draft.name.trim() === ''}
-            >
-              {saving ? 'Enregistrement…' : 'Enregistrer'}
-            </button>
-            {savedAt && <span className="autosave-status">Enregistré à {savedAt}</span>}
+          {/* Pas de bouton "Enregistrer" (demande utilisateur) : toute
+              modification d'un champ est enregistrée automatiquement après
+              un court délai (runSave ci-dessus) — seul l'état de cette
+              sauvegarde est affiché. */}
+          <div className="products-save-row" aria-live="polite">
+            {saving ? (
+              <span className="autosave-status">Enregistrement…</span>
+            ) : (
+              savedAt && <span className="autosave-status">Enregistré à {savedAt}</span>
+            )}
             {saveError && <span className="error">{saveError}</span>}
           </div>
         </>

@@ -5,7 +5,8 @@ import { ListFilterInput } from '../../components/ListFilterInput'
 import { Spinner } from '../../components/Spinner'
 import { nextCode } from './codes'
 import { formatUserStoryGherkin } from './gherkin'
-import { describePipelineResult, generateStoriesAndTests, type ProductCollections } from './specPipeline'
+import { useSpecGeneration } from './specGeneration'
+import type { ProductCollections } from './specPipeline'
 import { TraceChip } from './TraceChip'
 import type { SpecVVItemKind } from './traceability'
 
@@ -37,10 +38,11 @@ interface Props {
   tracedByLabels: Map<string, string[]>
   // Modification manuelle (une ou plusieurs collections du produit).
   onChange: (patch: Partial<ProductCollections>) => void
-  // Résultat d'une génération : à fusionner dans la version la plus
-  // récente du produit (applyProductChanges, ProductSpecVVPanel.tsx) —
-  // l'utilisateur a pu continuer d'éditer pendant l'appel.
-  onGenerated: (baseline: ProductCollections, computed: ProductCollections) => void
+  // Produit (cible de la génération, exécutée par le shell — voir
+  // specGeneration.ts : elle continue si l'on change d'onglet) et libellé
+  // du périmètre pour le bandeau de progression.
+  productId: string
+  generationLabel: string
   // Ouvre la SSS couverte / un test dans son sous-onglet (liens croisés,
   // ProductSpecVVPanel.navigate).
   onNavigate: (tab: SpecVVItemKind, id: string) => void
@@ -60,14 +62,12 @@ export function UserStoriesPanel({
   activitiesBySpec,
   tracedByLabels,
   onChange,
-  onGenerated,
   onNavigate,
+  productId,
+  generationLabel,
 }: Props) {
-  const [generating, setGenerating] = useState(false)
-  const [progress, setProgress] = useState<string | null>(null)
-  const [generateInfo, setGenerateInfo] = useState<string | null>(null)
-  const [generateNotConfigured, setGenerateNotConfigured] = useState(false)
-  const [generateRateLimited, setGenerateRateLimited] = useState(false)
+  const generation = useSpecGeneration()
+  const generating = generation.runningProductId === productId
   const [filter, setFilter] = useState('')
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [copyError, setCopyError] = useState<string | null>(null)
@@ -86,33 +86,12 @@ export function UserStoriesPanel({
     (a, b) => a.localeCompare(b),
   )
 
-  async function handleGenerate() {
+  function handleGenerate() {
     if (specsWithoutStory.length === 0) return
-    const baseline: ProductCollections = { specifications, userStories, testScenarios }
-    setGenerating(true)
-    setGenerateInfo(null)
-    setGenerateNotConfigured(false)
-    setGenerateRateLimited(false)
-    try {
-      const result = await generateStoriesAndTests({
-        ...baseline,
-        specIds: specsWithoutStory.map((s) => s.id),
-        activitiesBySpec,
-        onProgress: setProgress,
-      })
-      if (result.addedStoryCount > 0 || result.addedTestCount > 0) {
-        onGenerated(baseline, { specifications, userStories: result.userStories, testScenarios: result.testScenarios })
-      }
-      if (result.stoppedBy === 'not-configured' && result.addedStoryCount === 0) {
-        setGenerateNotConfigured(true)
-        return
-      }
-      if (result.stoppedBy === 'rate-limited') setGenerateRateLimited(true)
-      setGenerateInfo(describePipelineResult(result))
-    } finally {
-      setGenerating(false)
-      setProgress(null)
-    }
+    generation.start(
+      { kind: 'stories', productId, specIds: specsWithoutStory.map((s) => s.id), activitiesBySpec },
+      `${generationLabel} — User Stories`,
+    )
   }
 
   function addStory() {
@@ -193,7 +172,7 @@ export function UserStoriesPanel({
           type="button"
           className={`btn-primary${generating ? ' btn-loading' : ''}`}
           onClick={handleGenerate}
-          disabled={generating || specsWithoutStory.length === 0}
+          disabled={generation.runningProductId !== null || specsWithoutStory.length === 0}
         >
           {generating ? (
             <>
@@ -204,26 +183,12 @@ export function UserStoriesPanel({
           )}
         </button>
       </div>
-      {progress && <p className="generate-info">{progress}</p>}
-      {generateNotConfigured && (
-        <div className="nl-warning">
-          Génération indisponible : aucune clé API n'est configurée. Ouvrez <strong>Paramètres</strong> en bas de la
-          barre latérale pour en saisir une, ou rédigez les User Stories manuellement ci-dessous.
-        </div>
-      )}
-      {generateRateLimited && (
-        <div className="nl-warning">
-          Le fournisseur LLM limite temporairement le nombre d'appels (429) — réessayez dans quelques instants, ou
-          changez de fournisseur depuis <strong>Paramètres</strong> si cela persiste.
-        </div>
-      )}
-      {!generating && !generateNotConfigured && !generateInfo && specsWithoutStory.length === 0 && sssSpecs.length > 0 && (
+      {specsWithoutStory.length === 0 && sssSpecs.length > 0 && (
         <p className="generate-info">Toutes les SSS ont déjà au moins une User Story.</p>
       )}
       {sssSpecs.length === 0 && (
         <p className="nl-hint">Aucune SSS pour l'instant : générez ou ajoutez d'abord des spécifications.</p>
       )}
-      {generateInfo && <p className="generate-info">{generateInfo}</p>}
       {copyError && <p className="error">{copyError}</p>}
 
       {userStories.length > FILTER_THRESHOLD && (
@@ -318,7 +283,7 @@ export function UserStoriesPanel({
                   <span className="gherkin-keyword">Afin de</span>
                   <input
                     value={story.soThat}
-                    placeholder="bénéfice"
+                    placeholder="bénéfice vérifiable (observable ou mesurable, ex. être servi en moins de 10 min)"
                     onChange={(e) => updateStory(story.id, { soThat: e.target.value })}
                   />
                 </label>

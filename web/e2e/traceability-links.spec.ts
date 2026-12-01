@@ -111,13 +111,11 @@ test('SSS, User Stories et tests sont affichés et reliés entre mission map et 
     await expect(specCard.locator('.trace-links')).toContainText('US-001')
     await expect(specCard.locator('.trace-links')).toContainText('TC-001')
 
-    // Matrice : nombre d'US et de tests par SSS.
-    await page.locator('.tabs.subtabs button', { hasText: 'Matrice' }).click()
-    await expect(page.locator('.trace-matrix thead')).toContainText('1 US')
-    await expect(page.locator('.trace-matrix thead')).toContainText('1 test')
+    // Couverture (la matrice de traçabilité a été retirée) : résumé au-dessus
+    // des cartes.
+    await expect(page.locator('.trace-coverage')).toContainText('1 reliée à une activité, 1 avec User Story, 1 testée')
 
     // Retour à la mission depuis l'activité tracée : ouverte sur la Cible.
-    await page.locator('.tabs.subtabs button', { hasText: 'Spécifications' }).click()
     await specCard.getByRole('button', { name: /Commander — Client/ }).click()
     await expect(page.locator('.variant-toggle-target')).toHaveClass(/active/)
     await expect(page.locator('.react-flow__node-activity[data-id="act1"] .activity-card-meta')).toContainText('1 US')

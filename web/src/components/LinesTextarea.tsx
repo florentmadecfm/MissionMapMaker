@@ -1,3 +1,5 @@
+import { AutoGrowTextarea } from './AutoGrowTextarea'
+
 // Zone de texte éditant une LISTE (une entrée par ligne) : étapes Gherkin,
 // critères d'acceptation. Les lignes vides sont conservées pendant la
 // frappe — sinon la touche Entrée, qui crée justement une ligne vide,
@@ -13,9 +15,8 @@ interface Props {
 export function LinesTextarea({ value, onChange, placeholder, className, 'aria-label': ariaLabel }: Props) {
   const text = value.join('\n')
   return (
-    <textarea
+    <AutoGrowTextarea
       className={className}
-      rows={Math.max(1, value.length)}
       placeholder={placeholder}
       aria-label={ariaLabel}
       value={text}

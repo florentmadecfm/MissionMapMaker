@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import type { GherkinUserStory, Specification, TestScenario, TestStep } from '../../api/types'
+import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
 import { ListFilterInput } from '../../components/ListFilterInput'
 import { Spinner } from '../../components/Spinner'
 import { nextCode } from './codes'
-import { describePipelineResult, generateTestsFor, type ProductCollections } from './specPipeline'
+import { useSpecGeneration } from './specGeneration'
 import { TraceChip } from './TraceChip'
 import type { SpecVVItemKind } from './traceability'
 
@@ -40,9 +41,10 @@ interface Props {
   userStories: GherkinUserStory[]
   testScenarios: TestScenario[]
   onTestScenariosChange: (next: TestScenario[]) => void
-  // Résultat d'une génération, à fusionner dans la version la plus récente
-  // du produit (voir UserStoriesPanel.tsx, même contrat).
-  onGenerated: (baseline: ProductCollections, computed: ProductCollections) => void
+  // Produit visé par la génération (exécutée par le shell, voir
+  // specGeneration.ts) et libellé du périmètre pour le bandeau.
+  productId: string
+  generationLabel: string
   // Ouvre la SSS / la User Story vérifiée dans son sous-onglet (liens
   // croisés, ProductSpecVVPanel.navigate).
   onNavigate: (tab: SpecVVItemKind, id: string) => void
@@ -65,14 +67,12 @@ export function TestScenariosPanel({
   userStories,
   testScenarios,
   onTestScenariosChange,
-  onGenerated,
+  productId,
+  generationLabel,
   onNavigate,
 }: Props) {
-  const [generating, setGenerating] = useState(false)
-  const [progress, setProgress] = useState<string | null>(null)
-  const [generateNotConfigured, setGenerateNotConfigured] = useState(false)
-  const [generateRateLimited, setGenerateRateLimited] = useState(false)
-  const [generateInfo, setGenerateInfo] = useState<string | null>(null)
+  const generation = useSpecGeneration()
+  const generating = generation.runningProductId === productId
   const [testFilter, setTestFilter] = useState('')
 
   const sssSpecs = specifications.filter((s) => s.type === 'StakeholderNeed')
@@ -98,33 +98,17 @@ export function TestScenariosPanel({
     return [t.code, t.title, linkedSpec?.code ?? '', storyCode(t.userStoryId)]
   })
 
-  async function handleGenerateTests() {
+  function handleGenerateTests() {
     if (gapCount === 0) return
-    const baseline: ProductCollections = { specifications, userStories, testScenarios }
-    setGenerating(true)
-    setGenerateNotConfigured(false)
-    setGenerateRateLimited(false)
-    setGenerateInfo(null)
-    try {
-      const result = await generateTestsFor({
-        ...baseline,
+    generation.start(
+      {
+        kind: 'tests',
+        productId,
         specIds: specsWithoutTest.map((s) => s.id),
-        storyIds: new Set(storiesWithoutTest.map((us) => us.id)),
-        onProgress: setProgress,
-      })
-      if (result.addedTestCount > 0) {
-        onGenerated(baseline, { specifications, userStories, testScenarios: result.testScenarios })
-      }
-      if (result.stoppedBy === 'not-configured' && result.addedTestCount === 0) {
-        setGenerateNotConfigured(true)
-        return
-      }
-      if (result.stoppedBy === 'rate-limited') setGenerateRateLimited(true)
-      setGenerateInfo(describePipelineResult(result))
-    } finally {
-      setGenerating(false)
-      setProgress(null)
-    }
+        storyIds: storiesWithoutTest.map((us) => us.id),
+      },
+      `${generationLabel} — tests V&V`,
+    )
   }
 
   function addScenario() {
@@ -175,7 +159,7 @@ export function TestScenariosPanel({
           type="button"
           className={`btn-primary${generating ? ' btn-loading' : ''}`}
           onClick={handleGenerateTests}
-          disabled={generating || gapCount === 0}
+          disabled={generation.runningProductId !== null || gapCount === 0}
         >
           {generating ? (
             <>
@@ -186,24 +170,10 @@ export function TestScenariosPanel({
           )}
         </button>
       </div>
-      {progress && <p className="generate-info">{progress}</p>}
-      {generateNotConfigured && (
-        <div className="nl-warning">
-          Génération indisponible : aucune clé API n'est configurée. Ouvrez <strong>Paramètres</strong> en bas de
-          la barre latérale pour en saisir une, ou ajoutez les scénarios manuellement ci-dessous.
-        </div>
-      )}
-      {generateRateLimited && (
-        <div className="nl-warning">
-          Le fournisseur LLM limite temporairement le nombre d'appels (429) — réessayez dans quelques instants, ou
-          changez de fournisseur depuis <strong>Paramètres</strong> si cela persiste.
-        </div>
-      )}
-      {!generating && !generateNotConfigured && !generateInfo && gapCount === 0 && sssSpecs.length > 0 && (
+      {gapCount === 0 && sssSpecs.length > 0 && (
         <p className="generate-info">Toutes les SSS et User Stories ont déjà un scénario de test lié.</p>
       )}
       {sssSpecs.length === 0 && <p className="nl-hint">Aucune SSS pour l'instant : générez ou ajoutez d'abord des spécifications.</p>}
-      {generateInfo && <p className="generate-info">{generateInfo}</p>}
 
       {testScenarios.length > FILTER_THRESHOLD && (
         <ListFilterInput
@@ -307,9 +277,8 @@ export function TestScenariosPanel({
                   — {linkedStory.title}
                 </p>
               )}
-              <textarea
+              <AutoGrowTextarea
                 className="spec-text"
-                rows={1}
                 placeholder="Préconditions (facultatif)"
                 value={scenario.preconditions ?? ''}
                 onChange={(e) => updateScenario(scenario.id, { preconditions: e.target.value })}

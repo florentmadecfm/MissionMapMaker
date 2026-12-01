@@ -45,7 +45,7 @@ test('renomme un produit existant et le nouveau nom survit à un rechargement', 
 // vide le nom depuis l'UI et vérifie que la dégradation reste gracieuse
 // (message inline, pas de sauvegarde silencieuse d'un produit sans nom
 // qui deviendrait une option de dropdown illisible).
-test('vider le nom affiche une erreur inline et désactive Enregistrer', async ({ page }) => {
+test("vider le nom affiche une erreur inline et n'enregistre rien", async ({ page }) => {
   const originalName = uniqueName('e2e-produit-nom-vide')
   const product = await apiCreateProduct(originalName)
 
@@ -56,7 +56,9 @@ test('vider le nom affiche une erreur inline et désactive Enregistrer', async (
 
     await page.locator('.product-name-input').fill('')
     await expect(page.getByText('Le nom du produit ne peut pas être vide.')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+    // Plus de bouton "Enregistrer" : la sauvegarde est uniquement
+    // automatique (demande utilisateur).
+    await expect(page.getByRole('button', { name: 'Enregistrer' })).toHaveCount(0)
 
     // Laisse le temps à un éventuel débounce de se déclencher : le nom
     // vide ne doit JAMAIS être envoyé au serveur (voir le garde-fou dans

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CircleHelp, Map, Menu, Package, Settings, Users } from 'lucide-react'
 import { api } from '../../api/client'
-import { classifyGenerationError } from '../../api/generationErrors'
 import type { ActorSummary, Product, Project, ProjectSummary } from '../../api/types'
 import { ListFilterInput } from '../../components/ListFilterInput'
 import { Logo } from '../../components/Logo'
@@ -14,16 +13,17 @@ import { ProcessDiagram } from '../process-diagram/ProcessDiagram'
 import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
+import { MissionSpecsPanel } from '../products/MissionSpecsPanel'
 import { ProductsScreen } from '../products/ProductsScreen'
 import type { OpenProductItem, SpecVVItemKind } from '../products/traceability'
 import {
-  applyProductChanges,
-  describePipelineResult,
-  newTraceLinks,
-  runSpecPipeline,
-  untracedTargetRows,
-  withTraceLinks,
-} from '../products/specPipeline'
+  executeSpecJob,
+  type GenerationEvent,
+  type SpecGenerationApi,
+  SpecGenerationContext,
+  type SpecJob,
+} from '../products/specGeneration'
+import { withTraceLinks } from '../products/specPipeline'
 import { SettingsModal } from '../settings/SettingsModal'
 import {
   type ActiveVariant,
@@ -39,7 +39,9 @@ import { VariantComparisonScreen } from './VariantComparisonScreen'
 import { VariantToggle } from './VariantToggle'
 import { VersionHistoryModal } from './VersionHistoryModal'
 
-export type Tab = 'generer' | 'edition' | 'diagramme' | 'acteur'
+// 'specs' : SSS, User Stories et tests du produit restreints à la Cible
+// de la mission ouverte (MissionSpecsPanel.tsx).
+export type Tab = 'generer' | 'edition' | 'diagramme' | 'acteur' | 'specs'
 // Vue de la zone principale, indépendante des onglets d'un projet ouvert :
 // 'project' est le fonctionnement habituel (onglets ci-dessus) ; 'actors'
 // est l'écran transverse "Acteurs" (ActorMissionsScreen), qui ne nécessite
@@ -171,6 +173,11 @@ export function ProjectShell() {
   // concurrentes sur le même produit numéroteraient leurs SSS/US/tests en
   // parallèle (doublons de codes) à partir de la même version du produit.
   const specPipelineRunningRef = useRef(false)
+  // Produit dont une génération est en cours (état, pour griser les
+  // boutons de génération partout) ; écouteurs prévenus à chaque résultat
+  // enregistré (brouillons ouverts, missions chargées par le produit).
+  const [runningProductId, setRunningProductId] = useState<string | null>(null)
+  const generationListenersRef = useRef(new Set<(event: GenerationEvent) => void>())
   // Élément du produit à ouvrir — "Voir dans le produit" (bandeau
   // ci-dessus) ou puce SSS/User Story/test cliquée dans la mission map
   // (fiche d'activité, vue par persona) : produit, sous-onglet de
@@ -444,8 +451,28 @@ export function ProjectShell() {
     setSavedAt(null)
   }
 
+  // Toute modification est enregistrée automatiquement, sans bouton
+  // (demande utilisateur) : une modification encore en attente de son
+  // délai (moins d'une seconde) est envoyée tout de suite quand on ouvre
+  // une autre mission, plutôt que perdue (resetAutosaveState remet
+  // dirtyRef à false pour la mission suivante).
+  // Attendue avant de relire une mission : rouvrir la même (lien depuis le
+  // produit) ne doit jamais relire une version antérieure à cet envoi.
+  async function flushPendingMissionSave() {
+    const current = projectRef.current
+    if (!current || !dirtyRef.current || tourOpenRef.current) return
+    dirtyRef.current = false
+    try {
+      await api.saveProject(current)
+      handleSaved()
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
   async function handleCreate() {
     if (!newName.trim()) return
+    await flushPendingMissionSave()
     try {
       const created = await api.createProject(newName.trim())
       setNewName('')
@@ -464,6 +491,7 @@ export function ProjectShell() {
   // "activité" depuis la vue produit (ProductSpecVVPanel.tsx), où seules
   // les activités Cible sont tracées.
   async function handleOpen(id: string, options?: { target?: boolean }) {
+    await flushPendingMissionSave()
     try {
       const opened = await api.getProject(id)
       setProject(opened)
@@ -483,6 +511,7 @@ export function ProjectShell() {
   // par acteur avec l'acteur déjà consulté présélectionné, plutôt que de
   // laisser l'utilisateur le rechercher à nouveau.
   async function handleOpenFromActorMissions(projectId: string, actorId: string) {
+    await flushPendingMissionSave()
     try {
       setProject(await api.getProject(projectId))
       setInitialActorId(actorId)
@@ -522,7 +551,7 @@ export function ProjectShell() {
       setProject(updated)
       setActiveVariant('target')
       if (updated.productId) {
-        void runAutoSpecPipeline(updated)
+        runMissionSpecJob(updated)
       } else {
         setSpecPipeline({ kind: 'info', message: `Cible créée. Cette mission n'est liée à aucun produit : ${NOT_LINKED_HINT}` })
       }
@@ -561,92 +590,83 @@ export function ProjectShell() {
       })
       return
     }
-    void runAutoSpecPipeline(root)
+    runMissionSpecJob(root)
   }
 
-  // Chaîne SSS (INCOSE) → User Stories Gherkin → tests V&V pour les
-  // activités Cible encore sans spécification de `mission` (specPipeline.
-  // ts). Plusieurs appels LLM : l'utilisateur continue de travailler
-  // pendant ce temps, donc rien n'est écrasé à l'arrivée — le produit est
-  // relu puis fusionné (applyProductChanges), les liens de traçabilité
-  // sont AJOUTÉS à la version la plus récente de la mission (withTraceLinks),
-  // qu'elle soit encore ouverte ou non.
-  async function runAutoSpecPipeline(mission: Project) {
-    const productId = mission.productId
-    if (tourOpenRef.current || !productId) return
+  // Toute génération d'exigences (SSS, User Stories, tests ; depuis une
+  // mission ou depuis le produit) passe par ici : portée par le shell, elle
+  // continue quel que soit l'onglet, la vue ou la mission affichés pendant
+  // ce temps (demande utilisateur), et applique son résultat au produit
+  // ENREGISTRÉ (relu puis fusionné, voir executeSpecJob) plutôt qu'à l'état
+  // d'un écran qui a pu disparaître entre-temps. Une seule à la fois : deux
+  // générations concurrentes sur le même produit numéroteraient leurs
+  // SSS/US/tests en parallèle à partir de la même version.
+  async function runSpecJob(job: SpecJob, label: string) {
+    if (tourOpenRef.current) return
+    const productId = job.productId
     if (specPipelineRunningRef.current) {
       setSpecPipeline({
         kind: 'warning',
-        message:
-          'Une génération de SSS/User Stories/tests est déjà en cours : celle-ci n’a pas été lancée. Relancez-la ensuite depuis le produit (onglet « Spécification et VV »).',
-        productId,
-      })
-      return
-    }
-    const rows = untracedTargetRows(mission)
-    if (rows.length === 0) {
-      setSpecPipeline({
-        kind: 'info',
-        message: `Toutes les activités de la Cible de « ${mission.name} » ont déjà une spécification : aucune SSS à générer.`,
+        message: `${label} : non lancée, une autre génération est déjà en cours — relancez-la une fois celle-ci terminée.`,
         productId,
       })
       return
     }
     specPipelineRunningRef.current = true
-    const label = `« ${mission.name} »`
-    setSpecPipeline({ kind: 'running', message: `Cible de ${label} : préparation…`, productId })
+    setRunningProductId(productId)
+    setSpecPipeline({ kind: 'running', message: `${label} : préparation…`, productId })
     try {
-      const baseline = await api.getProduct(productId)
-      const result = await runSpecPipeline({
-        product: baseline,
-        rows,
-        onProgress: (message) => setSpecPipeline({ kind: 'running', message: `Cible de ${label} — ${message}`, productId }),
-      })
-      const next = applyProductChanges(await api.getProduct(productId), baseline, result)
-      // Produit d'abord : jamais de lien de traçabilité vers une SSS qui
-      // n'aurait finalement pas été enregistrée. Cette mission vient d'être
-      // analysée : elle sort de la liste "à analyser" du produit.
-      await api.saveProduct({
-        ...next,
-        pendingImpactReviewMissionIds: next.pendingImpactReviewMissionIds.filter((id) => id !== mission.id),
-      })
-      const links = newTraceLinks(rows, result.activityRows).get(mission.id)
-      if (links) {
-        const validSpecIds = new Set(next.specifications.map((s) => s.id))
-        const open = projectRef.current
-        if (open?.id === mission.id) {
+      const outcome = await executeSpecJob(job, {
+        getProduct: api.getProduct,
+        saveProduct: api.saveProduct,
+        getProject: api.getProject,
+        saveProject: api.saveProject,
+        // Mission ouverte : liens AJOUTÉS à sa version la plus récente, dans
+        // l'état du shell — sa sauvegarde automatique les enregistre.
+        applyLinksToOpenMission: (missionId, links, validSpecIds) => {
+          const open = projectRef.current
+          if (open?.id !== missionId) return false
           if (withTraceLinks(open, links, validSpecIds) !== open) {
             dirtyRef.current = true
-            setProject((prev) => (prev && prev.id === mission.id ? withTraceLinks(prev, links, validSpecIds) : prev))
+            setProject((prev) => (prev && prev.id === missionId ? withTraceLinks(prev, links, validSpecIds) : prev))
           }
-        } else {
-          const fresh = await api.getProject(mission.id)
-          await api.saveProject(withTraceLinks(fresh, links, validSpecIds))
-          refreshList()
-        }
+          return true
+        },
+        onProgress: (message) => setSpecPipeline({ kind: 'running', message: `${label} — ${message}`, productId }),
+      })
+      if (outcome.before && outcome.after) {
+        const event: GenerationEvent = { productId, before: outcome.before, after: outcome.after, links: outcome.links }
+        generationListenersRef.current.forEach((listener) => listener(event))
       }
+      if (outcome.links.size > 0) refreshList()
       refreshProducts()
-      setSpecPipeline({
-        kind: result.warnings.length > 0 || result.stoppedBy ? 'warning' : 'done',
-        message: `Cible de ${label} : ${describePipelineResult(result)}.`,
-        productId,
-      })
-    } catch (e) {
-      const kind = classifyGenerationError(e)
-      setSpecPipeline({
-        kind: 'error',
-        message:
-          kind === 'not-configured'
-            ? "SSS, User Stories et tests non générés : aucune clé API n'est configurée — ouvrez Paramètres (en bas de la barre latérale), puis relancez depuis le produit (onglet « Spécification et VV »)."
-            : kind === 'rate-limited'
-              ? 'SSS, User Stories et tests non générés : le fournisseur LLM limite temporairement le nombre d’appels (429) — relancez dans quelques instants depuis le produit (onglet « Spécification et VV »).'
-              : `Échec de la génération des SSS, User Stories et tests de la Cible de ${label} : ${String(e)}`,
-        productId,
-      })
+      setSpecPipeline({ kind: outcome.kind, message: `${label} : ${outcome.summary}`, productId })
     } finally {
       specPipelineRunningRef.current = false
+      setRunningProductId(null)
     }
   }
+
+  const runMissionSpecJob = (mission: Project) => {
+    if (!mission.productId) return
+    void runSpecJob({ kind: 'mission', productId: mission.productId, mission }, `Cible de « ${mission.name} »`)
+  }
+
+  // start/subscribe stables (les écrans s'y abonnent dans des effets) ;
+  // start appelle toujours la version courante de runSpecJob.
+  const runSpecJobRef = useRef(runSpecJob)
+  runSpecJobRef.current = runSpecJob
+  const startSpecJob = useCallback((job: SpecJob, label: string) => void runSpecJobRef.current(job, label), [])
+  const subscribeToGeneration = useCallback((listener: (event: GenerationEvent) => void) => {
+    generationListenersRef.current.add(listener)
+    return () => {
+      generationListenersRef.current.delete(listener)
+    }
+  }, [])
+  const specGeneration: SpecGenerationApi = useMemo(
+    () => ({ runningProductId, start: startSpecJob, subscribe: subscribeToGeneration }),
+    [runningProductId, startSpecJob, subscribeToGeneration],
+  )
 
   // Symétrique de handleCreateTarget : retire la cible, sans toucher à
   // l'état Actuel. Confirmation requise (perte du travail propre à la
@@ -730,13 +750,47 @@ export function ProjectShell() {
         : "Spécifications, User Stories et tests sont tracés sur la variante Cible, que cette mission n'a pas encore : « + Créer la cible » lance leur génération."
       : undefined
 
+  // Spécification supprimée depuis l'onglet "Spécifications et VV" de la
+  // mission ouverte : ses liens disparaissent aussi des AUTRES missions du
+  // produit (Cible), comme depuis l'écran Produits — sinon elles
+  // garderaient un lien vers une exigence qui n'existe plus. Missions non
+  // ouvertes : relues puis enregistrées directement, au mieux (un échec
+  // n'annule pas la suppression déjà faite côté produit).
+  async function removeSpecFromOtherMissions(productId: string, specId: string, exceptMissionId: string) {
+    const others = summaries.filter((s) => s.productId === productId && s.id !== exceptMissionId)
+    for (const summary of others) {
+      try {
+        const mission = await api.getProject(summary.id)
+        if (!mission.target?.activities.some((a) => a.traceLinks.includes(specId))) continue
+        await api.saveProject({
+          ...mission,
+          target: {
+            ...mission.target,
+            activities: mission.target.activities.map((a) =>
+              a.traceLinks.includes(specId) ? { ...a, traceLinks: a.traceLinks.filter((id) => id !== specId) } : a,
+            ),
+          },
+        })
+      } catch (e) {
+        setError(String(e))
+      }
+    }
+  }
+
+  // Changement du projet RÉEL (Actuel + Cible), pas de la variante
+  // affichée : vue de comparaison et onglet "Spécifications et VV" (liens
+  // de la Cible, quelle que soit la variante affichée).
   function handleComparisonChange(updated: Project) {
     if (tourOpen) return
     dirtyRef.current = true
     setProject(updated)
   }
 
+  // Le fournisseur de génération enveloppe tout le shell sans en
+  // réindenter le contenu (diff lisible) : les écrans Produits et l'onglet
+  // de mission y lancent leurs générations et en suivent l'état.
   return (
+    <SpecGenerationContext.Provider value={specGeneration}>
     <div className="shell">
       <aside className={`shell-sidebar${sidebarCollapsed ? ' collapsed' : ''}`}>
         <div className="sidebar-top">
@@ -927,6 +981,31 @@ export function ProjectShell() {
       )}
 
       <main className="shell-main">
+        {/* Bandeau des générations d'exigences (runSpecJob) : au niveau du
+            shell, visible dans toutes les vues — une génération continue
+            quand on change d'onglet, de vue ou de mission. */}
+        {specPipeline && (
+          <div className="spec-pipeline-status" data-kind={specPipeline.kind} role="status" aria-live="polite">
+            {specPipeline.kind === 'running' && <Spinner />}
+            <span className="spec-pipeline-message">{specPipeline.message}</span>
+            {specPipeline.productId && specPipeline.kind !== 'running' && specPipeline.kind !== 'info' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (specPipeline.productId) setProductFocus({ productId: specPipeline.productId, subTab: 'stories' })
+                  setView('products')
+                }}
+              >
+                Voir dans le produit
+              </button>
+            )}
+            {specPipeline.kind !== 'running' && (
+              <button type="button" className="spec-pipeline-dismiss" aria-label="Fermer" onClick={() => setSpecPipeline(null)}>
+                ×
+              </button>
+            )}
+          </div>
+        )}
         {view === 'actors' ? (
           <ActorMissionsScreen
             actors={actors}
@@ -969,6 +1048,9 @@ export function ProjectShell() {
                 </button>
                 <button type="button" className={tab === 'acteur' ? 'active' : ''} onClick={() => setTab('acteur')}>
                   Vue par persona
+                </button>
+                <button type="button" className={tab === 'specs' ? 'active' : ''} onClick={() => setTab('specs')}>
+                  Spécifications et VV
                 </button>
               </nav>
               {/* Menu export/import au niveau de la barre d'onglets (pas
@@ -1015,28 +1097,6 @@ export function ProjectShell() {
                 )}
               </span>
             </div>
-            {specPipeline && (
-              <div className="spec-pipeline-status" data-kind={specPipeline.kind} role="status" aria-live="polite">
-                {specPipeline.kind === 'running' && <Spinner />}
-                <span className="spec-pipeline-message">{specPipeline.message}</span>
-                {specPipeline.productId && specPipeline.kind !== 'running' && specPipeline.kind !== 'info' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (specPipeline.productId) setProductFocus({ productId: specPipeline.productId, subTab: 'stories' })
-                      setView('products')
-                    }}
-                  >
-                    Voir dans le produit
-                  </button>
-                )}
-                {specPipeline.kind !== 'running' && (
-                  <button type="button" className="spec-pipeline-dismiss" aria-label="Fermer" onClick={() => setSpecPipeline(null)}>
-                    ×
-                  </button>
-                )}
-              </div>
-            )}
             {/* key={project.id} sur chaque onglet (PAS sur activeVariant :
                 basculer Actuel/Cible ne fait que changer les données
                 affichées par les mêmes composants contrôlés, aucune raison
@@ -1081,6 +1141,32 @@ export function ProjectShell() {
                 traceHint={traceHint}
               />
             )}
+            {tab === 'specs' && (
+              <MissionSpecsPanel
+                key={project.id}
+                project={project}
+                product={products?.find((p) => p.id === project.productId) ?? null}
+                productsLoaded={products !== null}
+                onProductSaved={refreshProducts}
+                onProjectChange={handleComparisonChange}
+                onGenerate={() => {
+                  if (projectRef.current) runMissionSpecJob(projectRef.current)
+                }}
+                generating={runningProductId !== null && runningProductId === project.productId}
+                onCreateTarget={handleCreateTarget}
+                creatingTarget={creatingTarget}
+                onOpenProduct={(subTab, itemId) => {
+                  if (!project.productId) return
+                  setProductFocus({ productId: project.productId, subTab, itemId })
+                  setView('products')
+                }}
+                onSpecRemoved={(specId) => {
+                  if (project.productId && !tourOpen) void removeSpecFromOtherMissions(project.productId, specId, project.id)
+                }}
+                otherMissionNames={linkedMissionNames}
+                readOnly={tourOpen}
+              />
+            )}
           </>
         ) : (
           // Premier écran vu par un nouvel utilisateur (aucun projet créé
@@ -1104,5 +1190,6 @@ export function ProjectShell() {
         )}
       </main>
     </div>
+    </SpecGenerationContext.Provider>
   )
 }

@@ -22,12 +22,15 @@ export interface FakeLlm {
 
 export type FakeLlmHandler = (toolName: string, input: any, rawUserContent: string) => unknown
 
-export async function startFakeLlm(handler: FakeLlmHandler): Promise<FakeLlm> {
+// delayMs : latence simulée de chaque réponse (le temps de changer
+// d'onglet pendant une génération, par exemple).
+export async function startFakeLlm(handler: FakeLlmHandler, { delayMs = 0 }: { delayMs?: number } = {}): Promise<FakeLlm> {
   const calls: string[] = []
   const server = http.createServer((req, res) => {
     let body = ''
     req.on('data', (chunk) => (body += chunk))
-    req.on('end', () => {
+    req.on('end', async () => {
+      if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
       try {
         const parsed = JSON.parse(body)
         const toolName: string = parsed.tools?.[0]?.function?.name ?? ''

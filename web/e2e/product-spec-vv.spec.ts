@@ -66,23 +66,22 @@ test('spécifications/tests/traçabilité se gèrent depuis Produits, agrégés 
     await specTextarea.fill('Le système doit confirmer la commande en moins de 5 secondes.')
     await page.waitForTimeout(1200) // autosave débouncée (ProductsScreen.tsx)
 
-    // Matrice de traçabilité : les deux missions liées apparaissent,
-    // chacune avec son activité Cible.
-    await page.locator('.tabs.subtabs button', { hasText: 'Matrice de traçabilité' }).click()
-    const matrix = page.locator('.trace-matrix')
-    await expect(matrix).toBeVisible()
-    const row1 = matrix.locator('tbody tr', { hasText: 'Accueillir (mission 1)' })
-    const row2 = matrix.locator('tbody tr', { hasText: 'Servir (mission 2)' })
-    await expect(row1).toBeVisible()
-    await expect(row2).toBeVisible()
-    await expect(row1.locator('.trace-matrix-mission')).toHaveText(mission1Name)
-    await expect(row2.locator('.trace-matrix-mission')).toHaveText(mission2Name)
-
-    // Coche la traçabilité pour les DEUX missions — cochage optimiste
-    // (handleToggleTraceLink, ProductSpecVVPanel.tsx), confirmé/persisté
-    // par une sauvegarde DIRECTE de la mission concernée juste après.
-    await row1.locator('input[type="checkbox"]').check()
-    await row2.locator('input[type="checkbox"]').check()
+    // Liaison depuis la carte de la spécification (la matrice de
+    // traçabilité a été retirée à la demande de l'utilisateur) : les
+    // activités Cible des DEUX missions liées sont proposées, chacune avec
+    // le nom de sa mission ; les relier toutes les deux. Enregistrement
+    // optimiste puis direct de la mission concernée (handleToggleTraceLink,
+    // ProductSpecVVPanel.tsx).
+    await expect(page.locator('.trace-matrix')).toHaveCount(0)
+    const card = page.locator('.spec-card').first()
+    const linkSelect = card.getByLabel('Relier une activité')
+    await expect(linkSelect.locator('option', { hasText: `Accueillir (mission 1) — Client (${mission1Name})` })).toHaveCount(1)
+    await expect(linkSelect.locator('option', { hasText: `Servir (mission 2) — Serveur (${mission2Name})` })).toHaveCount(1)
+    await linkSelect.selectOption({ label: `Accueillir (mission 1) — Client (${mission1Name})` })
+    await expect(card.locator('.trace-links')).toContainText('Accueillir (mission 1) — Client')
+    await card.getByLabel('Relier une activité').selectOption({ label: `Servir (mission 2) — Serveur (${mission2Name})` })
+    await expect(card.locator('.trace-links')).toContainText('Servir (mission 2) — Serveur')
+    await expect(page.locator('.trace-coverage')).toContainText('1 reliée à une activité')
     await page.waitForTimeout(800)
 
     const updated1 = await apiGetProject(mission1.id)
@@ -91,10 +90,16 @@ test('spécifications/tests/traçabilité se gèrent depuis Produits, agrégés 
     expect(updated2.target.activities[0].traceLinks.length).toBe(1)
     expect(updated1.target.activities[0].traceLinks[0]).toBe(updated2.target.activities[0].traceLinks[0])
 
-    // La mission n'a plus aucun onglet "Spécifications" : ce contenu ne
-    // vit plus que côté Produits.
+    // Les spécifications restent portées par le PRODUIT, mais la mission a
+    // de nouveau un onglet "Spécifications et VV" (demande utilisateur
+    // ultérieure, qui remplace l'ancienne vérification "aucun onglet
+    // Spécifications côté mission") : une VUE du produit restreinte à sa
+    // Cible — la même exigence que ci-dessus, pas une copie propre à la
+    // mission.
     await openMission(page, mission1Name)
-    await expect(page.locator('.tabs-bar .tabs button', { hasText: 'Spécifications' })).toHaveCount(0)
+    await page.locator('.tabs-bar .tabs button', { hasText: 'Spécifications et VV' }).click()
+    await expect(page.locator('.mission-specs .spec-card')).toHaveCount(1)
+    await expect(page.locator('.mission-specs .spec-text')).toHaveValue('Le système doit confirmer la commande en moins de 5 secondes.')
   } finally {
     await apiDeleteProject(mission1.id)
     await apiDeleteProject(mission2.id)
