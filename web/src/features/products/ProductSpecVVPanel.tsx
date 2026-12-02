@@ -8,6 +8,7 @@ import { formatActivityList, phaseNameOf, rowsNotIn } from './activityDelta'
 import { useSpecGeneration } from './specGeneration'
 import { withTraceLinks } from './specPipeline'
 import { exportSpecsToExcel } from './exportSpecs'
+import { RobotFrameworkExport } from './RobotFrameworkExport'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
 import { userStoriesCountLabel, userStoriesCountTitle } from './traceability'
@@ -516,6 +517,11 @@ export function ProductSpecVVPanel({
         </button>
         {exportError && <span className="error">{exportError}</span>}
       </div>
+      <RobotFrameworkExport
+        product={product}
+        onChangeDir={(robotFrameworkDir) => onChange({ ...product, robotFrameworkDir })}
+        disabled={demoMissionProjects !== undefined}
+      />
 
       <nav className="tabs subtabs">
         <button type="button" className={subTab === 'specifications' ? 'active' : ''} onClick={() => setSubTab('specifications')}>

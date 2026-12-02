@@ -25,7 +25,24 @@ jobs:
           go-version-file: go.mod
       - run: go build ./...
       - run: go vet ./...
+      # Export Robot Framework (internal/robot) : les fichiers générés sont
+      # exécutés par Robot Framework (--dryrun puis exécution réelle, tests
+      # SKIP attendus) — version minimale annoncée (6.0) et version récente.
+      # Python 3.11 : RF 6.0 ne prend pas en charge les versions suivantes.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Installer Robot Framework 6.0.2 et 7.5.1
+        run: |
+          python -m venv /tmp/rf6 && /tmp/rf6/bin/pip install -q robotframework==6.0.2
+          python -m venv /tmp/rf7 && /tmp/rf7/bin/pip install -q robotframework==7.5.1
       - run: go test ./...
+        env:
+          MMM_ROBOT_BIN: /tmp/rf7/bin/robot
+      - name: Fichiers Robot Framework exécutés par la version minimale (6.0)
+        run: go test -count=1 -run TestGeneratedFilesRunWithRobotFramework ./internal/robot/
+        env:
+          MMM_ROBOT_BIN: /tmp/rf6/bin/robot
 
   frontend:
     runs-on: ubuntu-latest

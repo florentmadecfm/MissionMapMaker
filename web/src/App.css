@@ -1980,6 +1980,84 @@ button.activity-link:hover:not(:disabled) {
   margin-bottom: 0.5rem;
 }
 
+/* Export Robot Framework et connecteur vers le projet de tests
+   (RobotFrameworkExport.tsx), sous la barre d'export Excel — carte
+   standard des sections de l'éditeur (.editor section). */
+.robot-export {
+  font-size: 0.85rem;
+}
+
+.robot-export-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.robot-export h4 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.robot-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.robot-export-dir {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  margin-top: 0.5rem;
+  color: var(--color-text-muted);
+}
+
+.robot-export-dir input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+.robot-export-dir-readonly {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.robot-export-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  color: var(--color-text-faint);
+}
+
+.robot-export .error {
+  margin: 0.4rem 0 0;
+}
+
+.robot-sync-report {
+  margin-top: 0.5rem;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
+  background: var(--color-success-bg);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.robot-sync-report p {
+  margin: 0;
+}
+
+.robot-sync-report ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+
 /* Onglet "Spécifications et VV" d'une mission (MissionSpecsPanel.tsx). */
 .mission-specs-header {
   display: flex;

@@ -93,6 +93,15 @@ type Product struct {
 	// Specifications/TestScenarios (aucune mission restante pour justifier
 	// une quelconque analyse).
 	PendingScopeReviewMissionIDs []string `json:"pendingScopeReviewMissionIds"`
+
+	// RobotFrameworkDir est le dossier du projet Robot Framework de ce
+	// produit, sur la machine qui exécute le serveur : le connecteur
+	// (internal/robot, POST /api/products/{id}/robot-sync) y écrit les
+	// suites générées. Pas validé à l'enregistrement — un chemin qui
+	// n'existe pas encore ou hors des racines autorisées est signalé au
+	// moment de l'envoi, avec un message qui dit quoi faire, plutôt que de
+	// bloquer la sauvegarde automatique de tout le produit.
+	RobotFrameworkDir string `json:"robotFrameworkDir,omitempty"`
 }
 
 // ProductKpi est un indicateur cible du produit — rattaché ou non à un

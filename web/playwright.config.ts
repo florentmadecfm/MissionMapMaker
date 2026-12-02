@@ -44,6 +44,10 @@ export default defineConfig({
     env: {
       MMM_ADDR: `:${PORT}`,
       MMM_DATA_DIR: dataDir,
+      // Connecteur Robot Framework (internal/robot) : écriture permise sous
+      // le dossier temporaire de l'OS seulement, où robot-framework.spec.ts
+      // crée son projet de tests.
+      MMM_ROBOT_ROOTS: tmpdir(),
     },
     stdout: 'pipe',
     stderr: 'pipe',
