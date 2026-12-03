@@ -18,6 +18,7 @@ import type {
   PromptSettings,
   PromptSettingsResponse,
   Provider,
+  RobotSyncReport,
   Settings,
   SpecRef,
   UserStoryRef,
@@ -115,6 +116,26 @@ export const api = {
   saveProduct: (product: Product) =>
     request<Product>(`/products/${product.id}`, { method: 'PUT', body: JSON.stringify(product) }).then(normalizeProduct),
   deleteProduct: (id: string) => request<void>(`/products/${id}`, { method: 'DELETE' }),
+  // Export Robot Framework (internal/robot) du produit TEL QU'AFFICHÉ (une
+  // modification de moins de 900 ms n'est pas encore enregistrée) : archive
+  // zip, éventuellement restreinte au périmètre d'une mission.
+  exportRobotFramework: async (product: Product, scope?: { specIds: string[]; missionName: string }) => {
+    const res = await fetch(`/api/products/${product.id}/robot-export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product, ...scope }),
+    })
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({ error: res.statusText }))
+      throw new Error(body.error ?? `HTTP ${res.status}`)
+    }
+    const filename = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'robot-framework.zip'
+    return { blob: await res.blob(), filename }
+  },
+  // Connecteur « dossier local » : écrit les suites dans le dossier du
+  // projet Robot Framework (dir, sinon product.robotFrameworkDir).
+  syncRobotFramework: (product: Product, dir?: string) =>
+    request<RobotSyncReport>(`/products/${product.id}/robot-sync`, { method: 'POST', body: JSON.stringify({ product, dir }) }),
   listVersions: (id: string) => request<ProjectVersion[]>(`/projects/${id}/versions`),
   getVersion: (id: string, versionId: string) =>
     request<Project>(`/projects/${id}/versions/${versionId}`).then(normalizeProject),

@@ -407,6 +407,26 @@ export interface Product {
   // aucune mission ne reste liée après le retrait : dans ce cas toutes
   // les spécifications sont supprimées directement (rien à analyser).
   pendingScopeReviewMissionIds: string[]
+  // Dossier du projet Robot Framework, sur la machine qui exécute le
+  // serveur : le bouton « Envoyer vers le projet Robot Framework » y écrit
+  // les suites générées (internal/robot). Absent tant qu'aucun dossier n'a
+  // été choisi.
+  robotFrameworkDir?: string
+}
+
+// Compte rendu d'un envoi vers le projet Robot Framework (robot.SyncReport).
+export interface RobotSyncReport {
+  dir: string
+  createdDir: boolean
+  created: string[] | null
+  updated: string[] | null
+  unchanged: string[] | null
+  deleted: string[] | null
+  skipped: { path: string; reason: string }[] | null
+  resource: string
+  keywordsAdded: string[] | null
+  keywordsTotal: number
+  emptySpecs: string[] | null
 }
 
 export interface ProductKpi {

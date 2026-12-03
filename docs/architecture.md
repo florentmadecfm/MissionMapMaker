@@ -36,8 +36,42 @@ storage/  — repository fichiers JSON
 llm/      — clients multi-fournisseurs, schémas d'outils, prompts par défaut
 config/   — configuration locale persistée
 service/  — orchestration (CRUD projet, génération assistée)
+robot/    — export des tests au format Robot Framework et connecteur
+            « dossier local » (voir ci-dessous)
 api/      — handlers HTTP, routing
 ```
+
+### Export Robot Framework (`internal/robot`)
+
+Les tests d'un produit sont exportés au format Robot Framework (6.0 ou
+plus) : une suite `SSS-xxx.robot` par spécification, où chaque test V&V
+devient une suite de mots-clés (action, « Vérifier que <résultat attendu> »,
+« Vérifier le critère : … ») et chaque scénario Gherkin d'une User Story un
+test BDD en français (`Language: French`, « Étant donné / Lorsque / Alors /
+Et » — les préfixes reconnus dès RF 6.0). Tous les mots-clés sont déclarés
+une fois dans `resources/<produit>.resource`, avec un corps `Skip` : un
+test reste SKIP (jamais FAIL) tant que l'équipe n'a pas implémenté ses
+mots-clés. Le générateur est côté serveur, source unique de l'archive et du
+connecteur :
+
+- `GET|POST /api/products/{id}/robot-export[?missionId=]` — archive zip
+  (tout le produit, ou le périmètre de la Cible d'une mission) ;
+- `POST /api/products/{id}/robot-sync` — écrit dans le dossier du projet
+  Robot Framework du produit (`Product.robotFrameworkDir`) et renvoie un
+  compte rendu.
+
+Le corps POST peut porter le produit tel qu'affiché (modification de moins
+de 900 ms pas encore enregistrée) ; il ne sert qu'à générer. Garde-fous du
+connecteur : écriture seulement sous `MMM_ROBOT_ROOTS` (liste de chemins,
+sinon le dossier personnel de l'utilisateur du serveur), liens symboliques
+résolus et jamais suivis, écriture atomique ; un `.robot` sans la mention
+« Généré par Pulse.MissionMap » appartient à l'équipe et n'est jamais
+touché ; la ressource n'est jamais réécrite, seulement complétée des
+mots-clés que rien ne couvre encore (définition existante, argument
+intégré, préfixe BDD, ou déjà ajouté une fois — manifeste
+`.pulse-missionmap.json`) ; les suites obsolètes ne sont supprimées que si
+un envoi précédent de ce même produit les a écrites ; un dossier qui reçoit
+les tests d'un autre produit est refusé.
 
 ## Modules React (`web/src/`)
 
@@ -53,7 +87,8 @@ features/
                       exécutée en tâche de fond par le shell
                       (specGeneration.ts) ; aussi
                       l'onglet de mission « Spécifications et VV »
-                      (MissionSpecsPanel.tsx, vue restreinte à la Cible)
+                      (MissionSpecsPanel.tsx, vue restreinte à la Cible) et
+                      l'export Robot Framework (RobotFrameworkExport.tsx)
   specifications/   — résolution d'un point de friction (SSS + test)
   actor-view/       — vue dynamique par persona, fiche persona
   actor-missions/   — vue transverse d'un persona entre projets

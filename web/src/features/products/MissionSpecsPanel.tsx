@@ -4,6 +4,7 @@ import { Spinner } from '../../components/Spinner'
 import { nextCode } from './codes'
 import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
 import { exportSpecsToExcel } from './exportSpecs'
+import { RobotFrameworkExport } from './RobotFrameworkExport'
 import type { ProductCollections } from './specPipeline'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
@@ -238,6 +239,11 @@ export function MissionSpecsPanel({
         </button>
         {exportError && <span className="error">{exportError}</span>}
       </div>
+      <RobotFrameworkExport
+        product={draft}
+        missionScope={{ specIds: scoped.specifications.map((s) => s.id), missionName: project.name }}
+        disabled={readOnly}
+      />
 
       <nav className="tabs subtabs">
         <button type="button" className={subTab === 'specifications' ? 'active' : ''} onClick={() => setSubTab('specifications')}>
