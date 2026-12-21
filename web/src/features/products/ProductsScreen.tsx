@@ -9,6 +9,9 @@ import { KpiTreeDiagram } from './KpiTreeDiagram'
 import type { SubTab as SpecVVSubTab } from './ProductSpecVVPanel'
 import { ProductSpecVVPanel } from './ProductSpecVVPanel'
 import { VisionRefinementModal } from './VisionRefinementModal'
+import { ProductVersionsEditor } from './ProductVersionsEditor'
+import { versionUsage } from './productVersions'
+import { clearVersionInMissions, loadMissions } from './versionMissions'
 
 export type ProductTab = 'strategie' | 'specs'
 
@@ -698,6 +701,28 @@ export function ProductsScreen({
                 Ajouter
               </button>
             </div>
+          </section>
+
+          <section className="actor-mission-section">
+            <h3>Versions du produit</h3>
+            <p className="product-versions-hint">
+              Dans l'ordre de livraison. Chaque activité Cible des missions rattachées indique à partir de quelle version
+              le produit la prend en charge (fiche d'activité, champ « Version ») ; le diagramme montre ainsi ce que le
+              produit couvre du processus à chaque version.
+            </p>
+            <ProductVersionsEditor
+              product={draft}
+              onChange={setDraftDirty}
+              disabled={demoMissionProjects !== undefined}
+              getUsage={async (versionId) => versionUsage(await loadMissions(linkedMissions.map((m) => m.id)), versionId)}
+              clearMissions={async (versionId) => {
+                await clearVersionInMissions(
+                  linkedMissions.map((m) => m.id),
+                  versionId,
+                )
+                onMissionsChanged()
+              }}
+            />
           </section>
 
           <section className="actor-mission-section">

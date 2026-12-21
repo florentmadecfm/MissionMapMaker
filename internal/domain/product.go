@@ -102,6 +102,21 @@ type Product struct {
 	// moment de l'envoi, avec un message qui dit quoi faire, plutôt que de
 	// bloquer la sauvegarde automatique de tout le produit.
 	RobotFrameworkDir string `json:"robotFrameworkDir,omitempty"`
+
+	// Versions du produit, dans l'ordre de livraison (V1, V2… ou des noms
+	// choisis par l'utilisateur) : chaque activité Cible d'une mission
+	// liée indique à partir de laquelle le produit la prend en charge
+	// (Activity.ProductVersionID), ce qui donne la vue CONOPS « à
+	// l'instant t » du diagramme. Des objets avec un id, pas une liste de
+	// noms : renommer, réordonner ou enrichir une version (date, statut…)
+	// ne casse aucune référence.
+	Versions []ProductVersion `json:"versions"`
+}
+
+// ProductVersion est une version (incrément) du produit.
+type ProductVersion struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // ProductKpi est un indicateur cible du produit — rattaché ou non à un
@@ -157,6 +172,9 @@ func (p *Product) Normalize() {
 	}
 	if p.UserStories == nil {
 		p.UserStories = []GherkinUserStory{}
+	}
+	if p.Versions == nil {
+		p.Versions = []ProductVersion{}
 	}
 	for i := range p.TestScenarios {
 		if p.TestScenarios[i].Steps == nil {
@@ -245,6 +263,18 @@ func (p *Product) Validate() error {
 		if ts.UserStoryID != "" && !storyIDs[ts.UserStoryID] {
 			return fmt.Errorf("%w: test scenario %q references unknown user story %q", ErrInvalidProduct, ts.ID, ts.UserStoryID)
 		}
+	}
+
+	// Versions : id présent, unique, distinct de la valeur réservée « hors
+	// produit » — les activités des missions y renvoient par id. Le nom
+	// n'est pas contrôlé : un nom vide en cours de saisie ne doit pas
+	// bloquer la sauvegarde automatique (affiché « (sans nom) »).
+	versionIDs := make(map[string]bool, len(p.Versions))
+	for _, v := range p.Versions {
+		if v.ID == "" || v.ID == OutOfProductVersionID || versionIDs[v.ID] {
+			return fmt.Errorf("%w: invalid or duplicate version id %q", ErrInvalidProduct, v.ID)
+		}
+		versionIDs[v.ID] = true
 	}
 
 	kpiIDs := make(map[string]bool, len(p.Kpis))

@@ -7,6 +7,7 @@ import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
 import { formatActivityList, phaseNameOf, rowsNotIn } from './activityDelta'
 import { useSpecGeneration } from './specGeneration'
 import { withTraceLinks } from './specPipeline'
+import { awaitsSpecification, OUT_OF_PRODUCT } from './productVersions'
 import { exportSpecsToExcel } from './exportSpecs'
 import { RobotFrameworkExport } from './RobotFrameworkExport'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
@@ -148,7 +149,8 @@ export function ProductSpecVVPanel({
     const mp = missionProjects.find((p) => p.id === r.missionId)
     return { ...r, phaseName: mp ? phaseNameOf(mp, r.activity) : '' }
   })
-  const unspecifiedCount = activityRows.filter((r) => r.activity.traceLinks.length === 0).length
+  const unspecifiedCount = activityRows.filter((r) => awaitsSpecification(r.activity)).length
+  const outOfProductCount = activityRows.filter((r) => r.activity.productVersionId === OUT_OF_PRODUCT).length
   // Missions dont le lien au produit est trop récent pour avoir déjà été
   // pris en compte dans les SSS/VV (product.pendingImpactReviewMissionIds,
   // ProductsScreen.handleLinkMission) — fait apparaître le bandeau
@@ -293,7 +295,7 @@ export function ProductSpecVVPanel({
   // par rapport à avant ce lot, reste le filet de sécurité qui couvre
   // aussi les trous non liés à une liaison/déliaison récente.
   function handleGenerateSss() {
-    generateSss(activityRows.filter((r) => r.activity.traceLinks.length === 0))
+    generateSss(activityRows.filter((r) => awaitsSpecification(r.activity)))
   }
 
   // Bandeau d'impact (mission(s) récemment liée(s)) : seulement le DELTA
@@ -301,7 +303,9 @@ export function ProductSpecVVPanel({
   // pendingImpactDelta) — demande explicite, pas le même ensemble que le
   // bouton général ci-dessus.
   function handleAnalyzeImpact() {
-    generateSss(pendingImpactDeltaRows)
+    // « Hors produit » (vue CONOPS) : jamais d'exigence à générer, même
+    // pour une activité nouvelle.
+    generateSss(pendingImpactDeltaRows.filter((r) => r.activity.productVersionId !== OUT_OF_PRODUCT))
   }
 
   function addSpec() {
@@ -559,7 +563,9 @@ export function ProductSpecVVPanel({
             </button>
           </div>
           {unspecifiedCount === 0 && activityRows.length > 0 && (
-            <p className="generate-info">Toutes les activités (Cible) des missions liées ont déjà une spécification liée.</p>
+            <p className="generate-info">
+              Toutes les activités (Cible) des missions liées ont déjà une spécification liée{outOfProductCount > 0 ? ` (${outOfProductCount} hors produit, sans spécification à générer)` : ''}.
+            </p>
           )}
 
           <SpecificationList

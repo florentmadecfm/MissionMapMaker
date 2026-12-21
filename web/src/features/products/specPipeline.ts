@@ -1,4 +1,5 @@
 import { api } from '../../api/client'
+import { awaitsSpecification } from './productVersions'
 import { classifyGenerationError } from '../../api/generationErrors'
 import type {
   ActivityRef,
@@ -466,7 +467,7 @@ export function untracedTargetRows(project: Project): ActivityRow[] {
   const target = project.target
   if (!target) return []
   return target.activities
-    .filter((a) => a.traceLinks.length === 0)
+    .filter(awaitsSpecification)
     .map((activity) => ({
       missionId: project.id,
       missionName: project.name,

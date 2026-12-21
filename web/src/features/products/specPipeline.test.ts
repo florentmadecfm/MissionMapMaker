@@ -255,6 +255,17 @@ describe('traçabilité', () => {
     expect(untracedTargetRows(project([activity()], false))).toEqual([])
   })
 
+  it('untracedTargetRows : une activité « Hors produit » n’attend aucune SSS (vue CONOPS)', () => {
+    const rows = untracedTargetRows(
+      project([
+        activity({ id: 'hors', productVersionId: 'out-of-product' }),
+        activity({ id: 'v1', productVersionId: 'ver_1' }),
+        activity({ id: 'non-precisee' }),
+      ]),
+    )
+    expect(rows.map((r) => r.activity.id)).toEqual(['v1', 'non-precisee'])
+  })
+
   it('newTraceLinks + withTraceLinks : union avec la version la plus récente, liens valides seulement', () => {
     const before = [row('A', 'act1')]
     const after = [{ ...before[0], activity: { ...before[0].activity, traceLinks: ['spec1', 'gone'] } }]

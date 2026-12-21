@@ -266,7 +266,24 @@ type Activity struct {
 	// côté serveur ; côté frontend, le badge de compte (layout.ts) le
 	// filtre plutôt que de compter la longueur brute.
 	KpiLinks []string `json:"kpiLinks"`
+	// ProductVersionID situe l'activité dans le CONOPS du produit associé
+	// à la mission (Project.ProductID) : l'id d'une Product.Versions[] à
+	// partir de laquelle le produit la prend en charge, ou
+	// OutOfProductVersionID (« Hors produit » : l'activité reste manuelle
+	// ou faite par un autre outil). Vide : non précisée — valeur des
+	// activités enregistrées avant ce champ, traitées comme avant (la
+	// génération des SSS les prend en compte). Une référence par id, jamais
+	// par nom : renommer ou réordonner une version se répercute partout
+	// sans rien réécrire. Comme KpiLinks, pas de validation référentielle
+	// ici (Product est un magasin séparé) : un id inconnu s'affiche « non
+	// précisée » côté frontend (productVersions.ts).
+	ProductVersionID string `json:"productVersionId,omitempty"`
 }
+
+// OutOfProductVersionID : valeur réservée d'Activity.ProductVersionID pour
+// une activité hors du périmètre du produit (jamais un id de version, qui
+// commence par « ver_ »).
+const OutOfProductVersionID = "out-of-product"
 
 type PainPoint struct {
 	ID   string `json:"id"`

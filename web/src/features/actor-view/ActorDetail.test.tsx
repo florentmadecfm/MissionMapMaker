@@ -47,6 +47,7 @@ function baseProduct(): Product {
     userStories: [],
     pendingImpactReviewMissionIds: [],
     pendingScopeReviewMissionIds: [],
+    versions: [],
   }
 }
 

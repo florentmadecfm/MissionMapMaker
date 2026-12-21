@@ -1,6 +1,7 @@
 import type { Product, Project } from '../../api/types'
 import { formatUserStoryGherkin } from '../products/gherkin'
 import { buildKpiTree } from '../products/kpiTree'
+import { OUT_OF_PRODUCT, versionLabel } from '../products/productVersions'
 
 // exceljs pèse plusieurs centaines de Ko à lui seul : importé
 // dynamiquement ici plutôt qu'en haut de fichier, pour que ce coût ne
@@ -35,6 +36,16 @@ const SPEC_TYPE_LABELS: Record<string, string> = {
 // pour la colonne "KPI liés" des feuilles Activités/Phases. `product`
 // peut être null (aucun produit associé à cette mission) : renvoie alors
 // une chaîne vide plutôt que de planter.
+// Colonne « Version » (vue CONOPS) : le NOM de la version, « Hors
+// produit », ou vide (non précisée) — relu par nom à l'import
+// (importExcel.ts), l'id n'ayant pas de sens hors de l'application.
+export const OUT_OF_PRODUCT_LABEL = 'Hors produit'
+function versionCell(product: Product | null, versionId: string | undefined): string {
+  if (versionId === OUT_OF_PRODUCT) return OUT_OF_PRODUCT_LABEL
+  const version = product?.versions.find((v) => v.id === versionId)
+  return version ? versionLabel(version) : ''
+}
+
 function kpiNames(product: Product | null, kpiIds: string[]): string {
   if (!product) return ''
   return kpiIds
@@ -63,7 +74,30 @@ interface Column {
 // associé.
 export async function exportProjectToExcel(project: Project, product: Product | null, linkedMissionNames: string[]) {
   const ExcelJS = (await import('exceljs')).default
+  const wb = buildProjectWorkbook(ExcelJS, project, product, linkedMissionNames)
+  const buffer = await wb.xlsx.writeBuffer()
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
+  const url = URL.createObjectURL(blob)
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${project.name || 'projet'}.xlsx`.replace(/[/\\?%*:|"<>]/g, '_')
+    link.click()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
+// Classeur de la mission, sans le téléchargement (testable : aller-retour
+// avec importProjectFromExcel, voir excelRoundTrip.test.ts).
+export function buildProjectWorkbook(
+  ExcelJS: typeof import('exceljs'),
+  project: Project,
+  product: Product | null,
+  linkedMissionNames: string[],
+) {
   const wb = new ExcelJS.Workbook()
   wb.creator = 'Pulse.MissionMap'
   wb.created = new Date()
@@ -149,6 +183,7 @@ export async function exportProjectToExcel(project: Project, product: Product | 
       { header: 'Texte source', key: 'texteSource', width: 50 },
       { header: 'Spécifications liées', key: 'specs', width: 30 },
       { header: 'KPI liés', key: 'kpis', width: 30 },
+      { header: 'Version', key: 'version', width: 16 },
       { header: 'Sous-colonne', key: 'sousColonne', width: 12 },
       { header: 'Sous-ligne', key: 'sousLigne', width: 12 },
       { header: 'Décalage X', key: 'decalageX', width: 12 },
@@ -165,6 +200,7 @@ export async function exportProjectToExcel(project: Project, product: Product | 
         .filter(Boolean)
         .join(', '),
       kpis: kpiNames(product, act.kpiLinks),
+      version: versionCell(product, act.productVersionId),
       sousColonne: act.column,
       sousLigne: act.subRow,
       decalageX: act.offsetX,
@@ -393,17 +429,5 @@ export async function exportProjectToExcel(project: Project, product: Product | 
       : [],
   )
 
-  const buffer = await wb.xlsx.writeBuffer()
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  })
-  const url = URL.createObjectURL(blob)
-  try {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${project.name || 'projet'}.xlsx`.replace(/[/\\?%*:|"<>]/g, '_')
-    link.click()
-  } finally {
-    URL.revokeObjectURL(url)
-  }
+  return wb
 }

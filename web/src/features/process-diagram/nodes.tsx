@@ -1,5 +1,6 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { ChartNoAxesColumn, GitBranch, TriangleAlert } from 'lucide-react'
+import type { CoverageStatus } from '../products/productVersions'
 import type { DiffSelection, DiffStatus } from '../project-shell/missionDiff'
 import {
   ADD_LANE_WIDTH,
@@ -19,6 +20,14 @@ const DIFF_LABELS: Record<DiffStatus, string> = {
   added: 'Ajouté',
   removed: 'Supprimé',
   modified: 'Modifié',
+}
+
+// Infobulle du badge de version (filtre « Version » du diagramme).
+const VERSION_TITLES: Record<CoverageStatus, string> = {
+  covered: 'Prise en charge par le produit à la version affichée',
+  later: 'Prise en charge par le produit dans une version ultérieure',
+  out: 'Hors produit : reste manuelle ou faite par un autre outil',
+  unset: 'Version non précisée (fiche d’activité, champ « Version »)',
 }
 
 // Sélection d'UNE différence précise depuis la liste détaillée (DiffList.tsx
@@ -275,11 +284,16 @@ export function ActivityNode({ data }: NodeProps) {
   const duration = data.duration as string
   const satisfactionScore = data.satisfactionScore as number
   const criticality = data.criticality as string
+  // Filtre « Version » du diagramme (vue CONOPS, productVersions.ts) :
+  // absent hors filtre, la carte garde alors son rendu habituel.
+  const versionStatus = data.versionStatus as CoverageStatus | undefined
+  const versionName = data.versionName as string | undefined
   return (
     <div
-      className={`activity-card${diffStatus ? ` activity-card-diff-${diffStatus}` : ''}${diffSelectionClass(diffSelection)}`}
+      className={`activity-card${diffStatus ? ` activity-card-diff-${diffStatus}` : ''}${diffSelectionClass(diffSelection)}${versionStatus ? ` activity-card-version-${versionStatus}` : ''}`}
       style={{ borderTopColor: color, borderLeftColor: color, ['--card-color' as string]: color }}
     >
+
       {/* Étiquette de comparaison (voir DIFF_LABELS ci-dessus) — chevauche
           le bord bas de la carte, seul bord encore libre (les deux coins
           hauts portent déjà les badges point de friction/embranchement
@@ -347,6 +361,13 @@ export function ActivityNode({ data }: NodeProps) {
         <Handle key={`bottom-out-h${i}`} id={`bottom-out-h${i}`} type="source" position={Position.Bottom} style={{ left }} />
       ))}
       <div className="activity-card-title">{data.label as string}</div>
+      {/* Dans la carte plutôt que sur un bord : les bords portent les
+          points d'accroche des liens, qui traverseraient le libellé. */}
+      {versionStatus && (
+        <span className={`activity-card-version-badge activity-card-version-badge-${versionStatus}`} title={VERSION_TITLES[versionStatus]}>
+          {versionStatus === 'out' ? 'Hors produit' : versionStatus === 'unset' ? 'Version ?' : versionName}
+        </span>
+      )}
       {(storyCount > 0 || specCount > 0 || kpiCount > 0 || duration || satisfactionScore > 0) && (
         <div className="activity-card-meta">
           {storyCount > 0 && <span>{storyCount} {storyCount > 1 ? 'stories' : 'story'}</span>}

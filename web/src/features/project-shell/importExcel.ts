@@ -8,6 +8,7 @@ import type {
   PainPoint,
   Phase,
   Product,
+  ProductVersion,
   Project,
   Specification,
   SpecificationType,
@@ -16,6 +17,8 @@ import type {
   UserStory,
 } from '../../api/types'
 import { parseUserStoryGherkin } from '../products/gherkin'
+import { newVersionId, OUT_OF_PRODUCT } from '../products/productVersions'
+import { OUT_OF_PRODUCT_LABEL } from './exportExcel'
 
 // Reconstruit un projet à partir du classeur Excel produit par
 // exportProjectToExcel (exportExcel.ts) : lecture par NOM de colonne (pas
@@ -153,6 +156,11 @@ export interface ImportExcelResult {
   specifications: Specification[]
   testScenarios: TestScenario[]
   userStories: GherkinUserStory[]
+  // Versions du produit après import : celles du produit, plus celles que
+  // la colonne « Version » nomme sans qu'elles existent (créées, pour ne
+  // perdre aucune information du classeur) — à reporter sur le produit
+  // par l'appelant, comme les spécifications.
+  versions: ProductVersion[]
 }
 
 // Reconstruit un Project à partir d'un fichier .xlsx exporté par
@@ -193,6 +201,22 @@ export async function importProjectFromExcel(file: File, base: Project, product:
       .split(',')
       .map((name) => kpiIdByName.get(name.trim().toLowerCase()))
       .filter((id): id is string => Boolean(id))
+  }
+
+  // Colonne « Version » des activités (vue CONOPS) : relue par nom contre
+  // les versions du produit ; un nom inconnu crée la version (contrairement
+  // aux KPI, une version n'a rien d'autre qu'un nom : la recréer ne perd
+  // rien). Sans produit associé, ignorée (aucun produit où la ranger).
+  const versions = [...(product?.versions ?? [])]
+  function parseVersion(value: string): string | undefined {
+    const name = value.trim()
+    if (!product || !name) return undefined
+    if (name.toLowerCase() === OUT_OF_PRODUCT_LABEL.toLowerCase()) return OUT_OF_PRODUCT
+    const existing = versions.find((v) => v.name.trim().toLowerCase() === name.toLowerCase())
+    if (existing) return existing.id
+    const created = { id: newVersionId(), name }
+    versions.push(created)
+    return created.id
   }
 
   const actorRows = await readSheet(wb, 'Acteurs')
@@ -270,6 +294,7 @@ export async function importProjectFromExcel(file: File, base: Project, product:
       .split(',')
       .map((code) => specIdByCode.get(code.trim().toLowerCase()))
       .filter((id): id is string => Boolean(id))
+    const productVersionId = parseVersion(r['Version'] ?? '')
     return {
       id: newId('a'),
       name: r['Nom'] ?? '',
@@ -286,6 +311,7 @@ export async function importProjectFromExcel(file: File, base: Project, product:
       traceLinks,
       painPoints: [],
       kpiLinks: parseKpiLinks(r['KPI liés'] ?? ''),
+      ...(productVersionId ? { productVersionId } : {}),
     }
   })
   activities.forEach((a, i) => {
@@ -405,5 +431,6 @@ export async function importProjectFromExcel(file: File, base: Project, product:
     specifications,
     testScenarios,
     userStories,
+    versions,
   }
 }

@@ -146,3 +146,28 @@ func TestProductNormalize_DefaultsUserStoriesAndCriteria(t *testing.T) {
 		t.Error("Product.UserStories is nil, want empty slice")
 	}
 }
+
+// Versions du produit (vue CONOPS) : id obligatoire, unique, distinct de la
+// valeur réservée « hors produit » ; nom libre (vide accepté pendant la
+// saisie, la sauvegarde automatique ne doit pas échouer).
+func TestProductValidate_Versions(t *testing.T) {
+	ok := &Product{Name: "Produit", Versions: []ProductVersion{{ID: "ver_1", Name: "V1"}, {ID: "ver_2", Name: ""}}}
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("versions valides refusées : %v", err)
+	}
+	for name, versions := range map[string][]ProductVersion{
+		"id vide":      {{ID: "", Name: "V1"}},
+		"id en double": {{ID: "ver_1", Name: "V1"}, {ID: "ver_1", Name: "V2"}},
+		"id réservé":   {{ID: OutOfProductVersionID, Name: "Hors"}},
+	} {
+		p := &Product{Name: "Produit", Versions: versions}
+		if err := p.Validate(); !errors.Is(err, ErrInvalidProduct) {
+			t.Errorf("%s : erreur attendue, obtenu %v", name, err)
+		}
+	}
+	empty := &Product{Name: "Produit"}
+	empty.Normalize()
+	if empty.Versions == nil {
+		t.Error("Product.Versions is nil, want empty slice")
+	}
+}

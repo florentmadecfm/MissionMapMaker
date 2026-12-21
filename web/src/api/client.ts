@@ -97,6 +97,7 @@ function normalizeProduct(product: Product): Product {
     })),
     pendingImpactReviewMissionIds: product.pendingImpactReviewMissionIds ?? [],
     pendingScopeReviewMissionIds: product.pendingScopeReviewMissionIds ?? [],
+    versions: product.versions ?? [],
   }
 }
 

@@ -115,6 +115,7 @@ export const TOUR_DEMO_PRODUCT: Product = {
   ],
   pendingImpactReviewMissionIds: [],
   pendingScopeReviewMissionIds: [],
+  versions: [],
 }
 
 export const TOUR_DEMO_PROJECT: Project = {
