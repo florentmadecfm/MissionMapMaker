@@ -32,7 +32,11 @@ import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionSta
 export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'risks' | 'decisions' | 'scenarios' | 'snapshots'>
 
 export type ConopsBlock =
-  | { kind: 'heading'; text: string }
+  | { kind: 'heading'; text: string; level?: 3 }
+  // Phrase d'introduction mise en valeur (gras).
+  | { kind: 'lead'; text: string }
+  // Carte d'une mission (capture du diagramme) : insérée dans l'export Word.
+  | { kind: 'missionMap'; missionId: string; variant: 'current' | 'target'; caption: string }
   | { kind: 'paragraph'; text: string }
   | { kind: 'list'; items: string[] }
   | { kind: 'table'; headers: string[]; rows: string[][] }
@@ -112,6 +116,14 @@ function missionSection(product: Product, missions: Project[]): ConopsSection {
       ? { kind: 'list', items: missions.map((m) => (m.target ? m.name : `${m.name} (pas encore de Cible)`)) }
       : { kind: 'missing', text: 'Aucune mission liée à ce produit.' },
   )
+  for (const m of missions) {
+    blocks.push({
+      kind: 'missionMap',
+      missionId: m.id,
+      variant: m.target ? 'target' : 'current',
+      caption: `Carte de la mission « ${m.name} » — ${m.target ? 'Cible, avec le produit' : 'état actuel'}`,
+    })
+  }
 
   // Périmètre par version : ce que le produit prend en charge, et quand.
   const byVersion = new Map<string, string[]>()
@@ -162,6 +174,7 @@ function currentSection(missions: Project[]): ConopsSection {
       continue
     }
     blocks.push({ kind: 'paragraph', text: `${m.actors.length} acteur(s), ${m.phases.length} phase(s), ${m.activities.length} activité(s).` })
+    blocks.push({ kind: 'missionMap', missionId: m.id, variant: 'current', caption: `Carte de la mission « ${m.name} » — état actuel` })
     const measured = [...m.phases].sort((a, b) => a.order - b.order).filter((p) => p.duration || p.satisfactionScore || p.criticality)
     if (measured.length > 0) {
       blocks.push({
@@ -252,13 +265,7 @@ function actorsSection(product: Product, missions: Project[]): ConopsSection {
       ]),
     })
     blocks.push({ kind: 'heading', text: 'Qui fait quoi avec le produit' })
-    blocks.push({
-      kind: 'list',
-      items: rows.map(
-        (r) =>
-          `${r.name} (${r.system ? 'système' : 'personne'}) : ${r.total} activité(s) dans les missions, dont ${r.inProduct} prise(s) en charge par le produit et ${r.outOfProduct} hors produit.`,
-      ),
-    })
+    blocks.push(...whoDoesWhat(product, missions, rows))
     const shares = decisionShares(product, missions)
     if (shares.length > 0) {
       blocks.push({ kind: 'heading', text: 'Qui décide quoi (d’après les scénarios)' })
@@ -276,6 +283,66 @@ function actorsSection(product: Product, missions: Project[]): ConopsSection {
     purpose: 'Rôles, responsabilités, compétences, qui décide quoi.',
     blocks,
   }
+}
+
+// « A, B et C »
+const joinFr = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`)
+
+// Qui fait quoi, explicité activité par activité (demande utilisateur) :
+// « [Acteur], pendant la phase « [Phase] », fait « [Activité] » depuis
+// « [activité précédente] » ([acteur précédent]) pour « [activité
+// suivante] » ([acteur suivant]) » — précédentes/suivantes lues dans les
+// échanges de la Cible (une alternative conditionnelle garde sa
+// condition), suivi de la prise en charge par le produit.
+function whoDoesWhat(product: Product, missions: Project[], rows: ActorRow[]): ConopsBlock[] {
+  const blocks: ConopsBlock[] = []
+  for (const m of missions) {
+    const t = m.target
+    if (!t) continue
+    blocks.push({ kind: 'heading', level: 3, text: `Mission « ${m.name} »` })
+    const activities = sortedActivities(t)
+    const label = (a: Activity) => `« ${a.name} » (${actorName(t, a)})`
+    for (const actor of t.actors) {
+      const mine = activities.filter((a) => a.actorId === actor.id)
+      if (mine.length === 0) continue
+      const row = rows.find((r) => r.name.trim().toLowerCase() === actor.name.trim().toLowerCase())
+      const inProduct = mine.filter((a) => versionState(a, product.versions).kind === 'version').length
+      const out = mine.filter((a) => versionState(a, product.versions).kind === 'out').length
+      blocks.push({
+        kind: 'lead',
+        text: `${actor.name} (${row?.system ? 'système' : 'personne'}) : ${mine.length} activité(s), dont ${inProduct} prise(s) en charge par le produit et ${out} hors produit.`,
+      })
+      blocks.push({
+        kind: 'list',
+        items: mine.map((a) => {
+          const phase = t.phases.find((p) => p.id === a.phaseId)?.name ?? '?'
+          const from = t.interactions
+            .filter((i) => i.toActivityId === a.id)
+            .map((i) => t.activities.find((x) => x.id === i.fromActivityId))
+            .filter((x): x is Activity => Boolean(x))
+            .map(label)
+          const to = t.interactions
+            .filter((i) => i.fromActivityId === a.id)
+            .map((i) => {
+              const next = t.activities.find((x) => x.id === i.toActivityId)
+              return next ? `${label(next)}${i.condition?.trim() ? ` si ${i.condition.trim()}` : ''}` : ''
+            })
+            .filter(Boolean)
+          const state = versionState(a, product.versions)
+          const support =
+            state.kind === 'version'
+              ? `pris en charge par le produit à partir de ${versionLabel(state.version)}`
+              : state.kind === 'out'
+                ? 'hors produit'
+                : 'prise en charge par le produit non précisée'
+          return `${actor.name}, pendant la phase « ${phase} », fait « ${a.name} »${from.length > 0 ? ` depuis ${joinFr(from)}` : ''}${
+            to.length > 0 ? ` pour ${joinFr(to)}` : ''
+          } — ${support}.`
+        }),
+      })
+    }
+  }
+  return blocks
 }
 
 function environmentSection(product: Product, missions: Project[]): ConopsSection {
@@ -546,7 +613,8 @@ export function estimatePages(doc: ConopsDocument, conops: ProductConops): numbe
   const count = (s: string) => (words += s.split(/\s+/).filter(Boolean).length)
   for (const section of doc.sections) {
     for (const b of section.blocks) {
-      if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing') count(b.text)
+      if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing' || b.kind === 'lead') count(b.text)
+      else if (b.kind === 'missionMap') words += 150 // une carte ≈ une demi-page
       else if (b.kind === 'list') b.items.forEach(count)
       else if (b.kind === 'table') b.rows.forEach((r) => r.forEach(count))
       else if (b.kind === 'field') count(conops[b.field] ?? '')

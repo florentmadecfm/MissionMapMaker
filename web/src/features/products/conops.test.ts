@@ -16,7 +16,7 @@ import {
   suggestedSpecIds,
   type ConopsBlock,
 } from './conops'
-import { buildConopsDocx } from './exportConops'
+import { buildConopsDocx, mapKey } from './exportConops'
 
 const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
   ({ id, name, color: '#000', description: '', subLanes: 0, about: '', bio: '', goals: [], painPoints: [], ...extra }) as Actor
@@ -135,6 +135,26 @@ describe('informations reprises des missions et du produit', () => {
     expect(t('actors')).toContain('Ne trouve pas le serveur')
     expect(t('concept')).toEqual(expect.arrayContaining(['Depuis la table', 'SSS-001', '2 min']))
     expect(t('impacts')).toContain('Scanner le QR code (Client, Service en salle) : Réseau faible en terrasse — traité par SSS-001')
+  })
+})
+
+describe('qui fait quoi (§3)', () => {
+  it('explicite chaque activité : phase, activité précédente et suivante avec leurs acteurs, prise en charge', () => {
+    const t = texts(section('actors').blocks)
+    expect(t).toEqual(
+      expect.arrayContaining([
+        'Mission « Service en salle »',
+        'Client (personne) : 2 activité(s), dont 2 prise(s) en charge par le produit et 0 hors produit.',
+        'Client, pendant la phase « Commande », fait « Scanner le QR code » pour « Encaisser » (Caisse) — pris en charge par le produit à partir de V1.',
+        'Caisse, pendant la phase « Paiement », fait « Encaisser » depuis « Scanner le QR code » (Client) et « Payer à table » (Client) — hors produit.',
+        'Client, pendant la phase « Paiement », fait « Payer à table » pour « Encaisser » (Caisse) si paiement refusé — pris en charge par le produit à partir de V2.',
+      ]),
+    )
+  })
+
+  it('cartes des missions : Cible en §1, état actuel en §2', () => {
+    const maps = buildConops(product, [mission]).sections.flatMap((s) => s.blocks.filter((b) => b.kind === 'missionMap').map((b) => `${s.id}:${'variant' in b ? b.variant : ''}`))
+    expect(maps).toEqual(['mission:target', 'current:current'])
   })
 })
 
@@ -275,6 +295,13 @@ describe('scénarios opérationnels', () => {
     ])
     expect(ctx.missions[0].alternatives).toEqual(['Si paiement refusé : Payer à table → Encaisser'])
     expect(ctx.missions[0].painPoints).toEqual(['Commander au comptoir : Attente de 10 minutes'])
+  })
+
+  it('export Word : les cartes fournies sont insérées comme images', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const images = new Map([[mapKey('m1', 'target'), { data: png, width: 1, height: 1 }]])
+    const buffer = await docx.Packer.toBuffer(buildConopsDocx(docx, buildConops(product, [mission]), product.conops, new Date(), images))
+    expect(buffer.includes(Buffer.from('word/media/'))).toBe(true)
   })
 
   it('export Word avec scénarios', async () => {

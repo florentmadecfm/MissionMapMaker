@@ -1,8 +1,21 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx'
-import type { ProductConops } from '../../api/types'
+import type { Product, ProductConops, Project } from '../../api/types'
 import { DECISION_LABEL, SCENARIO_KIND_LABEL, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
 
 type Docx = typeof import('docx')
+
+// Carte d'une mission prête à insérer : image PNG (data URI) et sa taille
+// en pixels, indexée par mapKey(missionId, variant).
+export interface MissionMapImage {
+  data: string
+  width: number
+  height: number
+}
+export const mapKey = (missionId: string, variant: 'current' | 'target') => `${missionId}:${variant}`
+
+// Largeur utile d'une page A4 portrait (marges de 2,54 cm) en pixels à 96 ppp.
+const PAGE_WIDTH_PX = 600
+const MAX_IMAGE_HEIGHT_PX = 760
 
 // Export Word (.docx) du CONOPS : même modèle que l'onglet (conops.ts),
 // les champs saisis rendus en texte, ce qui manque signalé « À compléter »
@@ -31,16 +44,46 @@ function table(docx: Docx, headers: string[], rows: string[][]): DocxTable {
 
 const missing = (docx: Docx, text: string) => lines(docx, `À compléter — ${text}`, { italics: true, color: 'B45309' })
 
-function block(docx: Docx, b: ConopsBlock, conops: ProductConops): (DocxParagraph | DocxTable)[] {
+function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<string, MissionMapImage>, mapsNote: string): (DocxParagraph | DocxTable)[] {
   switch (b.kind) {
     case 'heading':
-      return [new docx.Paragraph({ text: b.text, heading: docx.HeadingLevel.HEADING_2 })]
+      return [new docx.Paragraph({ text: b.text, heading: b.level === 3 ? docx.HeadingLevel.HEADING_3 : docx.HeadingLevel.HEADING_2 })]
+    case 'lead':
+      return [new docx.Paragraph({ children: [new docx.TextRun({ text: b.text, bold: true })], spacing: { before: 160, after: 60 }, keepNext: true })]
     case 'paragraph':
       return lines(docx, b.text)
     case 'list':
-      return b.items.map((item) => new docx.Paragraph({ text: item, bullet: { level: 0 } }))
+      return b.items.map((item) => new docx.Paragraph({ text: item, bullet: { level: 0 }, spacing: { after: 60 } }))
     case 'table':
-      return [table(docx, b.headers, b.rows), new docx.Paragraph({ text: '' })]
+      return [table(docx, b.headers, b.rows), new docx.Paragraph({ text: '', spacing: { after: 120 } })]
+    case 'missionMap': {
+      const image = images.get(mapKey(b.missionId, b.variant))
+      const caption = new docx.Paragraph({
+        alignment: docx.AlignmentType.CENTER,
+        spacing: { after: 240 },
+        children: [new docx.TextRun({ text: b.caption, italics: true, color: '64748B', size: 18 })],
+      })
+      if (!image) return [new docx.Paragraph({ children: [new docx.TextRun({ text: `${b.caption} : ${mapsNote}`, italics: true, color: '64748B' })] })]
+      // Pleine largeur de page, hauteur bornée (une carte très haute
+      // resterait lisible sur une seule page).
+      const scale = Math.min(PAGE_WIDTH_PX / image.width, MAX_IMAGE_HEIGHT_PX / image.height, 1)
+      return [
+        new docx.Paragraph({
+          alignment: docx.AlignmentType.CENTER,
+          spacing: { before: 120, after: 60 },
+          keepNext: true,
+          children: [
+            new docx.ImageRun({
+              type: 'png',
+              data: image.data,
+              transformation: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) },
+              altText: { name: b.caption, title: b.caption, description: b.caption },
+            }),
+          ],
+        }),
+        caption,
+      ]
+    }
     case 'missing':
       return missing(docx, b.text)
     case 'field': {
@@ -116,10 +159,43 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops): (DocxParagrap
   }
 }
 
-export function buildConopsDocx(docx: Docx, doc: ConopsDocument, conops: ProductConops, today = new Date()) {
+// Mise en page : titres espacés (une ligne blanche avant chaque section,
+// un retour avant chaque sous-chapitre), page de garde séparée, texte
+// aéré — demande utilisateur sur la lisibilité du Word.
+function documentStyles(docx: Docx) {
+  return {
+    default: {
+      // lineRule explicite : sans lui, LibreOffice lit l'interligne comme
+      // « exact » et écrase les images insérées à la hauteur d'une ligne.
+      document: { run: { font: 'Calibri', size: 22 }, paragraph: { spacing: { after: 100, line: 276, lineRule: docx.LineRuleType.AUTO } } },
+      title: { run: { font: 'Calibri', size: 48, bold: true, color: '1D2A37' }, paragraph: { spacing: { after: 240 } } },
+      heading1: {
+        run: { font: 'Calibri', size: 32, bold: true, color: '1D2A37' },
+        paragraph: {
+          spacing: { before: 600, after: 120 },
+          keepNext: true,
+          border: { bottom: { style: docx.BorderStyle.SINGLE, size: 6, color: 'CBD5E1', space: 4 } },
+        },
+      },
+      heading2: { run: { font: 'Calibri', size: 26, bold: true, color: '283848' }, paragraph: { spacing: { before: 360, after: 100 }, keepNext: true } },
+      heading3: { run: { font: 'Calibri', size: 23, bold: true, color: '556A7E' }, paragraph: { spacing: { before: 280, after: 80 }, keepNext: true } },
+    },
+  }
+}
+
+// mapsNote : ce qui est écrit à la place d'une carte absente (version
+// figée, capture impossible).
+export function buildConopsDocx(
+  docx: Docx,
+  doc: ConopsDocument,
+  conops: ProductConops,
+  today = new Date(),
+  images: Map<string, MissionMapImage> = new Map(),
+  mapsNote = 'carte non disponible dans cet export',
+) {
   const children: (DocxParagraph | DocxTable)[] = [
-    new docx.Paragraph({ text: doc.title, heading: docx.HeadingLevel.TITLE }),
-    new docx.Paragraph({ children: [new docx.TextRun({ text: doc.level, italics: true })] }),
+    new docx.Paragraph({ text: doc.title, heading: docx.HeadingLevel.TITLE, spacing: { before: 2400 } }),
+    new docx.Paragraph({ children: [new docx.TextRun({ text: doc.level, italics: true })], spacing: { after: 360 } }),
     new docx.Paragraph({ text: `Missions couvertes : ${doc.missionNames.join(', ') || 'aucune'}` }),
     new docx.Paragraph({
       text:
@@ -129,27 +205,77 @@ export function buildConopsDocx(docx: Docx, doc: ConopsDocument, conops: Product
     }),
     new docx.Paragraph({ text: `Généré par Pulse.MissionMap le ${today.toLocaleDateString('fr-FR')}` }),
   ]
-  for (const section of doc.sections) {
-    children.push(new docx.Paragraph({ text: `${section.number}. ${section.title}`, heading: docx.HeadingLevel.HEADING_1 }))
-    children.push(new docx.Paragraph({ children: [new docx.TextRun({ text: section.purpose, italics: true, color: '64748B' })] }))
-    for (const b of section.blocks) children.push(...block(docx, b, conops))
-  }
+  doc.sections.forEach((section, i) => {
+    children.push(
+      new docx.Paragraph({
+        text: `${section.number}. ${section.title}`,
+        heading: docx.HeadingLevel.HEADING_1,
+        // Page de garde seule sur sa page.
+        pageBreakBefore: i === 0,
+      }),
+    )
+    children.push(new docx.Paragraph({ children: [new docx.TextRun({ text: section.purpose, italics: true, color: '64748B' })], spacing: { after: 200 } }))
+    for (const b of section.blocks) children.push(...block(docx, b, conops, images, mapsNote))
+  })
   return new docx.Document({
     creator: 'Pulse.MissionMap',
     title: doc.title,
     description: doc.level,
+    styles: documentStyles(docx),
     sections: [{ children }],
   })
 }
 
+// Cartes des missions : chaque variante citée par le document est rendue
+// hors écran (même rendu que l'export PNG du diagramme, étiquettes de
+// version comprises) à une résolution adaptée à une page Word.
+async function renderMissionMaps(doc: ConopsDocument, product: Product, missions: Project[]): Promise<Map<string, MissionMapImage>> {
+  const wanted = new Map<string, { missionId: string; variant: 'current' | 'target' }>()
+  for (const section of doc.sections)
+    for (const b of section.blocks) if (b.kind === 'missionMap') wanted.set(mapKey(b.missionId, b.variant), { missionId: b.missionId, variant: b.variant })
+  const images = new Map<string, MissionMapImage>()
+  if (wanted.size === 0) return images
+  const [{ exportOffscreenProjectToPng }, { toWorkingProject }] = await Promise.all([
+    import('../process-diagram/pngExport'),
+    import('../project-shell/activeVariant'),
+  ])
+  for (const [key, { missionId, variant }] of wanted) {
+    const mission = missions.find((m) => m.id === missionId)
+    if (!mission) continue
+    try {
+      const data = await exportOffscreenProjectToPng(toWorkingProject(mission, variant), product, 2400)
+      const size = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+        const img = new Image()
+        img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight })
+        img.onerror = () => reject(new Error('image illisible'))
+        img.src = data
+      })
+      images.set(key, { data, ...size })
+    } catch {
+      // Une carte qui ne se rend pas n'empêche pas l'export : le document
+      // le signale à sa place (mapsNote).
+    }
+  }
+  return images
+}
+
+// source : produit et missions dont on rend les cartes ; absent pour une
+// version figée, dont les missions ont pu changer depuis.
 // suffix : « V1 - validation du 2026-12-21 » pour l'export d'une version
 // figée — sans accent : la partie ajoutée par l'outil reste ASCII (un
 // Chromium headless ignore un nom de téléchargement non ASCII).
-export async function exportConopsToWord(doc: ConopsDocument, conops: ProductConops, suffix = ''): Promise<void> {
+export async function exportConopsToWord(
+  doc: ConopsDocument,
+  conops: ProductConops,
+  suffix = '',
+  source?: { product: Product; missions: Project[] },
+): Promise<void> {
   // docx importé à la demande (comme exceljs) : ne pèse pas sur le
   // chargement de l'application.
   const docx = await import('docx')
-  const blob = await docx.Packer.toBlob(buildConopsDocx(docx, doc, conops))
+  const images = source ? await renderMissionMaps(doc, source.product, source.missions) : new Map<string, MissionMapImage>()
+  const note = source ? 'carte non disponible (rendu impossible)' : 'carte non conservée dans une version figée — voir la mission'
+  const blob = await docx.Packer.toBlob(buildConopsDocx(docx, doc, conops, new Date(), images, note))
   const url = URL.createObjectURL(blob)
   try {
     const link = document.createElement('a')

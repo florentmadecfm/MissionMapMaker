@@ -200,3 +200,15 @@ frustrations des personas et acteurs en coulisses (§3), description,
 exigences (SSS tracées) et Cible chiffrée (§5), irritants encore présents
 dans la Cible (§8).
 
+Export Word : la carte de chaque mission y est insérée (Cible en §1,
+état actuel en §2), rendue hors écran par le même mécanisme que l'export
+PNG du diagramme (`exportOffscreenProjectToPng`, résolution plafonnée à
+2400 px) ; une version figée n'a pas de carte (ses missions ont pu
+changer), le document le dit à la place. « Qui fait quoi avec le
+produit » (§3) est un récit par mission et par acteur : « [Acteur],
+pendant la phase « [Phase] », fait « [Activité] » depuis « [précédente] »
+([acteur]) pour « [suivante] » ([acteur]) — prise en charge par le
+produit », d'après les échanges de la Cible. Mise en page : styles de
+titres espacés (filet sous les sections), page de garde séparée,
+listes et tableaux aérés, interligne explicite.
+

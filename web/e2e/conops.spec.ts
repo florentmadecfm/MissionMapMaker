@@ -179,7 +179,10 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await conops.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()
     const file = await download
     expect(file.suggestedFilename()).toBe(`CONOPS - ${productName}.docx`)
-    expect((await readFile((await file.path())!)).subarray(0, 2).toString()).toBe('PK')
+    const word = await readFile((await file.path())!)
+    expect(word.subarray(0, 2).toString()).toBe('PK')
+    // Cartes des missions (Cible en §1, état actuel en §2) rendues et insérées.
+    expect(word.includes(Buffer.from('word/media/'))).toBe(true)
   } finally {
     await apiDeleteProject(mission.id)
     await apiDeleteProduct(product.id)

@@ -43,7 +43,19 @@ export function ConopsPanel({ product, onChange, missions, missionsError, refres
   function renderBlock(b: ConopsBlock, key: string) {
     switch (b.kind) {
       case 'heading':
-        return <h4 key={key}>{b.text}</h4>
+        return b.level === 3 ? <h5 key={key}>{b.text}</h5> : <h4 key={key}>{b.text}</h4>
+      case 'lead':
+        return (
+          <p key={key} className="conops-lead">
+            <strong>{b.text}</strong>
+          </p>
+        )
+      case 'missionMap':
+        return (
+          <p key={key} className="conops-hint conops-map-note">
+            🗺 {b.caption} : insérée dans l’export Word.
+          </p>
+        )
       case 'paragraph':
         return <p key={key}>{b.text}</p>
       case 'list':
@@ -158,12 +170,12 @@ export function ConopsPanel({ product, onChange, missions, missionsError, refres
           onClick={() => {
             setExporting(true)
             setExportError(null)
-            exportConopsToWord(doc, conops)
+            exportConopsToWord(doc, conops, '', missions ? { product, missions } : undefined)
               .catch((e) => setExportError(String(e)))
               .finally(() => setExporting(false))
           }}
         >
-          {exporting ? 'Export…' : 'Exporter le CONOPS (Word)'}
+          {exporting ? 'Export en cours (cartes des missions)…' : 'Exporter le CONOPS (Word)'}
         </button>
       </div>
       {exportError && <p className="error">{exportError}</p>}
