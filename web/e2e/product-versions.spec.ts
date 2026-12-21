@@ -6,6 +6,7 @@ import {
   apiDeleteProject,
   apiGetProduct,
   apiGetProject,
+  apiSaveProduct,
   apiSaveProject,
   gotoHome,
   openMission,
@@ -148,6 +149,62 @@ test('versions du produit : créées depuis une activité, filtre du diagramme, 
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
     await expect(page.getByLabel('Nom de la version 1')).toHaveValue('Pilote')
+  } finally {
+    await apiDeleteProject(mission.id)
+    await apiDeleteProduct(product.id)
+  }
+})
+
+// Demande utilisateur : « dans l'onglet d'édition, il faut ajouter dans le
+// tableau les versions de l'outil qui est aussi présente dans le
+// diagramme » — même champ, mêmes choix, création comprise.
+test('onglet Édition : colonne Version des activités (Cible), cohérente avec le diagramme', async ({ page }) => {
+  const product = await apiCreateProduct(uniqueName('e2e-produit-versions-edition'))
+  await apiSaveProduct({ ...product, versions: [{ id: 'ver_e2e_v1', name: 'V1' }] })
+  const missionName = uniqueName('e2e-mission-versions-edition')
+  const mission = await apiCreateProject(missionName)
+  await apiSaveProject({
+    ...mission,
+    actors,
+    phases,
+    activities: [],
+    interactions: [],
+    productId: product.id,
+    target: { label: 'Cible', actors, phases, activities, interactions },
+  })
+
+  try {
+    await openMission(page, missionName)
+    await page.getByRole('button', { name: 'Édition' }).click()
+    // Vue Actuel : pas de colonne, un message dit où elle se trouve.
+    await expect(page.getByText('La colonne « Version » du produit s\'affiche en vue')).toBeVisible()
+    await expect(page.locator('.col-headers .col-version')).toHaveCount(0)
+
+    await page.locator('.variant-toggle-target').click()
+    await expect(page.locator('.col-headers .col-version')).toHaveText('Version')
+    await page.getByLabel('Version de Scanner le QR code').selectOption({ label: 'V1' })
+    await page.getByLabel('Version de Accueillir').selectOption({ label: 'Hors produit' })
+    // Nouvelle version créée depuis la cellule, aussitôt sélectionnée.
+    await page.getByLabel('Version de Payer à table').selectOption({ label: '+ Nouvelle version…' })
+    const newName = page.getByLabel('Nom de la nouvelle version')
+    await expect(newName).toHaveValue('V2')
+    await newName.press('Enter')
+    await expect(page.getByLabel('Version de Payer à table').locator('option:checked')).toHaveText('V2')
+
+    await expect.poll(async () => (await apiGetProduct(product.id)).versions.map((v: { name: string }) => v.name)).toEqual(['V1', 'V2'])
+    const v2 = (await apiGetProduct(product.id)).versions[1].id
+    await expect
+      .poll(async () => (await apiGetProject(mission.id)).target.activities.map((a: { productVersionId?: string }) => a.productVersionId ?? ''), {
+        timeout: 5000,
+      })
+      .toEqual(['ver_e2e_v1', 'out-of-product', v2, ''])
+
+    // Même donnée dans le diagramme.
+    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByLabel('Version du produit affichée').selectOption({ label: 'V2' })
+    await expect(page.locator('.diagram-version-summary')).toHaveText(
+      'En V2 : 2/4 activités prises en charge par le produit · 2 interfaces · 1 hors produit · 1 non précisée',
+    )
   } finally {
     await apiDeleteProject(mission.id)
     await apiDeleteProduct(product.id)
