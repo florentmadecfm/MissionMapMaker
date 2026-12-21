@@ -102,7 +102,9 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await scenarios.getByRole('button', { name: `+ Nominal depuis « ${missionName} »` }).click()
     const scn1 = scenarios.locator('[data-scenario="SCN-001"]')
     await expect(scn1.locator('.conops-step')).toHaveCount(2)
-    await expect(scn1.getByLabel('Qui décide').nth(1)).toHaveValue('system')
+    // Rien n'est recopié : par défaut, la décision suit le type de l'acteur.
+    await expect(scn1.getByLabel('Qui décide').nth(1)).toHaveValue('')
+    await expect(scn1.getByLabel('Qui décide').nth(1).locator('option:checked')).toContainText('le système décide')
     await scn1.getByRole('button', { name: '▶ Lire pas à pas' }).click()
     const player = scn1.locator('.conops-player')
     await expect(player.locator('.conops-player-activity.current')).toContainText('Scanner le QR code')
@@ -159,12 +161,28 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await conops.locator('.conops-snapshot-list').getByRole('button', { name: 'Exporter (Word)' }).click()
     expect((await frozenDownload).suggestedFilename()).toBe(`CONOPS - ${productName} - V1 - validation du 2026-12-21.docx`)
 
+    // Mise à jour de la mission (sans attendre son enregistrement
+    // automatique) puis retour immédiat au CONOPS : il reflète la
+    // modification, scénarios compris.
+    await page.locator('.project-list button', { hasText: missionName }).click()
+    await page.getByRole('button', { name: 'Édition' }).click()
+    await page.locator('.variant-toggle-target').click()
+    await page.locator('.editor input[value="Encaisser"]').fill('Encaisser la note')
+    await page.locator('.sidebar-products').click()
+    await page.locator('.products-select').selectOption({ label: productName })
+    await page.locator('.tabs button', { hasText: 'CONOPS' }).click()
+    await expect(conops.locator('[data-section="concept"]')).toContainText('Encaisser la note')
+    await expect(conops.locator('[data-scenario="SCN-001"]').getByLabel("Action de l'étape").nth(1)).toHaveAttribute('placeholder', 'Encaisser la note')
+
     // Export Word.
     const download = page.waitForEvent('download')
     await conops.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()
     const file = await download
     expect(file.suggestedFilename()).toBe(`CONOPS - ${productName}.docx`)
-    expect((await readFile((await file.path())!)).subarray(0, 2).toString()).toBe('PK')
+    const word = await readFile((await file.path())!)
+    expect(word.subarray(0, 2).toString()).toBe('PK')
+    // Cartes des missions (Cible en §1, état actuel en §2) rendues et insérées.
+    expect(word.includes(Buffer.from('word/media/'))).toBe(true)
   } finally {
     await apiDeleteProject(mission.id)
     await apiDeleteProduct(product.id)

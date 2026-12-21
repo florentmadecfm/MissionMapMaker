@@ -21,7 +21,14 @@ Frontend React (Vite) ── REST/JSON (localhost) ──> Backend Go
 - Chaque projet = `data/<project-id>/project.json` + `backups/`
   horodatés (écriture atomique). Les fiches persona d'acteur sont en plus
   répliquées dans `data/actor-profiles.json`, partagées par nom d'acteur
-  entre projets.
+  entre projets — et entre l'Actuel et la Cible d'une même mission. À
+  l'enregistrement, seule une copie réellement modifiée est publiée
+  (différente du projet enregistré ET de la fiche partagée) : une copie
+  restée telle qu'elle a été reçue n'écrase jamais une modification faite
+  sur l'autre variante ou dans une autre mission ; un persona nouveau
+  adopte la fiche existante de son nom, un nom encore inconnu
+  l'initialise. L'écran Personas liste aussi les personas créés dans la
+  Cible seulement (`ActorProjectRef.variant = "target"`).
 - Le LLM est toujours appelé côté serveur (clé jamais exposée au
   navigateur) ; son résultat est relu/édité côté frontend avant
   sauvegarde, jamais écrit automatiquement.
@@ -185,4 +192,30 @@ version du produit (`ProductConops.snapshots` : document et contexte
 stockés tels quels, JSON opaque côté serveur) ; l'onglet signale quand le
 document vivant a changé depuis la dernière version validée, et chaque
 version figée se réexporte en Word.
+
+Toujours à jour : l'onglet relit les missions liées à chaque ouverture,
+après chaque enregistrement d'une mission (liste des missions rafraîchie)
+et au retour sur la fenêtre ; passer d'une mission à l'écran Produits
+envoie d'abord la modification de mission en attente et relit les
+produits (`ProjectShell.showProducts`). Pendant un rechargement, le
+contenu précédent reste affiché (« Mise à jour depuis les missions… »).
+Une étape de scénario liée à une activité ne recopie ni l'acteur, ni le
+libellé, ni la décision : ils sont relus dans la mission
+(`stepActorName`/`stepActionText`/`effectiveDecision`), seule une saisie
+explicite les remplace. Sont repris : différenciateurs et piliers (§1),
+frustrations des personas et acteurs en coulisses (§3), description,
+exigences (SSS tracées) et Cible chiffrée (§5), irritants encore présents
+dans la Cible (§8).
+
+Export Word : la carte de chaque mission y est insérée (Cible en §1,
+état actuel en §2), rendue hors écran par le même mécanisme que l'export
+PNG du diagramme (`exportOffscreenProjectToPng`, résolution plafonnée à
+2400 px) ; une version figée n'a pas de carte (ses missions ont pu
+changer), le document le dit à la place. « Qui fait quoi avec le
+produit » (§3) est un récit par mission et par acteur : « [Acteur],
+pendant la phase « [Phase] », fait « [Activité] » depuis « [précédente] »
+([acteur]) pour « [suivante] » ([acteur]) — prise en charge par le
+produit », d'après les échanges de la Cible. Mise en page : styles de
+titres espacés (filet sous les sections), page de garde séparée,
+listes et tableaux aérés, interligne explicite.
 

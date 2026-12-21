@@ -14,6 +14,8 @@ interface Props {
   // document. null pendant le chargement.
   missions: Project[] | null
   missionsError: string | null
+  // Rechargement des missions en cours (le contenu précédent reste affiché).
+  refreshing?: boolean
   readOnly?: boolean
 }
 
@@ -22,7 +24,7 @@ const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 // Onglet « CONOPS » du produit : le document assemblé depuis les missions
 // liées (conops.ts), avec en place les champs que les missions ne disent
 // pas, une liste de vérification des bonnes pratiques et l'export Word.
-export function ConopsPanel({ product, onChange, missions, missionsError, readOnly = false }: Props) {
+export function ConopsPanel({ product, onChange, missions, missionsError, refreshing = false, readOnly = false }: Props) {
   const [exportError, setExportError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const doc = useMemo(() => (missions ? buildConops(product, missions) : null), [product, missions])
@@ -41,7 +43,19 @@ export function ConopsPanel({ product, onChange, missions, missionsError, readOn
   function renderBlock(b: ConopsBlock, key: string) {
     switch (b.kind) {
       case 'heading':
-        return <h4 key={key}>{b.text}</h4>
+        return b.level === 3 ? <h5 key={key}>{b.text}</h5> : <h4 key={key}>{b.text}</h4>
+      case 'lead':
+        return (
+          <p key={key} className="conops-lead">
+            <strong>{b.text}</strong>
+          </p>
+        )
+      case 'missionMap':
+        return (
+          <p key={key} className="conops-hint conops-map-note">
+            🗺 {b.caption} : insérée dans l’export Word.
+          </p>
+        )
       case 'paragraph':
         return <p key={key}>{b.text}</p>
       case 'list':
@@ -146,6 +160,9 @@ export function ConopsPanel({ product, onChange, missions, missionsError, readOn
         <div>
           <h3>{doc.title}</h3>
           <p className="conops-level">{doc.level}</p>
+          <p className="conops-hint" aria-live="polite">
+            {refreshing ? 'Mise à jour depuis les missions…' : 'À jour des missions et du produit : chaque modification s’y reflète.'}
+          </p>
         </div>
         <button
           type="button"
@@ -153,12 +170,12 @@ export function ConopsPanel({ product, onChange, missions, missionsError, readOn
           onClick={() => {
             setExporting(true)
             setExportError(null)
-            exportConopsToWord(doc, conops)
+            exportConopsToWord(doc, conops, '', missions ? { product, missions } : undefined)
               .catch((e) => setExportError(String(e)))
               .finally(() => setExporting(false))
           }}
         >
-          {exporting ? 'Export…' : 'Exporter le CONOPS (Word)'}
+          {exporting ? 'Export en cours (cartes des missions)…' : 'Exporter le CONOPS (Word)'}
         </button>
       </div>
       {exportError && <p className="error">{exportError}</p>}

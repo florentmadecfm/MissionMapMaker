@@ -334,21 +334,58 @@ export function ProductsScreen({
   // qui est la seule à en avoir besoin. `missions` vient de `selectedId`
   // plutôt que de `draft`/`linkedMissions` (calculés après les retours
   // anticipés ci-dessous, donc indisponibles ici — règle des hooks).
+  //
+  // Aussi pour l'onglet CONOPS, assemblé depuis les missions liées : il
+  // doit refléter chaque mise à jour des missions. Rechargé aussi quand la
+  // liste des missions change (après chaque enregistrement d'une mission,
+  // ProjectShell.handleSaved) et au retour sur la fenêtre (modification
+  // faite dans un autre onglet du navigateur). Pendant un rechargement, le
+  // contenu précédent reste affiché (missionsLoadedFor) : pas de page
+  // blanche ni de perte de position ; un chargement dépassé par un plus
+  // récent ou par un changement de produit est ignoré.
+  const [missionsLoadedFor, setMissionsLoadedFor] = useState<string | null>(null)
+  const [refreshTick, setRefreshTick] = useState(0)
+  const needsMissions = kpiView === 'impact' || productTab === 'conops'
   useEffect(() => {
-    // Aussi pour l'onglet CONOPS, assemblé depuis les missions liées.
-    if ((kpiView !== 'impact' && productTab !== 'conops') || !selectedId) return
-    const ids = missions.filter((m) => m.productId === selectedId).map((m) => m.id)
-    if (ids.length === 0) {
-      setMissionProjects([])
-      return
+    if (!needsMissions) return
+    const onFocus = () => {
+      if (document.visibilityState === 'hidden') return
+      setRefreshTick((t) => t + 1)
+      onProductsChanged()
     }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+    // onProductsChanged : nouvelle fermeture à chaque rendu du parent,
+    // l'abonnement ne dépend que de l'affichage des missions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsMissions])
+  useEffect(() => {
+    if (!needsMissions || !selectedId) return
+    const ids = missions.filter((m) => m.productId === selectedId).map((m) => m.id)
+    let cancelled = false
     setLoadingMissions(true)
     setMissionsError(null)
     Promise.all(ids.map((id) => api.getProject(id)))
-      .then(setMissionProjects)
-      .catch((e) => setMissionsError(String(e)))
-      .finally(() => setLoadingMissions(false))
-  }, [kpiView, productTab, selectedId, missions])
+      .then((projects) => {
+        if (cancelled) return
+        setMissionProjects(projects)
+        setMissionsLoadedFor(selectedId)
+      })
+      .catch((e) => {
+        if (!cancelled) setMissionsError(String(e))
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMissions(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [needsMissions, selectedId, missions, refreshTick])
+  const missionsReady = missionsLoadedFor === selectedId
 
   // Marque le brouillon "sale" avant de l'appliquer — à utiliser pour
   // toute modification déclenchée par l'utilisateur (ajout/retrait de
@@ -624,8 +661,9 @@ export function ProductsScreen({
             <ConopsPanel
               product={draft}
               onChange={setDraftDirty}
-              missions={demoMissionProjects ?? (loadingMissions ? null : missionProjects)}
+              missions={demoMissionProjects ?? (missionsReady ? missionProjects : null)}
               missionsError={missionsError}
+              refreshing={loadingMissions && missionsReady}
               readOnly={demoMissionProjects !== undefined}
             />
           )}
@@ -791,10 +829,10 @@ export function ProductsScreen({
                 <KpiTreeDiagram kpis={draft.kpis} onSelectKpi={handleSelectKpi} />
               )
             ) : kpiView === 'impact' ? (
-              loadingMissions ? (
-                <p>Chargement des missions…</p>
-              ) : missionsError ? (
+              missionsError ? (
                 <p className="error">{missionsError}</p>
+              ) : !missionsReady ? (
+                <p>Chargement des missions…</p>
               ) : (
                 <KpiMissionImpact kpis={draft.kpis} missionProjects={missionProjects} />
               )

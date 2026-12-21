@@ -7,6 +7,8 @@ import {
   conopsFingerprint,
   conopsScenarioContext,
   effectiveDecision,
+  stepActionText,
+  stepActorName,
   freezeConops,
   snapshotContext,
   scenarioFromPath,
@@ -14,7 +16,7 @@ import {
   suggestedSpecIds,
   type ConopsBlock,
 } from './conops'
-import { buildConopsDocx } from './exportConops'
+import { buildConopsDocx, mapKey } from './exportConops'
 
 const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
   ({ id, name, color: '#000', description: '', subLanes: 0, about: '', bio: '', goals: [], painPoints: [], ...extra }) as Actor
@@ -107,6 +109,55 @@ describe('buildConops', () => {
   })
 })
 
+describe('informations reprises des missions et du produit', () => {
+  it('§1 différenciateurs et piliers, §3 frustrations, §5 description, exigences et Cible chiffrée, §8 irritants restants', () => {
+    const p = {
+      ...product,
+      differentiators: ['Sans application à installer'],
+      pillars: ['Rapidité'],
+    } as Product
+    const m = {
+      ...mission,
+      target: {
+        ...mission.target!,
+        actors: mission.target!.actors.map((a) => (a.id === 'a1' ? { ...a, painPoints: [{ id: 'f', text: 'Ne trouve pas le serveur' }] } : a)),
+        phases: mission.target!.phases.map((ph) => (ph.id === 'p1' ? { ...ph, duration: '2 min' } : ph)),
+        activities: mission.target!.activities.map((a) =>
+          a.id === 't1'
+            ? { ...a, description: 'Depuis la table', traceLinks: ['s1'], painPoints: [{ id: 'r', text: 'Réseau faible en terrasse', resolvedBySpecId: 's1' }] }
+            : a,
+        ),
+      },
+    } as Project
+    const doc = buildConops(p, [m])
+    const t = (id: string) => texts(doc.sections.find((s) => s.id === id)!.blocks)
+    expect(t('mission')).toEqual(expect.arrayContaining(['Sans application à installer', 'Rapidité']))
+    expect(t('actors')).toContain('Ne trouve pas le serveur')
+    expect(t('concept')).toEqual(expect.arrayContaining(['Depuis la table', 'SSS-001', '2 min']))
+    expect(t('impacts')).toContain('Scanner le QR code (Client, Service en salle) : Réseau faible en terrasse — traité par SSS-001')
+  })
+})
+
+describe('qui fait quoi (§3)', () => {
+  it('explicite chaque activité : phase, activité précédente et suivante avec leurs acteurs, prise en charge', () => {
+    const t = texts(section('actors').blocks)
+    expect(t).toEqual(
+      expect.arrayContaining([
+        'Mission « Service en salle »',
+        'Client (personne) : 2 activité(s), dont 2 prise(s) en charge par le produit et 0 hors produit.',
+        'Client, pendant la phase « Commande », fait « Scanner le QR code » pour « Encaisser » (Caisse) — pris en charge par le produit à partir de V1.',
+        'Caisse, pendant la phase « Paiement », fait « Encaisser » depuis « Scanner le QR code » (Client) et « Payer à table » (Client) — hors produit.',
+        'Client, pendant la phase « Paiement », fait « Payer à table » pour « Encaisser » (Caisse) si paiement refusé — pris en charge par le produit à partir de V2.',
+      ]),
+    )
+  })
+
+  it('cartes des missions : Cible en §1, état actuel en §2', () => {
+    const maps = buildConops(product, [mission]).sections.flatMap((s) => s.blocks.filter((b) => b.kind === 'missionMap').map((b) => `${s.id}:${'variant' in b ? b.variant : ''}`))
+    expect(maps).toEqual(['mission:target', 'current:current'])
+  })
+})
+
 describe('conopsChecklist', () => {
   it('signale ce qui manque, coche ce qui est déjà là', () => {
     const doc = buildConops(product, [mission])
@@ -159,10 +210,31 @@ describe('scénarios opérationnels', () => {
     expect(sc.code).toBe('SCN-005')
     expect(sc.kind).toBe('nominal')
     expect(sc.missionId).toBe('m1')
-    expect(sc.steps.map((st) => [st.activityId, st.actor, st.decision])).toEqual([
-      ['t1', 'Client', 'human'],
-      ['t2', 'Caisse', 'system'],
+    // Rien n'est recopié : acteur, libellé et décision se lisent dans la mission.
+    expect(sc.steps.map((st) => [st.activityId, st.actor, st.action, st.decision])).toEqual([
+      ['t1', undefined, undefined, undefined],
+      ['t2', undefined, undefined, undefined],
     ])
+    expect(sc.steps.map((st) => [stepActorName(st, branched), stepActionText(st, branched), effectiveDecision(st, branched)])).toEqual([
+      ['Client', 'Scanner le QR code', 'human'],
+      ['Caisse', 'Encaisser', 'system'],
+    ])
+  })
+
+  it('une étape liée suit la mission : acteur ou activité renommés, acteur devenu système', () => {
+    const p = { ...product, conops: { ...product.conops, scenarios: [scenarioFromPath(mission, [])] } } as Product
+    const renamed = {
+      ...mission,
+      target: {
+        ...mission.target!,
+        actors: mission.target!.actors.map((a) => (a.id === 'a1' ? { ...a, name: 'Convive', kind: 'system' as const } : a)),
+        activities: mission.target!.activities.map((a) => (a.id === 't1' ? { ...a, name: 'Flasher le QR code' } : a)),
+      },
+    } as Project
+    const steps = (buildConops(p, [renamed]).sections.find((s) => s.id === 'scenarios')!.blocks.find((b) => b.kind === 'scenarios') as Extract<ConopsBlock, { kind: 'scenarios' }>).items[0].steps
+    expect(steps[0]).toMatchObject({ actor: 'Convive', action: 'Flasher le QR code', decision: 'system' })
+    // Une saisie explicite reste prioritaire.
+    expect(stepActorName({ id: 's', activityId: 't1', actor: 'Serveur' }, renamed)).toBe('Serveur')
   })
 
   it('qui décide : la saisie, sinon le type de l’acteur', () => {
@@ -223,6 +295,13 @@ describe('scénarios opérationnels', () => {
     ])
     expect(ctx.missions[0].alternatives).toEqual(['Si paiement refusé : Payer à table → Encaisser'])
     expect(ctx.missions[0].painPoints).toEqual(['Commander au comptoir : Attente de 10 minutes'])
+  })
+
+  it('export Word : les cartes fournies sont insérées comme images', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const images = new Map([[mapKey('m1', 'target'), { data: png, width: 1, height: 1 }]])
+    const buffer = await docx.Packer.toBuffer(buildConopsDocx(docx, buildConops(product, [mission]), product.conops, new Date(), images))
+    expect(buffer.includes(Buffer.from('word/media/'))).toBe(true)
   })
 
   it('export Word avec scénarios', async () => {

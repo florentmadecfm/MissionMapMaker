@@ -193,13 +193,19 @@ describe('scénarios du CONOPS en contexte des SSS', () => {
           steps: [
             { id: '1', activityId: 'act1', actor: 'Caisse', action: 'Refuse le paiement', decision: 'system' },
             { id: '2', activityId: 'autre', actor: 'Client', action: 'Paie en espèces' },
+            // Sans acteur ni action saisis : ceux de l'activité.
+            { id: '3', activityId: 'act1' },
           ],
           specificationIds: [],
         },
       ],
     })
     expect(vi.mocked(generators.generateSpecifications).mock.calls[0][0]).toEqual([
-      { name: 'A', actorName: 'Client', scenarios: ['SCN-002 (Dégradé) « Paiement refusé » — Caisse : Refuse le paiement (le système décide)'] },
+      {
+        name: 'A',
+        actorName: 'Client',
+        scenarios: ['SCN-002 (Dégradé) « Paiement refusé » — Caisse : Refuse le paiement (le système décide)', 'SCN-002 (Dégradé) « Paiement refusé » — Client : A'],
+      },
     ])
   })
 })

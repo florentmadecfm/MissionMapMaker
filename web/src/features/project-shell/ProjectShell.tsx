@@ -475,6 +475,17 @@ export function ProjectShell() {
     }
   }
 
+  // Écran Produits (dont l'onglet CONOPS, assemblé depuis les missions) :
+  // la modification de mission encore en attente est envoyée AVANT, et la
+  // liste des produits relue, pour que l'écran parte des dernières
+  // informations des missions et du produit (demande utilisateur : le
+  // CONOPS doit refléter les mises à jour).
+  async function showProducts() {
+    await flushPendingMissionSave()
+    refreshProducts()
+    setView('products')
+  }
+
   async function handleCreate() {
     if (!newName.trim()) return
     await flushPendingMissionSave()
@@ -515,12 +526,15 @@ export function ProjectShell() {
   // projet comme handleOpen, mais atterrit directement sur l'onglet Vue
   // par acteur avec l'acteur déjà consulté présélectionné, plutôt que de
   // laisser l'utilisateur le rechercher à nouveau.
-  async function handleOpenFromActorMissions(projectId: string, actorId: string) {
+  // variant 'target' : persona créé dans la Cible seulement — la vue par
+  // persona s'ouvre sur la Cible, où il existe.
+  async function handleOpenFromActorMissions(projectId: string, actorId: string, variant?: 'target') {
     await flushPendingMissionSave()
     try {
-      setProject(await api.getProject(projectId))
+      const opened = await api.getProject(projectId)
+      setProject(opened)
       setInitialActorId(actorId)
-      setActiveVariant('current')
+      setActiveVariant(variant === 'target' && opened.target ? 'target' : 'current')
       resetAutosaveState()
       setTab('acteur')
       setView('project')
@@ -743,7 +757,7 @@ export function ProjectShell() {
     project?.productId && !tourOpen
       ? (subTab, itemId) => {
           setProductFocus({ productId: project.productId!, subTab, itemId })
-          setView('products')
+          void showProducts()
         }
       : undefined
   // Seule la Cible est tracée vers le produit : en vue Actuel, "aucune
@@ -937,7 +951,7 @@ export function ProjectShell() {
           <button
             type="button"
             className={`sidebar-products${view === 'products' ? ' active' : ''}`}
-            onClick={() => setView('products')}
+            onClick={() => void showProducts()}
             title="Produits — vision, différenciateurs, piliers stratégiques, KPI"
           >
             <Package size={16} aria-hidden="true" />
@@ -1027,7 +1041,7 @@ export function ProjectShell() {
                 type="button"
                 onClick={() => {
                   if (specPipeline.productId) setProductFocus({ productId: specPipeline.productId, subTab: 'stories' })
-                  setView('products')
+                  void showProducts()
                 }}
               >
                 Voir dans le produit
@@ -1214,7 +1228,7 @@ export function ProjectShell() {
                 onOpenProduct={(subTab, itemId) => {
                   if (!project.productId) return
                   setProductFocus({ productId: project.productId, subTab, itemId })
-                  setView('products')
+                  void showProducts()
                 }}
                 onSpecRemoved={(specId) => {
                   if (project.productId && !tourOpen) void removeSpecFromOtherMissions(project.productId, specId, project.id)

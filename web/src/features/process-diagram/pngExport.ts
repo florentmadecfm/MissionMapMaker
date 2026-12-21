@@ -75,11 +75,18 @@ export function parseZoomFromTransform(transform: string | undefined): number {
 // Capture un conteneur React Flow déjà stabilisé (fitView appliqué, mise
 // en page à jour) en PNG — voir les constantes ci-dessus pour le choix de
 // la résolution.
-export async function captureReactFlowPng(containerEl: HTMLElement, viewportEl: HTMLElement | null): Promise<string> {
+// maxDimension : plafond de la plus grande dimension de l'image (par
+// défaut EXPORT_ABSOLUTE_MAX_DIMENSION) — plus bas pour une carte insérée
+// dans un document Word, qui n'a pas besoin de la pleine résolution.
+export async function captureReactFlowPng(
+  containerEl: HTMLElement,
+  viewportEl: HTMLElement | null,
+  maxDimension = EXPORT_ABSOLUTE_MAX_DIMENSION,
+): Promise<string> {
   const rect = containerEl.getBoundingClientRect()
   const zoom = parseZoomFromTransform(viewportEl?.style.transform)
   const nativeScaleRatio = zoom > 0 ? 1 / zoom : EXPORT_MAX_PIXEL_RATIO
-  const dimensionCapRatio = EXPORT_ABSOLUTE_MAX_DIMENSION / Math.max(rect.width, rect.height, 1)
+  const dimensionCapRatio = maxDimension / Math.max(rect.width, rect.height, 1)
   const pixelRatio = Math.max(
     EXPORT_MIN_PIXEL_RATIO,
     Math.min(nativeScaleRatio, dimensionCapRatio, EXPORT_MAX_PIXEL_RATIO),
@@ -122,7 +129,7 @@ const OFFSCREEN_SETTLE_FRAMES = 30
 // fixed hors du viewport), attend sa stabilisation, capture, puis démonte
 // et retire le conteneur — sans jamais toucher à l'écran affiché à
 // l'utilisateur ni à l'état édité par ProjectShell.
-export async function exportOffscreenProjectToPng(project: Project, product?: Product | null): Promise<string> {
+export async function exportOffscreenProjectToPng(project: Project, product?: Product | null, maxDimension?: number): Promise<string> {
   const container = document.createElement('div')
   container.style.position = 'fixed'
   container.style.top = '0'
@@ -153,7 +160,7 @@ export async function exportOffscreenProjectToPng(project: Project, product?: Pr
     const containerEl = container.querySelector<HTMLElement>('.process-diagram')
     const viewportEl = container.querySelector<HTMLElement>('.react-flow__viewport')
     if (!containerEl) throw new Error('Diagramme introuvable (rendu hors-écran)')
-    return await captureReactFlowPng(containerEl, viewportEl)
+    return await captureReactFlowPng(containerEl, viewportEl, maxDimension)
   } finally {
     root.unmount()
     container.remove()

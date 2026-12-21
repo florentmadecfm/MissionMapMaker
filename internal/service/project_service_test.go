@@ -278,3 +278,109 @@ func TestListActors_IgnoresBlankActorNames(t *testing.T) {
 		t.Fatalf("expected no actor summaries for a blank name, got %+v", summaries)
 	}
 }
+
+// Retour utilisateur : une fiche persona remplie puis sauvegardée « ne
+// fonctionnait pas » dès que le persona existait aussi dans la Cible — la
+// copie Cible, inchangée, était republiée en dernier et écrasait la
+// modification faite côté Actuel (écran Personas ou mission).
+func TestUpdate_ProfileEditedOnOneVariantIsNotOverwrittenByTheOtherCopy(t *testing.T) {
+	dir := t.TempDir()
+	svc := NewProjectService(storage.NewRepository(dir), storage.NewActorProfileStore(dir))
+	m, err := svc.Create("Restaurant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Actors = []domain.Actor{{ID: "a1", Name: "Sommelier"}}
+	m.Target = &domain.ProjectVariant{Label: "Cible", Actors: []domain.Actor{{ID: "a1", Name: "Sommelier"}}}
+	if _, err := svc.Update(m.ID, m); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, side := range []string{"actuel", "cible"} {
+		got, err := svc.Get(m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		about := "Conseille les vins (" + side + ")"
+		if side == "actuel" {
+			got.Actors[0].About = about
+			got.Actors[0].Goals = []domain.ActorGoal{{ID: "g1", Text: "Accords mets-vins"}}
+		} else {
+			got.Target.Actors[0].About = about
+		}
+		saved, err := svc.Update(m.ID, got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.Actors[0].About != about || saved.Target.Actors[0].About != about {
+			t.Fatalf("%s : fiche perdue, actuel=%q cible=%q", side, saved.Actors[0].About, saved.Target.Actors[0].About)
+		}
+		reread, _ := svc.Get(m.ID)
+		if reread.Actors[0].About != about || reread.Target.Actors[0].About != about || len(reread.Target.Actors[0].Goals) != 1 {
+			t.Fatalf("%s : fiche non relue, %+v / %+v", side, reread.Actors[0], reread.Target.Actors[0])
+		}
+	}
+}
+
+// Une copie restée telle qu'elle a été reçue ne doit pas écraser la fiche
+// modifiée entre-temps depuis une autre mission ; un persona renommé vers
+// un nom encore inconnu garde sa fiche.
+func TestUpdate_UnchangedCopyDoesNotClobberAndRenameKeepsProfile(t *testing.T) {
+	dir := t.TempDir()
+	svc := NewProjectService(storage.NewRepository(dir), storage.NewActorProfileStore(dir))
+	a, _ := svc.Create("A")
+	a.Actors = []domain.Actor{{ID: "x", Name: "Serveur", About: "v1"}}
+	if _, err := svc.Update(a.ID, a); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := svc.Create("B")
+	b.Actors = []domain.Actor{{ID: "y", Name: "Serveur"}}
+	if _, err := svc.Update(b.ID, b); err != nil {
+		t.Fatal(err)
+	}
+	staleA, _ := svc.Get(a.ID) // fiche « v1 »
+	freshB, _ := svc.Get(b.ID)
+	freshB.Actors[0].About = "v2"
+	if _, err := svc.Update(b.ID, freshB); err != nil {
+		t.Fatal(err)
+	}
+	// A enregistre autre chose sans toucher à la fiche : « v2 » doit rester.
+	staleA.Name = "A bis"
+	saved, err := svc.Update(a.ID, staleA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Actors[0].About != "v2" {
+		t.Fatalf("copie inchangée republiée : About=%q", saved.Actors[0].About)
+	}
+	// Renommage vers un nom inconnu : la fiche suit.
+	saved.Actors[0].Name = "Chef de rang"
+	renamed, err := svc.Update(a.ID, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renamed.Actors[0].About != "v2" {
+		t.Fatalf("renommage : fiche perdue, About=%q", renamed.Actors[0].About)
+	}
+}
+
+func TestListActors_IncludesPersonasCreatedInTargetOnly(t *testing.T) {
+	dir := t.TempDir()
+	svc := NewProjectService(storage.NewRepository(dir), storage.NewActorProfileStore(dir))
+	m, _ := svc.Create("Restaurant")
+	m.Actors = []domain.Actor{{ID: "a1", Name: "Client"}}
+	m.Target = &domain.ProjectVariant{Label: "Cible", Actors: []domain.Actor{{ID: "a1", Name: "Client"}, {ID: "a2", Name: "Barman"}}}
+	if _, err := svc.Update(m.ID, m); err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.ListActors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].Name != "Barman" || list[0].Projects[0].Variant != "target" || list[0].Projects[0].ActorID != "a2" {
+		t.Fatalf("Barman (Cible seule) absent ou mal référencé : %+v", list)
+	}
+	if list[1].Name != "Client" || len(list[1].Projects) != 1 || list[1].Projects[0].Variant != "" {
+		t.Fatalf("Client listé deux fois ou mal référencé : %+v", list)
+	}
+}

@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import type { ActorSummary, Product, Project } from '../../api/types'
 import { ActorDetail } from '../actor-view/ActorDetail'
 import { ActorProfileModal } from '../actor-view/ActorProfileModal'
+import { fromWorkingProject, toWorkingProject } from '../project-shell/activeVariant'
 
 interface Props {
   // Index acteur -> missions, tenu à jour par ProjectShell.tsx (rafraîchi
@@ -15,7 +16,7 @@ interface Props {
   // Ouvre ce projet dans la vue "projet" habituelle (onglet Vue par
   // acteur, avec cet acteur présélectionné) — remonté par le bouton
   // "Ouvrir cette mission" de chaque section.
-  onOpenProject: (projectId: string, actorId: string) => void
+  onOpenProject: (projectId: string, actorId: string, variant?: 'target') => void
   // Tous les produits (ProjectShell.tsx) — chaque mission où cette
   // persona apparaît peut être rattachée à un produit DIFFÉRENT (ou
   // aucun) : résolu par mission ci-dessous, jamais un seul produit global
@@ -79,6 +80,10 @@ export function ActorMissionsScreen({ actors, error, onOpenProject, products }: 
   // la sauvegarde.
   const primaryRef = selected?.projects[0] ?? null
   const primaryProject = primaryRef ? missionProjects[primaryRef.projectId] : null
+  // Persona créé dans la Cible seulement : la fiche et le détail portent
+  // sur la variante Cible de la mission (sinon l'acteur est introuvable
+  // et la fiche ne s'ouvre pas).
+  const variantOf = (ref: { variant?: 'target' }) => (ref.variant === 'target' ? 'target' : 'current')
 
   async function handleProfileSave() {
     if (!primaryProject) return
@@ -142,14 +147,14 @@ export function ActorMissionsScreen({ actors, error, onOpenProject, products }: 
                     <header className="actor-mission-header">
                       <span className="actor-dot" style={{ background: ref.color }} />
                       <h3>{ref.projectName}</h3>
-                      <button type="button" onClick={() => onOpenProject(ref.projectId, ref.actorId)}>
+                      <button type="button" onClick={() => onOpenProject(ref.projectId, ref.actorId, ref.variant)}>
                         Ouvrir cette mission
                       </button>
                     </header>
                     {ref.description && <p className="actor-mission-description">{ref.description}</p>}
                     {project ? (
                       <ActorDetail
-                        project={project}
+                        project={toWorkingProject(project, variantOf(ref))}
                         actorId={ref.actorId}
                         product={products?.find((p) => p.id === project.productId)}
                       />
@@ -161,9 +166,11 @@ export function ActorMissionsScreen({ actors, error, onOpenProject, products }: 
               })}
             {profileOpen && primaryProject && primaryRef && (
               <ActorProfileModal
-                project={primaryProject}
+                project={toWorkingProject(primaryProject, variantOf(primaryRef))}
                 actorId={primaryRef.actorId}
-                onChange={(updated) => setMissionProjects((prev) => ({ ...prev, [updated.id]: updated }))}
+                onChange={(updated) =>
+                  setMissionProjects((prev) => ({ ...prev, [updated.id]: fromWorkingProject(prev[updated.id] ?? primaryProject, updated, variantOf(primaryRef)) }))
+                }
                 onClose={() => setProfileOpen(false)}
                 onSave={handleProfileSave}
                 saving={savingProfile}
