@@ -21,7 +21,14 @@ Frontend React (Vite) ── REST/JSON (localhost) ──> Backend Go
 - Chaque projet = `data/<project-id>/project.json` + `backups/`
   horodatés (écriture atomique). Les fiches persona d'acteur sont en plus
   répliquées dans `data/actor-profiles.json`, partagées par nom d'acteur
-  entre projets.
+  entre projets — et entre l'Actuel et la Cible d'une même mission. À
+  l'enregistrement, seule une copie réellement modifiée est publiée
+  (différente du projet enregistré ET de la fiche partagée) : une copie
+  restée telle qu'elle a été reçue n'écrase jamais une modification faite
+  sur l'autre variante ou dans une autre mission ; un persona nouveau
+  adopte la fiche existante de son nom, un nom encore inconnu
+  l'initialise. L'écran Personas liste aussi les personas créés dans la
+  Cible seulement (`ActorProjectRef.variant = "target"`).
 - Le LLM est toujours appelé côté serveur (clé jamais exposée au
   navigateur) ; son résultat est relu/édité côté frontend avant
   sauvegarde, jamais écrit automatiquement.

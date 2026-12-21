@@ -107,52 +107,98 @@ func (s *ProjectService) syncActorProfiles(p, existing *domain.Project) error {
 		return err
 	}
 
-	updates := make(map[string]domain.ActorProfile)
-	syncActorProfilesInto(p.Actors, existingActorIDs(existing.Actors), profiles, updates)
+	edited := make(map[string]domain.ActorProfile)
+	initial := make(map[string]domain.ActorProfile)
+	syncActorProfilesInto(p.Actors, actorsByID(existing.Actors), profiles, edited, initial)
 	if p.Target != nil {
 		var existingTargetActors []domain.Actor
 		if existing.Target != nil {
 			existingTargetActors = existing.Target.Actors
 		}
-		syncActorProfilesInto(p.Target.Actors, existingActorIDs(existingTargetActors), profiles, updates)
+		syncActorProfilesInto(p.Target.Actors, actorsByID(existingTargetActors), profiles, edited, initial)
+	}
+	updates := initial
+	for key, profile := range edited {
+		updates[key] = profile
 	}
 	return s.profiles.Upsert(updates)
 }
 
-func existingActorIDs(actors []domain.Actor) map[string]struct{} {
-	ids := make(map[string]struct{}, len(actors))
+func actorsByID(actors []domain.Actor) map[string]domain.Actor {
+	byID := make(map[string]domain.Actor, len(actors))
 	for _, a := range actors {
-		ids[a.ID] = struct{}{}
+		byID[a.ID] = a
 	}
-	return ids
+	return byID
+}
+
+func profileOf(a domain.Actor) domain.ActorProfile {
+	return domain.ActorProfile{About: a.About, Bio: a.Bio, Goals: a.Goals, PainPoints: a.PainPoints, PortraitImage: a.PortraitImage}
+}
+
+func applyProfile(a *domain.Actor, profile domain.ActorProfile) {
+	a.About = profile.About
+	a.Bio = profile.Bio
+	a.Goals = profile.Goals
+	a.PainPoints = profile.PainPoints
+	a.PortraitImage = profile.PortraitImage
+}
+
+// sameProfile compare deux fiches en confondant liste vide et absente
+// (nil et [] ne sont pas une modification).
+func sameProfile(a, b domain.ActorProfile) bool {
+	if a.About != b.About || a.Bio != b.Bio || a.PortraitImage != b.PortraitImage || len(a.Goals) != len(b.Goals) || len(a.PainPoints) != len(b.PainPoints) {
+		return false
+	}
+	for i := range a.Goals {
+		if a.Goals[i] != b.Goals[i] {
+			return false
+		}
+	}
+	for i := range a.PainPoints {
+		if a.PainPoints[i] != b.PainPoints[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // syncActorProfilesInto traite une seule collection d'acteurs (Actuel ou
-// Cible) : adopte la fiche partagée pour un acteur nouvellement apparu
-// (voir syncActorProfiles ci-dessus), sinon programme la republication de
-// sa fiche locale dans `updates` — partagé entre les deux appels
-// (Actuel/Cible) pour qu'un même nom présent des deux côtés ne s'écrive
-// qu'une fois, avec la valeur du dernier traité.
-func syncActorProfilesInto(actors []domain.Actor, existingIDs map[string]struct{}, profiles, updates map[string]domain.ActorProfile) {
+// Cible), partagée entre les deux appels :
+//   - acteur nouvellement apparu (ID inconnu du projet enregistré) : adopte
+//     la fiche partagée de son nom si elle existe ;
+//   - acteur connu dont la fiche a été MODIFIÉE dans cette requête : elle
+//     est publiée (edited). Une copie compte comme modifiée seulement si
+//     elle diffère à la fois de ce que le projet enregistré contenait ET de
+//     la fiche partagée — une copie restée telle qu'elle a été reçue
+//     (fusionnée au dernier Get) ne doit jamais écraser la modification
+//     faite sur l'autre copie du même persona (Actuel/Cible), ni celle
+//     faite entre-temps depuis une autre mission ;
+//   - nom encore absent du store (persona nouveau ou renommé) : sa fiche
+//     l'initialise (initial), sauf si une copie modifiée l'emporte.
+//
+// Avant ce correctif, chaque copie connue était republiée et la dernière
+// traitée (la Cible) l'emportait : une fiche remplie côté Actuel — ou
+// depuis l'écran Personas, qui édite l'Actuel — était aussitôt écrasée
+// par la copie Cible inchangée (retour utilisateur : « même quand on
+// sauvegarde ça ne fonctionne pas »).
+func syncActorProfilesInto(actors []domain.Actor, existing map[string]domain.Actor, profiles, edited, initial map[string]domain.ActorProfile) {
 	for i := range actors {
 		key := storage.ProfileKey(actors[i].Name)
 		if key == "" {
 			continue
 		}
-		if _, known := existingIDs[actors[i].ID]; !known {
-			if profile, ok := profiles[key]; ok {
-				actors[i].About = profile.About
-				actors[i].Bio = profile.Bio
-				actors[i].Goals = profile.Goals
-				actors[i].PainPoints = profile.PainPoints
-				actors[i].PortraitImage = profile.PortraitImage
-				continue
-			}
+		stored, inStore := profiles[key]
+		previous, known := existing[actors[i].ID]
+		if !known && inStore {
+			applyProfile(&actors[i], stored)
+			continue
 		}
-		updates[key] = domain.ActorProfile{
-			About: actors[i].About, Bio: actors[i].Bio,
-			Goals: actors[i].Goals, PainPoints: actors[i].PainPoints,
-			PortraitImage: actors[i].PortraitImage,
+		mine := profileOf(actors[i])
+		if known && !sameProfile(mine, profileOf(previous)) && (!inStore || !sameProfile(mine, stored)) {
+			edited[key] = mine
+		} else if !inStore {
+			initial[key] = mine
 		}
 	}
 }
@@ -200,13 +246,15 @@ func (s *ProjectService) Update(id string, p *domain.Project) (*domain.Project, 
 	if err := s.syncActorProfiles(p, existing); err != nil {
 		return nil, err
 	}
-	if err := s.repo.Save(p); err != nil {
+	// Refusionne depuis le store partagé AVANT d'enregistrer : toutes les
+	// copies d'un même persona (Actuel, Cible, homonymes) repartent avec
+	// exactement la fiche partagée, dans la réponse comme dans le fichier
+	// du projet — qui sert de référence « avant » à la prochaine requête
+	// (voir syncActorProfilesInto).
+	if err := s.mergeActorProfiles(p); err != nil {
 		return nil, err
 	}
-	// Refusionne depuis le store partagé : si ce projet a deux acteurs du
-	// même nom (edge case), les deux doivent repartir avec exactement la
-	// même fiche (celle écrite en dernier), pas chacun la sienne.
-	if err := s.mergeActorProfiles(p); err != nil {
+	if err := s.repo.Save(p); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -254,6 +302,10 @@ type ActorProjectRef struct {
 	Color       string    `json:"color"`
 	Description string    `json:"description"`
 	UpdatedAt   time.Time `json:"updatedAt"`
+	// Variant : "target" quand ce persona n'existe que dans la Cible de la
+	// mission (créé côté Cible) — ActorID désigne alors un acteur de
+	// Target.Actors ; vide pour un persona de l'Actuel.
+	Variant string `json:"variant,omitempty"`
 }
 
 // ActorSummary regroupe, pour un nom d'acteur donné, toutes les missions
@@ -278,25 +330,46 @@ func (s *ProjectService) ListActors() ([]ActorSummary, error) {
 	}
 
 	byKey := make(map[string]*ActorSummary)
+	add := func(p *domain.Project, a domain.Actor, variant string) {
+		key := strings.ToLower(strings.TrimSpace(a.Name))
+		summary, ok := byKey[key]
+		if !ok {
+			summary = &ActorSummary{Name: a.Name}
+			byKey[key] = summary
+		}
+		summary.Projects = append(summary.Projects, ActorProjectRef{
+			ProjectID:   p.ID,
+			ProjectName: p.Name,
+			ActorID:     a.ID,
+			Color:       a.Color,
+			Description: a.Description,
+			UpdatedAt:   p.UpdatedAt,
+			Variant:     variant,
+		})
+	}
 	for _, p := range projects {
+		inCurrent := make(map[string]bool, len(p.Actors))
 		for _, a := range p.Actors {
 			key := strings.ToLower(strings.TrimSpace(a.Name))
-			if key == "" {
+			if key == "" || inCurrent[key] {
 				continue
 			}
-			summary, ok := byKey[key]
-			if !ok {
-				summary = &ActorSummary{Name: a.Name}
-				byKey[key] = summary
+			inCurrent[key] = true
+			add(p, a, "")
+		}
+		// Un persona créé dans la Cible seulement doit aussi apparaître dans
+		// l'écran Personas (sa fiche y est consultée et enregistrée) — une
+		// fois par mission : s'il existe aussi dans l'Actuel, c'est la même
+		// fiche (partagée par nom), déjà listée ci-dessus.
+		if p.Target != nil {
+			for _, a := range p.Target.Actors {
+				key := strings.ToLower(strings.TrimSpace(a.Name))
+				if key == "" || inCurrent[key] {
+					continue
+				}
+				inCurrent[key] = true
+				add(p, a, "target")
 			}
-			summary.Projects = append(summary.Projects, ActorProjectRef{
-				ProjectID:   p.ID,
-				ProjectName: p.Name,
-				ActorID:     a.ID,
-				Color:       a.Color,
-				Description: a.Description,
-				UpdatedAt:   p.UpdatedAt,
-			})
 		}
 	}
 

@@ -526,12 +526,15 @@ export function ProjectShell() {
   // projet comme handleOpen, mais atterrit directement sur l'onglet Vue
   // par acteur avec l'acteur déjà consulté présélectionné, plutôt que de
   // laisser l'utilisateur le rechercher à nouveau.
-  async function handleOpenFromActorMissions(projectId: string, actorId: string) {
+  // variant 'target' : persona créé dans la Cible seulement — la vue par
+  // persona s'ouvre sur la Cible, où il existe.
+  async function handleOpenFromActorMissions(projectId: string, actorId: string, variant?: 'target') {
     await flushPendingMissionSave()
     try {
-      setProject(await api.getProject(projectId))
+      const opened = await api.getProject(projectId)
+      setProject(opened)
       setInitialActorId(actorId)
-      setActiveVariant('current')
+      setActiveVariant(variant === 'target' && opened.target ? 'target' : 'current')
       resetAutosaveState()
       setTab('acteur')
       setView('project')

@@ -351,6 +351,9 @@ export interface ActorProjectRef {
   color: string
   description: string
   updatedAt: string
+  // 'target' : persona créé dans la Cible seulement (actorId désigne un
+  // acteur de target.actors).
+  variant?: 'target'
 }
 
 // ActorSummary regroupe par NOM (insensible à la casse) les acteurs de
