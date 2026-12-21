@@ -16,6 +16,10 @@ interface Props {
   // Scénario opérationnel à surligner (parcours d'un scénario du CONOPS,
   // export Word) — `project` est alors la Cible (projet de travail).
   scenario?: ConopsScenario | null
+  // Intégré dans une page qui défile (onglet CONOPS) : la molette fait
+  // défiler la page au lieu de zoomer/déplacer le diagramme (glisser
+  // reste possible pour le déplacer).
+  embedded?: boolean
 }
 
 // Rendu en LECTURE SEULE du diagramme de processus — réutilise le même
@@ -33,7 +37,7 @@ interface Props {
 // en coin des en-têtes de phase/acteur restent dans le DOM (portés par
 // PhaseHeaderNode/ActorHeaderNode) mais sont masqués en CSS (voir
 // .diagram-readonly, process-diagram.css).
-export function ReadOnlyProcessDiagram({ project, product, scenario }: Props) {
+export function ReadOnlyProcessDiagram({ project, product, scenario, embedded = false }: Props) {
   const { nodes, edges } = useMemo(() => computeLayout(project, undefined, product), [project, product])
   const overlay = useMemo(() => (scenario ? computeScenarioOverlay(scenario, project, project) : null), [scenario, project])
   const displayNodes = useMemo(
@@ -87,8 +91,9 @@ export function ReadOnlyProcessDiagram({ project, product, scenario }: Props) {
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
-        panOnScroll
-        zoomOnScroll
+        panOnScroll={!embedded}
+        zoomOnScroll={!embedded}
+        preventScrolling={!embedded}
         // Voir le même réglage sur ProcessDiagram.tsx (ADR-072) : le zoom
         // minimal par défaut (0.5) empêchait fitView() de dézoomer assez
         // pour un diagramme à beaucoup de phases/acteurs, tronquant la

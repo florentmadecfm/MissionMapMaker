@@ -86,6 +86,14 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       return b.items.map((item) => new docx.Paragraph({ text: item, spacing: { after: 80 } }))
     case 'table':
       return [table(docx, b.headers, b.rows), new docx.Paragraph({ text: '', spacing: { after: 120 } })]
+    case 'mapOrTable': {
+      // Dans le Word, la carte puis le tableau : le lecteur a les deux.
+      const image = images.get(mapKey(b.missionId, b.variant))
+      return [
+        ...(image ? imageWithCaption(docx, image, b.caption) : []),
+        ...(b.rows.length > 0 ? [table(docx, b.headers, b.rows), new docx.Paragraph({ text: '', spacing: { after: 120 } })] : []),
+      ]
+    }
     case 'missionMap': {
       const image = images.get(mapKey(b.missionId, b.variant))
       if (!image) return [new docx.Paragraph({ children: [new docx.TextRun({ text: `${b.caption} : ${mapsNote}`, italics: true, color: '64748B' })] })]
@@ -267,7 +275,8 @@ function productOnly(working: Project, product: Product): Project {
 async function renderMissionMaps(doc: ConopsDocument, product: Product, missions: Project[]): Promise<Map<string, MissionMapImage>> {
   const wanted = new Map<string, { missionId: string; variant: 'current' | 'target' }>()
   for (const section of doc.sections)
-    for (const b of section.blocks) if (b.kind === 'missionMap') wanted.set(mapKey(b.missionId, b.variant), { missionId: b.missionId, variant: b.variant })
+    for (const b of section.blocks)
+      if (b.kind === 'missionMap' || b.kind === 'mapOrTable') wanted.set(mapKey(b.missionId, b.variant), { missionId: b.missionId, variant: b.variant })
   // Parcours de chaque scénario qui a au moins une étape sur la carte.
   const wantedScenarios: string[] = []
   for (const section of doc.sections)

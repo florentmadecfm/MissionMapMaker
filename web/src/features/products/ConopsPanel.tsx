@@ -3,6 +3,7 @@ import type { ConopsDecision, Product, ProductConops, Project } from '../../api/
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
 import { buildConops, conopsChecklist, conopsFingerprint, freezeConops, snapshotContext, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
+import { ConopsMapOrTable } from './ConopsMapOrTable'
 import { ConopsScenarios } from './ConopsScenarios'
 import { exportConopsToWord } from './exportConops'
 
@@ -67,10 +68,19 @@ export function ConopsPanel({
           </p>
         )
       case 'missionMap':
+        // Ancien bloc (versions figées antérieures) : la carte figure au
+        // §2 et au §5 du modèle courant.
+        return null
+      case 'mapOrTable':
         return (
-          <p key={key} className="conops-hint conops-map-note">
-            🗺 {b.caption} : insérée dans l’export Word.
-          </p>
+          <ConopsMapOrTable
+            key={key}
+            caption={b.caption}
+            mission={missions?.find((m) => m.id === b.missionId)}
+            variant={b.variant}
+            product={product}
+            table={renderBlock({ kind: 'table', headers: b.headers, rows: b.rows }, `${key}-table`)}
+          />
         )
       case 'paragraph':
         return <p key={key}>{b.text}</p>

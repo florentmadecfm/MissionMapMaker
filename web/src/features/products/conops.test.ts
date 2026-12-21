@@ -69,7 +69,7 @@ const product = {
 
 const section = (id: string) => buildConops(product, [mission]).sections.find((s) => s.id === id)!
 const texts = (blocks: ConopsBlock[]) =>
-  blocks.flatMap((b) => (b.kind === 'list' ? b.items : b.kind === 'table' ? b.rows.flat() : 'text' in b ? [b.text] : []))
+  blocks.flatMap((b) => (b.kind === 'list' ? b.items : b.kind === 'table' || b.kind === 'mapOrTable' ? b.rows.flat() : 'text' in b ? [b.text] : []))
 
 describe('buildConops', () => {
   it('annonce le niveau OpsCon et suit les 9 sections + annexes', () => {
@@ -152,9 +152,11 @@ describe('qui fait quoi (§3)', () => {
     )
   })
 
-  it('cartes des missions : Cible en §1, état actuel en §2', () => {
-    const maps = buildConops(product, [mission]).sections.flatMap((s) => s.blocks.filter((b) => b.kind === 'missionMap').map((b) => `${s.id}:${'variant' in b ? b.variant : ''}`))
-    expect(maps).toEqual(['mission:target', 'current:current'])
+  it('cartes des missions avec leur tableau : état actuel en §2, Cible en §5', () => {
+    const maps = buildConops(product, [mission]).sections.flatMap((s) =>
+      s.blocks.filter((b) => b.kind === 'mapOrTable').map((b) => `${s.id}:${b.kind === 'mapOrTable' ? `${b.variant}:${b.rows.length}` : ''}`),
+    )
+    expect(maps).toEqual(['current:current:1', 'concept:target:3'])
   })
 })
 
@@ -165,7 +167,7 @@ describe('mode document (export Word)', () => {
   it('du texte rédigé : aucune liste à puces', () => {
     expect(doc.sections.flatMap((s) => s.blocks).filter((b) => b.kind === 'list')).toEqual([])
     expect(all).toContain('Les effets attendus se mesurent par un indicateur : Temps de commande, de 10 à 2 min.')
-    expect(all).toContain('Le produit sert la mission « Service en salle ». La carte de chaque mission montre son déroulement avec le produit.')
+    expect(all).toContain('Le produit sert la mission « Service en salle ». Son état actuel est décrit au §2 et son déroulement avec le produit au §5, carte à l’appui.')
   })
 
   it('sans les éléments hors produit : activité, acteur qui n’a que du hors produit, voisins', () => {

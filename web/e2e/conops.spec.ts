@@ -78,6 +78,15 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(conops.locator('[data-section="mission"]')).toContainText('Temps de commande : 10 → 2 (min)')
     await expect(conops.locator('[data-section="mission"]')).toContainText(`Hors produit : Encaisser — Caisse (${missionName})`)
     await expect(conops.locator('[data-section="current"]')).toContainText('Commander au comptoir (Client) : Attente de 10 minutes')
+    // Chaque mission en diagramme ou en tableau (bouton radio) : la carte
+    // Cible au §5 par défaut, le tableau des activités au choix.
+    const concept = conops.locator('[data-section="concept"]')
+    await expect(concept.locator('.conops-diagram .react-flow__node-activity')).toHaveCount(2)
+    await concept.getByRole('radio', { name: 'Tableau' }).check()
+    await expect(concept.locator('.conops-map-or-table .conops-table')).toContainText('Scanner le QR code')
+    await expect(concept.locator('.conops-diagram')).toHaveCount(0)
+    await concept.getByRole('radio', { name: 'Diagramme' }).check()
+    await expect(concept.locator('.conops-diagram')).toHaveCount(1)
     await expect(conops.locator('[data-section="environment"]')).toContainText('Scanner le QR code (Client) → Encaisser (Caisse) : Commande')
     const checklist = conops.locator('.conops-checklist')
     const score = async () => Number(/(\d+)\//.exec((await checklist.locator('h4').textContent()) ?? '')?.[1])

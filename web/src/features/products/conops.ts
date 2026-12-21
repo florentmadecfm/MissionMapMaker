@@ -36,7 +36,12 @@ export type ConopsBlock =
   // Phrase d'introduction mise en valeur (gras).
   | { kind: 'lead'; text: string }
   // Carte d'une mission (capture du diagramme) : insérée dans l'export Word.
+  // Conservé pour les versions figées antérieures (le modèle courant
+  // utilise mapOrTable).
   | { kind: 'missionMap'; missionId: string; variant: 'current' | 'target'; caption: string }
+  // Le même contenu d'une mission en tableau ou en diagramme : bouton
+  // radio dans l'onglet, les deux (carte puis tableau) dans le Word.
+  | { kind: 'mapOrTable'; missionId: string; variant: 'current' | 'target'; caption: string; headers: string[]; rows: string[][] }
   | { kind: 'paragraph'; text: string }
   | { kind: 'list'; items: string[] }
   | { kind: 'table'; headers: string[]; rows: string[][] }
@@ -151,18 +156,10 @@ function missionSection(product: Product, missions: Project[], document = false)
             kind: 'paragraph',
             text: `Le produit sert ${missions.length === 1 ? 'la mission' : `${missions.length} missions :`} ${joinFr(
               missions.map((m) => `« ${m.name} »${m.target ? '' : ' (pas encore de Cible)'}`),
-            )}. La carte de chaque mission montre son déroulement avec le produit.`,
+            )}. ${missions.length === 1 ? 'Son état actuel est décrit au §2 et son' : 'Leur état actuel est décrit au §2 et leur'} déroulement avec le produit au §5, carte à l’appui.`,
           }
         : { kind: 'list', items: missions.map((m) => (m.target ? m.name : `${m.name} (pas encore de Cible)`)) },
   )
-  for (const m of missions) {
-    blocks.push({
-      kind: 'missionMap',
-      missionId: m.id,
-      variant: m.target ? 'target' : 'current',
-      caption: `Carte de la mission « ${m.name} » — ${m.target ? 'Cible, avec le produit' : 'état actuel'}`,
-    })
-  }
 
   // Périmètre par version : ce que le produit prend en charge, et quand.
   const byVersion = new Map<string, string[]>()
@@ -220,9 +217,22 @@ function currentSection(missions: Project[], document = false): ConopsSection {
       continue
     }
     blocks.push({ kind: 'paragraph', text: `${m.actors.length} acteur(s), ${m.phases.length} phase(s), ${m.activities.length} activité(s).` })
-    blocks.push({ kind: 'missionMap', missionId: m.id, variant: 'current', caption: `Carte de la mission « ${m.name} » — état actuel` })
+    blocks.push({
+      kind: 'mapOrTable',
+      missionId: m.id,
+      variant: 'current',
+      caption: `Carte de la mission « ${m.name} » — état actuel`,
+      headers: ['Phase', 'Activité', 'Acteur', 'Irritants'],
+      rows: sortedActivities(m).map((a) => [
+        m.phases.find((p) => p.id === a.phaseId)?.name ?? '?',
+        a.name,
+        actorName(m, a),
+        a.painPoints.map((pp) => pp.text).join('\n') || '—',
+      ]),
+    })
     const measured = [...m.phases].sort((a, b) => a.order - b.order).filter((p) => p.duration || p.satisfactionScore || p.criticality)
     if (measured.length > 0) {
+      blocks.push({ kind: 'heading', text: 'Situation chiffrée' })
       blocks.push({
         kind: 'table',
         headers: ['Phase', 'Durée', 'Satisfaction', 'Criticité'],
@@ -485,7 +495,10 @@ function conceptSection(product: Product, missions: Project[], document = false)
         .map((sp) => sp.code)
         .join(', ')
     blocks.push({
-      kind: 'table',
+      kind: 'mapOrTable',
+      missionId: m.id,
+      variant: 'target',
+      caption: `Carte de la mission « ${m.name} » — Cible, avec le produit`,
       headers: ['Phase', 'Activité', 'Description', 'Acteur', 'Version', 'Exigences'],
       rows: activities.map((a) => [
         t.phases.find((p) => p.id === a.phaseId)?.name ?? '?',
@@ -744,6 +757,10 @@ export function estimatePages(doc: ConopsDocument, conops: ProductConops): numbe
     for (const b of section.blocks) {
       if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing' || b.kind === 'lead') count(b.text)
       else if (b.kind === 'missionMap') words += 150 // une carte ≈ une demi-page
+      else if (b.kind === 'mapOrTable') {
+        words += 150
+        b.rows.forEach((r) => r.forEach(count))
+      }
       else if (b.kind === 'list') b.items.forEach(count)
       else if (b.kind === 'table') b.rows.forEach((r) => r.forEach(count))
       else if (b.kind === 'field') count(conops[b.field] ?? '')

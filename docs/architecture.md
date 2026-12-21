@@ -207,8 +207,13 @@ frustrations des personas et acteurs en coulisses (§3), description,
 exigences (SSS tracées) et Cible chiffrée (§5), irritants encore présents
 dans la Cible (§8).
 
-Export Word : la carte de chaque mission y est insérée (Cible en §1,
-état actuel en §2), rendue hors écran par le même mécanisme que l'export
+Carte et tableau de chaque mission (bloc `mapOrTable`) : état actuel au
+§2 (activités, acteurs, irritants), Cible au §5 (activités, version,
+exigences). Dans l'onglet, un bouton radio « Tableau / Diagramme » montre
+l'un ou l'autre (diagramme en lecture seule, toujours à jour, molette
+laissée au défilement de la page ; dernier choix mémorisé dans le
+navigateur) ; dans le Word, la carte puis le tableau. Export Word : la
+carte est rendue hors écran par le même mécanisme que l'export
 PNG du diagramme (`exportOffscreenProjectToPng`, résolution plafonnée à
 2400 px) ; une version figée n'a pas de carte (ses missions ont pu
 changer), le document le dit à la place. « Qui fait quoi avec le

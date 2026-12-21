@@ -4072,3 +4072,41 @@ button.us-chip.chip-link:hover:not(:disabled) {
   padding-top: 1rem;
   border-top: 1px solid var(--color-border);
 }
+
+/* CONOPS : une mission en tableau ou en diagramme (bouton radio). */
+.conops-map-or-table {
+  margin: 0.5rem 0 1rem;
+}
+
+.conops-view-switch {
+  display: inline-flex;
+  gap: 1rem;
+  margin-bottom: 0.4rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 0.88rem;
+}
+
+.conops-view-switch label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+}
+
+.conops-diagram {
+  margin: 0;
+}
+
+.conops-diagram-canvas {
+  display: flex;
+  flex-direction: column;
+  height: 460px;
+}
+
+.conops-diagram figcaption {
+  margin-top: 0.3rem;
+  text-align: center;
+}
