@@ -90,7 +90,9 @@ features/
                       (MissionSpecsPanel.tsx, vue restreinte à la Cible),
                       l'export Robot Framework (RobotFrameworkExport.tsx)
                       et les versions du produit / vue CONOPS
-                      (productVersions.ts, ProductVersionsEditor.tsx)
+                      (productVersions.ts, ProductVersionsEditor.tsx), et
+                      le CONOPS du produit (conops.ts, ConopsPanel.tsx,
+                      exportConops.ts)
   specifications/   — résolution d'un point de friction (SSS + test)
   actor-view/       — vue dynamique par persona, fiche persona
   actor-missions/   — vue transverse d'un persona entre projets
@@ -141,3 +143,21 @@ dans l'ordre de livraison (`VERSION_PALETTE`, en boucle), dérivée et jamais
 stockée — étiquettes et liserés des cartes, légende du filtre, numéros de
 l'éditeur de versions, sélecteurs, cellule « Version » de l'export Excel de
 la mission.
+
+### CONOPS du produit
+
+Onglet Produit › CONOPS : un OpsCon (ISO/IEC/IEEE 29148 — comment le
+produit sera utilisé, vu par ses utilisateurs) par produit, un socle
+commun puis la variante de chaque mission liée. Tout ce qui se déduit des
+mission maps est assemblé à l'affichage (`buildConops`, conops.ts) :
+périmètre par version et exclusions (« Hors produit »), situation actuelle
+(variante Actuel : phases chiffrées, irritants), acteurs (personne ou
+système, `Actor.kind`), systèmes voisins et interfaces, concept (Cible,
+version de chaque activité, alternatives conditionnelles), impacts
+Actuel → Cible, mesures d'efficacité (KPI). Seul le contexte que les
+missions ne disent pas est saisi (`Product.conops` : problème, exclusions,
+environnement, soutien, hypothèses, risques, journal des décisions,
+validation par l'exploitant). Une liste de vérification reprend les
+bonnes pratiques ; le même modèle est exporté en Word (.docx, `docx`
+chargé à la demande).
+

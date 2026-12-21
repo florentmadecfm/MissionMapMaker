@@ -98,6 +98,12 @@ function normalizeProduct(product: Product): Product {
     pendingImpactReviewMissionIds: product.pendingImpactReviewMissionIds ?? [],
     pendingScopeReviewMissionIds: product.pendingScopeReviewMissionIds ?? [],
     versions: product.versions ?? [],
+    conops: {
+      ...product.conops,
+      assumptions: product.conops?.assumptions ?? [],
+      risks: product.conops?.risks ?? [],
+      decisions: product.conops?.decisions ?? [],
+    },
   }
 }
 

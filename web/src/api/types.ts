@@ -21,6 +21,9 @@ export interface Actor {
   // back-stage (support interne). Voir layout.ts (computeLayout) pour le
   // regroupement des lignes et la ligne de séparation, ADR-064.
   backstage?: boolean
+  // « system » : un système (logiciel, équipement, service externe), pas
+  // une personne — CONOPS du produit (acteurs vs systèmes voisins).
+  kind?: 'system'
   // Portrait/sketch de ce persona généré par IA (ADR-073), en data URL
   // ("data:image/png;base64,...") — vide tant qu'aucun n'a été généré
   // depuis la fiche persona (ActorProfileModal.tsx).
@@ -421,6 +424,34 @@ export interface Product {
   // Versions du produit, dans l'ordre de livraison (créées par
   // l'utilisateur) : référencées par id depuis Activity.productVersionId.
   versions: ProductVersion[]
+  // Contexte saisi du CONOPS (OpsCon) du produit ; le reste du document est
+  // assemblé depuis les missions liées (features/products/conops.ts).
+  conops: ProductConops
+}
+
+export interface ProductConops {
+  problem?: string
+  exclusions?: string
+  places?: string
+  regulations?: string
+  safety?: string
+  deployment?: string
+  training?: string
+  maintenance?: string
+  retirement?: string
+  assumptions: string[]
+  risks: string[]
+  decisions: ConopsDecision[]
+  validatedBy?: string
+  validatedAt?: string
+}
+
+export interface ConopsDecision {
+  id: string
+  date?: string
+  subject?: string
+  decision?: string
+  reason?: string
 }
 
 export interface ProductVersion {

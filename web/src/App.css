@@ -3760,3 +3760,145 @@ button.us-chip.chip-link:hover:not(:disabled) {
 .product-version-create-compact button {
   padding: 0.25rem 0.4rem;
 }
+
+/* Onglet CONOPS du produit (ConopsPanel.tsx) : document assemblé depuis
+   les missions, champs saisis en place, liste de vérification. */
+.conops-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.conops-header h3 {
+  margin: 0 0 0.3rem;
+}
+
+.conops-level,
+.conops-purpose {
+  margin: 0 0 0.6rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+
+.conops-purpose {
+  font-style: italic;
+}
+
+.conops-checklist ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 0.25rem 1rem;
+  font-size: 0.85rem;
+}
+
+.conops-checklist li.ok {
+  color: var(--color-success);
+}
+
+.conops-checklist li.todo {
+  color: var(--color-text);
+}
+
+.conops-hint {
+  color: var(--color-text-faint);
+  font-size: 0.78rem;
+}
+
+.conops-section h4 {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 0.9rem;
+}
+
+.conops-section p {
+  margin: 0 0 0.5rem;
+}
+
+.conops-list {
+  margin: 0 0 0.5rem;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+}
+
+.conops-missing {
+  color: var(--color-warning);
+  font-style: italic;
+  font-size: 0.85rem;
+}
+
+.conops-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 0.6rem;
+}
+
+.conops-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.conops-table th,
+.conops-table td {
+  border: 1px solid var(--color-border);
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-line;
+}
+
+.conops-table th {
+  background: var(--color-surface-muted);
+}
+
+.conops-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.4rem 0 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.conops-field textarea,
+.conops-field input {
+  font-weight: 400;
+}
+
+.conops-decision {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr 1.5fr 1.5fr auto;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+@media (max-width: 720px) {
+  .conops-decision {
+    grid-template-columns: 1fr;
+  }
+}
+
+.conops-checklist {
+  margin: 0 0 1.2rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.conops-checklist h4 {
+  margin: 0 0 0.5rem;
+}
+
+.conops-section {
+  margin-top: 1.2rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.conops-section > h3 {
+  margin: 0 0 0.2rem;
+}
