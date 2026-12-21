@@ -15,8 +15,9 @@ import {
 import '@xyflow/react/dist/style.css'
 import { api } from '../../api/client'
 import { classifyGenerationError } from '../../api/generationErrors'
-import type { Activity, Interaction, Phase, Product, Project } from '../../api/types'
+import type { Activity, Interaction, Phase, Product, ProductVersion, Project } from '../../api/types'
 import type { OpenProductItem } from '../products/traceability'
+import { ALL_VERSIONS, computeCoverage, coverageSummary, interactionRole, versionLabel } from '../products/productVersions'
 import { Spinner } from '../../components/Spinner'
 import { generateAndMerge } from '../nl-input/generateUpdate'
 import { ActorProfileModal } from '../actor-view/ActorProfileModal'
@@ -88,6 +89,12 @@ interface Props {
   // spécification liée" quand la traçabilité porte sur une AUTRE variante
   // que celle affichée (vue Actuel d'une mission qui a une Cible).
   traceHint?: string
+  // Ouvre la gestion des versions du produit (ProjectShell.tsx) — absent
+  // (pas de bouton) hors de l'onglet Diagramme d'une mission ouverte.
+  onManageVersions?: () => void
+  // Crée une version du produit depuis la fiche d'activité (champ
+  // « Version ») — voir ProjectShell.createProductVersion.
+  onCreateProductVersion?: (name: string) => Promise<ProductVersion>
 }
 
 // Retrouve le statut de comparaison (ajouté/supprimé/modifié) d'un nœud du
@@ -428,6 +435,8 @@ export function ProcessDiagram({
   onProductChange,
   onOpenProductItem,
   traceHint,
+  onManageVersions,
+  onCreateProductVersion,
 }: Props) {
   // Ensemble des ids de KPI réellement connus du produit lié — computeLayout
   // filtre Activity/Phase.kpiLinks contre cet ensemble pour le compte du
@@ -441,6 +450,18 @@ export function ProcessDiagram({
   // ou sans équivalent ici (voir resolveFocusNodeIds ci-dessus), auquel
   // cas rien dans ce panneau ne doit changer d'apparence.
   const focusNodeIds = useMemo(() => resolveFocusNodeIds(focusedDiff, nodes, edges), [focusedDiff, nodes, edges])
+  // Filtre « Version » (vue CONOPS du produit, productVersions.ts) : sur la
+  // Cible d'une mission liée à un produit, ce que le produit prend en
+  // charge à la version choisie (ou à toutes), le reste du processus
+  // estompé, ses interfaces surlignées. Recalculé à chaque rendu depuis
+  // les versions du produit : un renommage ou un réordonnancement se voit
+  // aussitôt. '' : désactivé.
+  const [versionFilter, setVersionFilter] = useState('')
+  const versionsAvailable = isTargetActive && !!product && !diff
+  const coverage = useMemo(
+    () => (versionsAvailable && product ? computeCoverage(project, product.versions, versionFilter) : null),
+    [versionsAvailable, product, project, versionFilter],
+  )
   // Nœuds effectivement passés à <ReactFlow> ci-dessous : identiques à
   // `nodes` hors comparaison (diff absent) et hors sélection (focusNodeIds
   // absent), sinon chaque nœud concerné reçoit son statut dans
@@ -453,6 +474,13 @@ export function ProcessDiagram({
   // ligne de synthèse des points de friction... restent des éléments de
   // fond, sans rapport avec la comparaison.
   const displayNodes = useMemo(() => {
+    if (coverage) {
+      return nodes.map((n) =>
+        n.type === 'activity'
+          ? { ...n, data: { ...n.data, versionStatus: coverage.status.get(n.id), versionName: coverage.versionName.get(n.id) } }
+          : n,
+      )
+    }
     if (!diff && !focusNodeIds) return nodes
     // Une interaction sélectionnée n'a pas de "nœud" propre : ses deux
     // extrémités (focusNodeIds) sont seulement ÉPARGNÉES par l'estompage
@@ -475,7 +503,7 @@ export function ProcessDiagram({
         data: { ...n.data, ...(status ? { diffStatus: status } : {}), ...(selection ? { diffSelection: selection } : {}) },
       }
     })
-  }, [nodes, diff, focusNodeIds, focusedDiff])
+  }, [nodes, diff, focusNodeIds, focusedDiff, coverage])
   // `<ReactFlow nodes={...}>` DOIT être accompagné d'un onNodesChange dès
   // que le glisser-déposer de nœud est activé (nodesConnectable/draggable
   // ci-dessous) : React Flow suit en interne des informations que ce
@@ -988,6 +1016,38 @@ export function ProcessDiagram({
           </button>
         </div>
       )}
+      {versionsAvailable && product && (
+        <div className="diagram-version-bar">
+          <label>
+            Version
+            <select
+              aria-label="Version du produit affichée"
+              value={coverage ? versionFilter : ''}
+              onChange={(e) => setVersionFilter(e.target.value)}
+            >
+              <option value="">— (tout le processus)</option>
+              {product.versions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {versionLabel(v)}
+                </option>
+              ))}
+              {product.versions.length > 0 && <option value={ALL_VERSIONS}>Toutes les versions</option>}
+            </select>
+          </label>
+          {onManageVersions && (
+            <button type="button" onClick={onManageVersions}>
+              Gérer les versions…
+            </button>
+          )}
+          <span className="diagram-version-summary" aria-live="polite">
+            {coverage
+              ? coverageSummary(coverage)
+              : product.versions.length === 0
+                ? 'Créez les versions du produit pour voir ce qu’il prend en charge du processus à chacune.'
+                : 'Choisissez une version pour voir ce que le produit prend en charge du processus.'}
+          </span>
+        </div>
+      )}
       <div className="process-diagram">
         {/* Défini une fois, référencé par les styles/markers des flèches
             ci-dessus : dégradé par flèche (couleur départ -> arrivée) et un
@@ -1031,6 +1091,7 @@ export function ProcessDiagram({
               e,
               diff?.interactions.get(e.id),
               focusNodeIds ? (focusedDiff?.kind === 'interaction' && e.id === focusedDiff.id ? 'focused' : 'dimmed') : undefined,
+              coverage ? interactionRole(coverage, { id: e.id, fromActivityId: e.source, toActivityId: e.target }) : undefined,
             ),
           )}
           nodeTypes={nodeTypes}
@@ -1081,6 +1142,7 @@ export function ProcessDiagram({
           onProductChange={onProductChange}
           onOpenProductItem={onOpenProductItem}
           traceHint={traceHint}
+          onCreateProductVersion={onCreateProductVersion}
         />
       )}
       {selectedPhaseId && (

@@ -1980,6 +1980,49 @@ button.activity-link:hover:not(:disabled) {
   margin-bottom: 0.5rem;
 }
 
+/* Versions du produit (ProductVersionsEditor.tsx) : liste ordonnée,
+   renommage en place, ordre de livraison modifiable. */
+.product-versions-hint {
+  margin: 0 0 0.6rem;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.product-version-list {
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.product-version-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.product-version-rank {
+  flex: 0 0 1.5rem;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-faint);
+}
+
+.product-version-list input {
+  flex: 1;
+  min-width: 0;
+}
+
+.product-version-list .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem 0.4rem;
+}
+
 /* Export Robot Framework et connecteur vers le projet de tests
    (RobotFrameworkExport.tsx), sous la barre d'export Excel — carte
    standard des sections de l'éditeur (.editor section). */
@@ -3660,4 +3703,17 @@ button.us-chip.chip-link:hover:not(:disabled) {
   padding: 0.6rem 0.7rem;
   border-radius: var(--radius-sm);
   resize: vertical;
+}
+
+/* Champ « Version » de la fiche d'activité (ProductVersionField.tsx). */
+.product-version-field {
+  margin: 0.4rem 0 0.9rem;
+}
+
+.product-version-field select {
+  width: 100%;
+}
+
+.product-version-field .item-add {
+  margin-top: 0.4rem;
 }

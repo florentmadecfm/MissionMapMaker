@@ -4,6 +4,7 @@ import type { Product, Project } from '../../api/types'
 import { formatKpiValue } from '../products/kpiTree'
 import { TraceChip } from '../products/TraceChip'
 import { type OpenProductItem, traceForSpecIds } from '../products/traceability'
+import { awaitsSpecification } from '../products/productVersions'
 
 interface Props {
   project: Project
@@ -82,7 +83,8 @@ export function ActorDetail({ project, actorId, product, onOpenProductItem, trac
       !project.interactions.some((i) => i.fromActivityId === act.id) &&
       !project.interactions.some((i) => i.toActivityId === act.id),
   ).length
-  const noSpecCount = actorActivities.filter((act) => act.traceLinks.length === 0).length
+  // « Hors produit » (vue CONOPS) : pas de spécification attendue.
+  const noSpecCount = actorActivities.filter(awaitsSpecification).length
   // Une activité "sans test" a au moins une spécification liée, mais
   // aucune d'elles n'est vérifiée par un scénario de test — distinct de
   // noSpecCount, qui n'a même pas de spécification à tester. Lu depuis le

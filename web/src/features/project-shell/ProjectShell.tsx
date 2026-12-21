@@ -38,6 +38,9 @@ import { ProjectEditor } from './ProjectEditor'
 import { VariantComparisonScreen } from './VariantComparisonScreen'
 import { VariantToggle } from './VariantToggle'
 import { VersionHistoryModal } from './VersionHistoryModal'
+import { ProductVersionsModal } from '../products/ProductVersionsModal'
+import { addVersion, clearVersionFromProject, versionUsage } from '../products/productVersions'
+import { clearVersionInMissions, loadMissions } from '../products/versionMissions'
 
 // 'specs' : SSS, User Stories et tests du produit restreints à la Cible
 // de la mission ouverte (MissionSpecsPanel.tsx).
@@ -119,6 +122,8 @@ export function ProjectShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(loadSidebarCollapsed)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  // « Gérer les versions… » du diagramme (versions du produit lié).
+  const [versionsOpen, setVersionsOpen] = useState(false)
   // Visite guidée (voir WELCOME_TOUR_SEEN_KEY ci-dessus) : initialisée à
   // l'inverse de "déjà vue" — s'ouvre donc seule au tout premier chargement
   // de l'app sur ce navigateur, sans attendre un effet après montage.
@@ -786,6 +791,35 @@ export function ProjectShell() {
     setProject(updated)
   }
 
+  // Versions du produit gérées depuis le diagramme (« Gérer les
+  // versions… ») : la mission ouverte est prise dans l'état du shell (plus
+  // récent que le serveur) et nettoyée via sa sauvegarde automatique ; les
+  // autres missions liées sont relues puis enregistrées directement.
+  function otherLinkedMissionIds(productId: string): string[] {
+    return summaries.filter((s) => s.productId === productId && s.id !== projectRef.current?.id).map((s) => s.id)
+  }
+  async function linkedMissionsVersionUsage(productId: string, versionId: string) {
+    const open = projectRef.current?.productId === productId ? [projectRef.current] : []
+    return versionUsage([...open, ...(await loadMissions(otherLinkedMissionIds(productId)))], versionId)
+  }
+  // Version créée depuis la fiche d'activité : ajoutée au produit RELU
+  // juste avant (une génération ou l'écran Produits ont pu le modifier
+  // depuis le dernier rafraîchissement), pour ne rien écraser.
+  async function createProductVersion(productId: string, name: string) {
+    const { product: updated, version } = addVersion(await api.getProduct(productId), name)
+    await api.saveProduct(updated)
+    refreshProducts()
+    return version
+  }
+  async function clearVersionInLinkedMissions(productId: string, versionId: string) {
+    const open = projectRef.current
+    if (open && open.productId === productId) {
+      const cleared = clearVersionFromProject(open, versionId)
+      if (cleared !== open) handleComparisonChange(cleared)
+    }
+    await clearVersionInMissions(otherLinkedMissionIds(productId), versionId)
+  }
+
   // Le fournisseur de génération enveloppe tout le shell sans en
   // réindenter le contenu (diff lisible) : les écrans Produits et l'onglet
   // de mission y lancent leurs générations et en suivent l'état.
@@ -1127,8 +1161,21 @@ export function ProjectShell() {
                   onProductChange={handleProductChange}
                   onOpenProductItem={openProductItem}
                   traceHint={traceHint}
+                  onManageVersions={tourOpen ? undefined : () => setVersionsOpen(true)}
+                  onCreateProductVersion={
+                    tourOpen || !project.productId ? undefined : (name) => createProductVersion(project.productId!, name)
+                  }
                 />
               </DiagramErrorBoundary>
+            )}
+            {versionsOpen && currentProduct && (
+              <ProductVersionsModal
+                product={currentProduct}
+                onSaved={refreshProducts}
+                getUsage={(versionId) => linkedMissionsVersionUsage(currentProduct.id, versionId)}
+                clearMissions={(versionId) => clearVersionInLinkedMissions(currentProduct.id, versionId)}
+                onClose={() => setVersionsOpen(false)}
+              />
             )}
             {tab === 'acteur' && (
               <ActorView

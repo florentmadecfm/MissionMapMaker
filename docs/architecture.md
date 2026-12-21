@@ -87,8 +87,10 @@ features/
                       exécutée en tâche de fond par le shell
                       (specGeneration.ts) ; aussi
                       l'onglet de mission « Spécifications et VV »
-                      (MissionSpecsPanel.tsx, vue restreinte à la Cible) et
+                      (MissionSpecsPanel.tsx, vue restreinte à la Cible),
                       l'export Robot Framework (RobotFrameworkExport.tsx)
+                      et les versions du produit / vue CONOPS
+                      (productVersions.ts, ProductVersionsEditor.tsx)
   specifications/   — résolution d'un point de friction (SSS + test)
   actor-view/       — vue dynamique par persona, fiche persona
   actor-missions/   — vue transverse d'un persona entre projets
@@ -113,3 +115,18 @@ porte une seconde version — la cible — des mêmes 6 collections : une copie
 indépendante complète qui reste partie de la même mission plutôt qu'un
 second `Project` séparé. Détail exact des champs :
 `internal/domain/project.go`.
+
+### Versions du produit et vue CONOPS
+
+`Product.versions` (`[{id, name}]`, dans l'ordre de livraison, créées par
+l'utilisateur) et `Activity.productVersionId` (Cible) situent chaque
+activité du processus global par rapport au produit : prise en charge à
+partir d'une version, « Hors produit » (`out-of-product`), ou non précisée
+(absent). Les activités référencent les versions par id : renommer ou
+réordonner une version se répercute partout sans rien réécrire ; la
+supprimer remet ses activités à « non précisée » dans toutes les missions
+liées. Rien de dérivé n'est stocké : le filtre « Version » du diagramme
+(périmètre du produit à une version, interfaces = interactions qui
+franchissent sa frontière, synthèse) est recalculé à l'affichage
+(`productVersions.ts`). La génération des SSS ignore les activités « Hors
+produit » ; l'export/import Excel de la mission porte la version par nom.

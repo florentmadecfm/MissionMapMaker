@@ -749,6 +749,93 @@
   opacity: 0.3;
 }
 
+/* Filtre « Version » du diagramme (vue CONOPS, productVersions.ts) : ce
+   que le produit prend en charge à la version affichée reste net et porte
+   un liseré de marque ; le reste du processus s'estompe sans disparaître
+   (on voit où le produit s'insère). Badge dans la carte, sous le titre
+   (les bords portent les points d'accroche des liens). */
+.activity-card.activity-card-version-covered {
+  box-shadow: 0 0 0 3px var(--color-primary-border), var(--shadow-md);
+}
+
+.activity-card.activity-card-version-later {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.activity-card.activity-card-version-out {
+  opacity: 0.35;
+  filter: grayscale(0.8);
+  border-style: dashed;
+}
+
+.activity-card.activity-card-version-unset {
+  opacity: 0.6;
+  border-style: dotted;
+}
+
+.activity-card-version-badge {
+  display: inline-block;
+  margin-top: 0.25rem;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.activity-card-version-badge-covered {
+  background: var(--color-primary-gradient);
+  color: var(--color-on-accent);
+}
+
+.activity-card-version-badge-later {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border-strong);
+}
+
+.activity-card-version-badge-out {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.activity-card-version-badge-unset {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.react-flow__edge.diagram-edge-product-interface .react-flow__edge-text {
+  font-weight: 700;
+}
+
+/* Barre du filtre « Version » au-dessus du diagramme. */
+.diagram-version-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+}
+
+.diagram-version-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.diagram-version-summary {
+  flex: 1;
+  min-width: 220px;
+  color: var(--color-text-muted);
+}
+
 .lane-node.diff-selection-focused {
   box-shadow: 0 0 0 3px #2563eb, 0 0 0 8px rgba(37, 99, 235, 0.22);
   z-index: 5;

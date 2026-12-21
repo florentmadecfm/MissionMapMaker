@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { PainPoint, Product, Project } from '../../api/types'
+import type { Activity, PainPoint, Product, ProductVersion, Project } from '../../api/types'
 import { formatUserStoryGherkin } from '../products/gherkin'
 import { KpiLinksSection } from '../products/KpiLinksSection'
+import { ProductVersionField } from '../products/ProductVersionField'
 import { TraceChip } from '../products/TraceChip'
 import { type OpenProductItem, traceForSpecIds } from '../products/traceability'
 import { PainPointSolutionsModal } from './PainPointSolutionsModal'
@@ -31,6 +32,9 @@ interface Props {
   // Remplace "aucune spécification liée" quand la traçabilité porte sur
   // l'autre variante (voir ProcessDiagram.tsx).
   traceHint?: string
+  // Crée une version du produit depuis le champ « Version » (voir
+  // ProductVersionField.tsx) — absent : création impossible ici.
+  onCreateProductVersion?: (name: string) => Promise<ProductVersion>
 }
 
 const SPEC_TYPE_LABELS: Record<string, string> = {
@@ -67,6 +71,7 @@ export function ActivityDetailModal({
   onProductChange,
   onOpenProductItem,
   traceHint,
+  onCreateProductVersion,
 }: Props) {
   const [newPainPoint, setNewPainPoint] = useState('')
   const [knownPainPointId, setKnownPainPointId] = useState('')
@@ -142,6 +147,21 @@ export function ActivityDetailModal({
     })
   }
 
+  // Version du produit (vue CONOPS) : undefined retire le champ (non
+  // précisée) plutôt que d'enregistrer une chaîne vide.
+  function updateVersion(versionId: string | undefined) {
+    if (!activity) return
+    const withVersion = (a: Activity): Activity => {
+      if (versionId) return { ...a, productVersionId: versionId }
+      const { productVersionId: _removed, ...rest } = a
+      return rest
+    }
+    onChange({
+      ...project,
+      activities: project.activities.map((a) => (a.id === activity.id ? withVersion(a) : a)),
+    })
+  }
+
   const phase = project.phases.find((p) => p.id === activity.phaseId)
 
   // SSS tracées par cette activité, leurs User Stories Gherkin et leurs
@@ -167,6 +187,18 @@ export function ActivityDetailModal({
           {actor?.name ?? '(persona supprimé)'} · {phase?.name ?? '(phase supprimée)'}
         </p>
         {activity.description && <p className="activity-detail-meta">{activity.description}</p>}
+
+        {/* Place de l'activité dans le CONOPS du produit — Cible seulement,
+            comme la traçabilité (le filtre « Version » du diagramme s'en
+            sert). */}
+        {isTargetActive && product && (
+          <ProductVersionField
+            versions={product.versions}
+            value={activity.productVersionId}
+            onChange={updateVersion}
+            onCreateVersion={onCreateProductVersion}
+          />
+        )}
 
         <h3>Points de friction</h3>
         {activity.painPoints.length === 0 ? (

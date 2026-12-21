@@ -93,6 +93,7 @@ export function ExportImportMenu({ project, product, onProductChange, linkedMiss
           specifications: result.specifications,
           testScenarios: result.testScenarios,
           userStories: result.userStories,
+          versions: result.versions,
         })
       }
     } catch (err) {

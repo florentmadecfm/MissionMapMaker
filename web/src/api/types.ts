@@ -122,6 +122,12 @@ export interface Activity {
   // cette activité permet de mesurer (Phase 3 du plan Produit/Vision/
   // KPI) — voir KpiLinksSection.tsx.
   kpiLinks: string[]
+  // Place de l'activité dans le CONOPS du produit associé (Cible) : id
+  // d'une Product.versions[] à partir de laquelle le produit la prend en
+  // charge, OUT_OF_PRODUCT (« Hors produit ») ou absent (non précisée) —
+  // voir productVersions.ts. Par id : renommer ou réordonner une version
+  // se répercute partout.
+  productVersionId?: string
 }
 
 export interface PainPoint {
@@ -412,6 +418,14 @@ export interface Product {
   // les suites générées (internal/robot). Absent tant qu'aucun dossier n'a
   // été choisi.
   robotFrameworkDir?: string
+  // Versions du produit, dans l'ordre de livraison (créées par
+  // l'utilisateur) : référencées par id depuis Activity.productVersionId.
+  versions: ProductVersion[]
+}
+
+export interface ProductVersion {
+  id: string
+  name: string
 }
 
 // Compte rendu d'un envoi vers le projet Robot Framework (robot.SyncReport).

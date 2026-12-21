@@ -6,6 +6,7 @@ import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
 import { exportSpecsToExcel } from './exportSpecs'
 import { RobotFrameworkExport } from './RobotFrameworkExport'
 import type { ProductCollections } from './specPipeline'
+import { awaitsSpecification, OUT_OF_PRODUCT } from './productVersions'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
 import { mergeScoped, type SpecVVItemKind, userStoriesCountLabel, userStoriesCountTitle } from './traceability'
@@ -119,7 +120,8 @@ export function MissionSpecsPanel({
     activity,
   }))
   const rowsBySpec = rowsBySpecOf(activityRows)
-  const untracedCount = activityRows.filter((r) => r.activity.traceLinks.length === 0).length
+  const untracedCount = activityRows.filter((r) => awaitsSpecification(r.activity)).length
+  const outOfProductCount = activityRows.filter((r) => r.activity.productVersionId === OUT_OF_PRODUCT).length
 
   // Vue restreinte à la mission : spécifications tracées par sa Cible (ou
   // ajoutées ici), puis leurs User Stories et leurs tests.
@@ -285,7 +287,9 @@ export function MissionSpecsPanel({
               </button>
             </div>
             {untracedCount === 0 && activityRows.length > 0 && (
-              <p className="generate-info">Toutes les activités de la Cible ont déjà une spécification liée.</p>
+              <p className="generate-info">
+                Toutes les activités de la Cible ont déjà une spécification liée{outOfProductCount > 0 ? ` (${outOfProductCount} hors produit, sans spécification à générer)` : ''}.
+              </p>
             )}
             {activityRows.length === 0 && <p className="nl-hint">La Cible de cette mission n'a pas encore d'activité.</p>}
             <SpecificationList

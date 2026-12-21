@@ -1,6 +1,12 @@
 import { MarkerType, type Edge } from '@xyflow/react'
+import type { InteractionRole } from '../products/productVersions'
 import type { DiffSelection, DiffStatus } from '../project-shell/missionDiff'
 import type { LayoutEdge } from './layout'
+
+// Fond du libellé d'une interface du produit (filtre « Version ») : même
+// jaune de marque que --color-primary-bg, l'information échangée à la
+// frontière du produit ressort sans ouvrir la flèche.
+const INTERFACE_LABEL_BG = '#fdf7c7'
 
 // Fond du chip de libellé selon le statut de comparaison (voir
 // VariantComparisonScreen.tsx/missionDiff.ts) — absent (undefined) hors
@@ -80,8 +86,17 @@ function edgeLabel(e: LayoutEdge): string {
 // liste détaillée (DiffList.tsx, ADR-082) — 'focused' sur la flèche
 // désignée (trait renforcé), 'dimmed' sur toutes les autres (opacité
 // réduite, pour qu'elle ressorte sans ambiguïté).
-export function toFlowEdge(e: LayoutEdge, diffStatus?: DiffStatus, selection?: DiffSelection): Edge {
-  const className = [diffStatus && `diagram-edge-diff-${diffStatus}`, selection && `diagram-edge-selection-${selection}`]
+//
+// productRole (optionnel) : filtre « Version » du diagramme (vue CONOPS,
+// voir productVersions.ts) — une interface du produit est renforcée, un
+// échange qui ne le concerne pas est atténué, un échange interne garde
+// son rendu habituel.
+export function toFlowEdge(e: LayoutEdge, diffStatus?: DiffStatus, selection?: DiffSelection, productRole?: InteractionRole): Edge {
+  const className = [
+    diffStatus && `diagram-edge-diff-${diffStatus}`,
+    selection && `diagram-edge-selection-${selection}`,
+    productRole && `diagram-edge-product-${productRole}`,
+  ]
     .filter(Boolean)
     .join(' ')
   return {
@@ -103,9 +118,9 @@ export function toFlowEdge(e: LayoutEdge, diffStatus?: DiffStatus, selection?: D
     // titre d'interaction "fantôme".
     style: {
       stroke: `url(#${gradientId(e.id)})`,
-      strokeWidth: selection === 'focused' ? 4 : diffStatus ? 3 : 2,
+      strokeWidth: selection === 'focused' || productRole === 'interface' ? 4 : diffStatus ? 3 : 2,
       strokeDasharray: e.condition ? '6 4' : diffStatus === 'removed' ? '3 3' : undefined,
-      opacity: selection === 'dimmed' ? 0.25 : undefined,
+      opacity: selection === 'dimmed' ? 0.25 : productRole === 'outside' ? 0.2 : undefined,
     },
     // Point de départ : petit disque plein dans la couleur du persona
     // source. Pointe d'arrivée : flèche pleine dans la couleur du persona
@@ -113,7 +128,10 @@ export function toFlowEdge(e: LayoutEdge, diffStatus?: DiffStatus, selection?: D
     markerStart: dotMarkerId(e.sourceColor),
     markerEnd: { type: MarkerType.ArrowClosed, color: e.targetColor, width: 18, height: 18 },
     labelStyle: { fontSize: 11, fontWeight: 600, fill: 'var(--color-text)' },
-    labelBgStyle: { fill: diffStatus ? DIFF_LABEL_BG[diffStatus] : '#ffffff', fillOpacity: 0.92 },
+    labelBgStyle: {
+      fill: diffStatus ? DIFF_LABEL_BG[diffStatus] : productRole === 'interface' ? INTERFACE_LABEL_BG : '#ffffff',
+      fillOpacity: 0.92,
+    },
     labelBgPadding: [5, 3],
     labelBgBorderRadius: 4,
   }
