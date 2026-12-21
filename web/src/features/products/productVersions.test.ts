@@ -12,8 +12,11 @@ import {
   nextVersionName,
   removeVersion,
   renameVersion,
+  versionColor,
+  versionColorOf,
   versionState,
   versionUsage,
+  VERSION_PALETTE,
 } from './productVersions'
 
 const versions = [
@@ -101,3 +104,38 @@ describe('gestion des versions', () => {
     expect(clearVersionFromProject(other, 'v1')).toBe(other)
   })
 })
+
+describe('code couleur par numéro de version', () => {
+  it('suit le rang de la version, en boucle au-delà de la palette', () => {
+    expect(versionColor(0)).toBe(VERSION_PALETTE[0])
+    expect(versionColor(1)).toBe(VERSION_PALETTE[1])
+    expect(versionColor(VERSION_PALETTE.length)).toBe(VERSION_PALETTE[0])
+  })
+
+  it('couleur d’une activité : celle de sa version, rien hors produit ou non précisée ; réordonner change la couleur', () => {
+    expect(versionColorOf(act('a', 'v2'), versions)).toBe(VERSION_PALETTE[1])
+    expect(versionColorOf(act('a', OUT_OF_PRODUCT), versions)).toBeNull()
+    expect(versionColorOf(act('a'), versions)).toBeNull()
+    expect(versionColorOf(act('a', 'v2'), [versions[1], versions[0]])).toBe(VERSION_PALETTE[0])
+  })
+
+  it('pastel nuancé : teintes toutes distinctes, encre foncée lisible sur son pastel', () => {
+    expect(new Set(VERSION_PALETTE.map((c) => c.fill)).size).toBe(VERSION_PALETTE.length)
+    // Luminance relative (WCAG) : le texte (encre) contraste au moins 4.5:1
+    // sur le fond pastel de la même version.
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for (const { fill, ink } of VERSION_PALETTE) {
+      const contrast = (lum(fill) + 0.05) / (lum(ink) + 0.05)
+      expect(contrast, `${ink} sur ${fill}`).toBeGreaterThanOrEqual(4.5)
+      // Pastel : clair (luminance haute), donc doux en surface.
+      expect(lum(fill), fill).toBeGreaterThan(0.6)
+    }
+  })
+})
+

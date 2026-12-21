@@ -1435,6 +1435,26 @@
   flex-shrink: 0;
 }
 
+/* Colonne « Version » du produit (vue CONOPS) des activités — même largeur
+   pour l'en-tête, le sélecteur et la saisie d'une nouvelle version
+   (ProductVersionSelect, ProductVersionField.tsx). */
+.col-headers .col-version {
+  width: 9rem;
+  flex-shrink: 0;
+}
+
+.editor li select.activity-version-select,
+.editor li .product-version-create-compact {
+  flex: 0 0 9rem;
+  /* Sans quoi la largeur intrinsèque du champ de saisie élargit la
+     cellule et écrase les autres colonnes (constaté en capture). */
+  min-width: 0;
+}
+
+.editor li .product-version-create-compact input {
+  width: 0;
+}
+
 .col-arrow-spacer {
   width: 1.2rem;
   flex-shrink: 0;
@@ -2005,10 +2025,15 @@ button.activity-link:hover:not(:disabled) {
 
 .product-version-rank {
   flex: 0 0 1.5rem;
+  height: 1.5rem;
+  line-height: 1.5rem;
+  border-radius: 50%;
   text-align: center;
   font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--color-text-faint);
+  font-weight: 700;
+  /* Code couleur de la version (pastel + encre, voir versionColorStyle). */
+  background: var(--version-fill);
+  color: var(--version-ink);
 }
 
 .product-version-list input {
@@ -3705,7 +3730,8 @@ button.us-chip.chip-link:hover:not(:disabled) {
   resize: vertical;
 }
 
-/* Champ « Version » de la fiche d'activité (ProductVersionField.tsx). */
+/* Champ « Version » de la fiche d'activité (ProductVersionField.tsx) et
+   saisie d'une nouvelle version (aussi en cellule de tableau, compacte). */
 .product-version-field {
   margin: 0.4rem 0 0.9rem;
 }
@@ -3714,6 +3740,23 @@ button.us-chip.chip-link:hover:not(:disabled) {
   width: 100%;
 }
 
-.product-version-field .item-add {
-  margin-top: 0.4rem;
+.product-version-create {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.product-version-create input {
+  flex: 1;
+  min-width: 0;
+}
+
+.product-version-create-compact {
+  flex-wrap: nowrap;
+  gap: 0.2rem;
+}
+
+.product-version-create-compact button {
+  padding: 0.25rem 0.4rem;
 }

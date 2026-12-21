@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import type { Activity, Actor, Criticality, Interaction, Phase, Project } from '../../api/types'
+import type { Activity, Actor, Criticality, Interaction, Phase, Product, ProductVersion, Project } from '../../api/types'
 import { ListFilterInput } from '../../components/ListFilterInput'
+import { ProductVersionSelect } from '../products/ProductVersionField'
 
 function newId(prefix: string) {
   return `${prefix}_${crypto.randomUUID().slice(0, 8)}`
@@ -35,11 +36,21 @@ function suggestionsFor<T>(items: T[], fields: (item: T) => string[]): string[] 
 interface Props {
   project: Project
   onChange: (project: Project) => void
+  // Produit associé à la mission (versions du produit) — absent si aucun.
+  product?: Product | null
+  // Colonne « Version » des activités (vue CONOPS) : seulement sur la
+  // Cible, comme dans le diagramme (la place du produit dans le processus
+  // porte sur la Cible).
+  showProductVersion?: boolean
+  // Crée une version du produit depuis le tableau (voir
+  // ProjectShell.createProductVersion) — absent : pas de création ici.
+  onCreateProductVersion?: (name: string) => Promise<ProductVersion>
 }
 
 // Sauvegarde automatique (ProjectShell.tsx) : cet onglet ne persiste plus
 // lui-même, il se contente de remonter chaque changement via onChange.
-export function ProjectEditor({ project, onChange }: Props) {
+export function ProjectEditor({ project, onChange, product, showProductVersion = false, onCreateProductVersion }: Props) {
+  const versionColumn = showProductVersion && !!product
   const [actorFilter, setActorFilter] = useState('')
   const [phaseFilter, setPhaseFilter] = useState('')
   const [activityFilter, setActivityFilter] = useState('')
@@ -184,6 +195,21 @@ export function ProjectEditor({ project, onChange }: Props) {
     onChange({
       ...project,
       activities: project.activities.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+    })
+  }
+
+  // Version du produit (vue CONOPS) — même règle que la fiche d'activité
+  // du diagramme : « non précisée » retire le champ plutôt que d'écrire une
+  // chaîne vide.
+  function updateActivityVersion(id: string, versionId: string | undefined) {
+    onChange({
+      ...project,
+      activities: project.activities.map((a) => {
+        if (a.id !== id) return a
+        if (versionId) return { ...a, productVersionId: versionId }
+        const { productVersionId: _removed, ...rest } = a
+        return rest
+      }),
     })
   }
 
@@ -504,6 +530,12 @@ export function ProjectEditor({ project, onChange }: Props) {
 
       <section>
         <h2>Activités</h2>
+        {product && !showProductVersion && (
+          <p className="nl-hint">
+            La colonne « Version » du produit s'affiche en vue <strong>Cible</strong> : la place du produit dans le
+            processus porte sur la Cible, comme dans le diagramme.
+          </p>
+        )}
         {project.activities.length > FILTER_THRESHOLD && (
           <ListFilterInput
             value={activityFilter}
@@ -519,6 +551,7 @@ export function ProjectEditor({ project, onChange }: Props) {
           <span className="col-duration">Durée</span>
           <span className="col-satisfaction">Satisfaction</span>
           <span className="col-criticality">Criticité</span>
+          {versionColumn && <span className="col-version">Version</span>}
           {/* Voir le commentaire équivalent dans la section Phases
               ci-dessus : même correction d'alignement. */}
           <button type="button" className="danger col-headers-ghost" aria-hidden="true" tabIndex={-1}>
@@ -583,6 +616,19 @@ export function ProjectEditor({ project, onChange }: Props) {
                 <option value="moyen">Moyen</option>
                 <option value="faible">Faible</option>
               </select>
+              {/* Version du produit (vue CONOPS) : mêmes choix que la fiche
+                  d'activité du diagramme, création « + Nouvelle version… »
+                  comprise — les deux écrans écrivent le même champ. */}
+              {versionColumn && product && (
+                <ProductVersionSelect
+                  compact
+                  versions={product.versions}
+                  value={act.productVersionId}
+                  onChange={(versionId) => updateActivityVersion(act.id, versionId)}
+                  onCreateVersion={onCreateProductVersion}
+                  ariaLabel={`Version de ${act.name}`}
+                />
+              )}
               <button type="button" className="danger" onClick={() => removeActivity(act.id, act.name)}>
                 supprimer
               </button>

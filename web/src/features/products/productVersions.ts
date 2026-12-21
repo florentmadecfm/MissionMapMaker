@@ -41,6 +41,65 @@ export function versionLabel(version: ProductVersion): string {
   return version.name.trim() || '(sans nom)'
 }
 
+export const OUT_OF_PRODUCT_LABEL = 'Hors produit'
+
+// Code couleur par numéro de version (demandes utilisateur : « un code
+// couleur par numéro de version », puis « des couleurs plus pastel, plus
+// jolies, mais qu'on nuance bien »). La couleur suit le RANG de la version
+// dans l'ordre de livraison — V1 = 1re couleur, V2 = 2e… —, en boucle
+// au-delà de la palette. Dérivée, jamais stockée : réordonner les versions
+// réattribue les couleurs par numéro, sans rien réécrire.
+//
+// Deux tons de la même teinte par version : `fill`, pastel, pour les
+// SURFACES (fond d'étiquette, halo de carte, pastille, cellule Excel) ;
+// `ink`, foncé, pour le TEXTE et les traits fins — un pastel seul ne se lit
+// pas en texte, et une teinte vive seule n'est pas douce. Teintes espacées
+// sur le cercle chromatique (les cinq premières les plus éloignées), aucune
+// jaune (réservé à la sélection et aux interfaces du filtre) ni grise
+// (« Hors produit »).
+export interface VersionColor {
+  fill: string
+  ink: string
+}
+
+export const VERSION_PALETTE: VersionColor[] = [
+  { fill: '#c7dbff', ink: '#1e40af' }, // bleu ciel
+  { fill: '#ffd9bf', ink: '#9a3412' }, // pêche
+  { fill: '#c3ecd4', ink: '#065f46' }, // menthe
+  { fill: '#ded0ff', ink: '#5b21b6' }, // lavande
+  { fill: '#ffcfe2', ink: '#9d174d' }, // rose
+  { fill: '#beecf2', ink: '#155e75' }, // turquoise
+  { fill: '#e0f0b8', ink: '#3f6212' }, // anis
+  { fill: '#ffc9c4', ink: '#991b1b' }, // corail
+]
+
+export function versionColor(index: number): VersionColor {
+  const n = VERSION_PALETTE.length
+  return VERSION_PALETTE[((index % n) + n) % n]
+}
+
+// Couleur de la version d'une activité — null si non précisée ou hors
+// produit (pas de numéro de version).
+export function versionColorOf(activity: Pick<Activity, 'productVersionId'>, versions: ProductVersion[]): VersionColor | null {
+  const state = versionState(activity, versions)
+  return state.kind === 'version' ? versionColor(state.index) : null
+}
+
+// Variables CSS d'une couleur de version (styles des cartes, pastilles,
+// numéros…).
+export function versionColorStyle(color: VersionColor): Record<string, string> {
+  return { '--version-fill': color.fill, '--version-ink': color.ink }
+}
+
+// Étiquette de version d'une activité, la même partout où elle apparaît
+// (cartes du diagramme et leurs exports PNG, exports Excel) : nom de la
+// version, « Hors produit », ou null (non précisée, ou version disparue).
+export function versionTagOf(activity: Pick<Activity, 'productVersionId'>, versions: ProductVersion[]): string | null {
+  const state = versionState(activity, versions)
+  if (state.kind === 'out') return OUT_OF_PRODUCT_LABEL
+  return state.kind === 'version' ? versionLabel(state.version) : null
+}
+
 // Filtre du diagramme : '' (désactivé), ALL_VERSIONS, ou l'id de la
 // version « à l'instant t » (ce qui est pris en charge jusqu'à elle).
 export const ALL_VERSIONS = 'all'

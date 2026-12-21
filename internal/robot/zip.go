@@ -64,6 +64,7 @@ func readme(e Export, now time.Time) string {
 		"  robot --dryrun .        vérifie la syntaxe sans rien exécuter",
 		"  robot .                 exécute tous les tests",
 		"  robot --include vv .    seulement les tests V&V (ou --include bdd, --include SSS-001...)",
+		"  robot --include \"version:V1\" .   les tests de ce que prend en charge la version V1 du produit",
 		"",
 		"MISES À JOUR",
 		"- Les fichiers .robot portant la mention « Généré par Pulse.MissionMap » sont réécrits à",

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { toPng } from 'html-to-image'
-import type { Project } from '../../api/types'
+import type { Product, Project } from '../../api/types'
 import { ReadOnlyProcessDiagram } from './ReadOnlyProcessDiagram'
 
 // pixelRatio de l'export = 1 / zoom courant plutôt qu'un facteur fixe basé
@@ -122,7 +122,7 @@ const OFFSCREEN_SETTLE_FRAMES = 30
 // fixed hors du viewport), attend sa stabilisation, capture, puis démonte
 // et retire le conteneur — sans jamais toucher à l'écran affiché à
 // l'utilisateur ni à l'état édité par ProjectShell.
-export async function exportOffscreenProjectToPng(project: Project): Promise<string> {
+export async function exportOffscreenProjectToPng(project: Project, product?: Product | null): Promise<string> {
   const container = document.createElement('div')
   container.style.position = 'fixed'
   container.style.top = '0'
@@ -140,7 +140,9 @@ export async function exportOffscreenProjectToPng(project: Project): Promise<str
   document.body.appendChild(container)
   const root = createRoot(container)
   try {
-    root.render(createElement(ReadOnlyProcessDiagram, { project }))
+    // Produit transmis : la variante exportée hors écran porte les mêmes
+    // informations que celle affichée (étiquettes de version, US/tests).
+    root.render(createElement(ReadOnlyProcessDiagram, { project, product }))
     for (let i = 0; i < OFFSCREEN_SETTLE_FRAMES; i++) {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     }

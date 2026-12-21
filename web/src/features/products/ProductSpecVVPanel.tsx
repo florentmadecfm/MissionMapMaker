@@ -513,6 +513,7 @@ export function ProductSpecVVPanel({
               userStories: product.userStories,
               testScenarios: product.testScenarios,
               rowsBySpec,
+              versions: product.versions,
             }).catch((e) => setExportError(String(e)))
           }}
           disabled={product.specifications.length === 0}

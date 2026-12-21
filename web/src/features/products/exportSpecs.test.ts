@@ -41,7 +41,8 @@ describe('buildSpecsWorkbook', () => {
     expect(sss.getRow(2).getCell(1).value).toBe('SSS-001')
     expect(sss.getRow(2).getCell(8).value).toBe('Service en salle')
     expect(sss.getRow(2).getCell(9).value).toBe('Commander — Client (Service en salle)')
-    expect(sss.getRow(2).getCell(10).value).toBe('US-001')
+    expect(sss.getRow(2).getCell(10).value).toBe('')
+    expect(sss.getRow(2).getCell(11).value).toBe('US-001')
 
     const us = wb.getWorksheet('User Stories Gherkin')!
     const gherkin = String(us.getRow(2).getCell(8).value)
@@ -55,5 +56,30 @@ describe('buildSpecsWorkbook', () => {
     expect(tests.getRow(2).getCell(4).value).toBe('US-001')
     expect(tests.getRow(2).getCell(6).value).toBe('1. Valider → Ticket en cuisine')
     expect(tests.getRow(2).getCell(7).value).toBe('Ticket < 5 s')
+  })
+
+  it('étiquette de version sur chaque activité tracée, et colonne Versions dans l’ordre de livraison', () => {
+    const act = (id: string, name: string, productVersionId?: string) =>
+      ({ id, name, traceLinks: ['s1'], ...(productVersionId ? { productVersionId } : {}) }) as unknown as Activity
+    const row = (a: Activity) => ({ missionId: 'm1', missionName: 'Salle', actorName: 'Client', activity: a })
+    const wb = buildSpecsWorkbook(ExcelJS, {
+      title: 'Produit',
+      scope: 'Produit',
+      specifications: [spec],
+      userStories: [],
+      testScenarios: [],
+      rowsBySpec: new Map([
+        ['s1', [row(act('a2', 'Payer', 'ver_2')), row(act('a1', 'Commander', 'ver_1')), row(act('a3', 'Accueillir', 'out-of-product')), row(act('a4', 'Noter'))]],
+      ]),
+      versions: [
+        { id: 'ver_1', name: 'V1' },
+        { id: 'ver_2', name: 'V2' },
+      ],
+    })
+    const sss = wb.getWorksheet('SSS')!
+    expect(sss.getRow(2).getCell(9).value).toBe(
+      'Payer — Client (Salle) [V2]\nCommander — Client (Salle) [V1]\nAccueillir — Client (Salle) [Hors produit]\nNoter — Client (Salle)',
+    )
+    expect(sss.getRow(2).getCell(10).value).toBe('V1\nV2\nHors produit')
   })
 })

@@ -1148,7 +1148,16 @@ export function ProjectShell() {
               <NlInput key={project.id} project={workingProject} onChange={handleWorkingChange} onGenerated={handleNlGenerated} />
             )}
             {tab === 'edition' && (
-              <ProjectEditor key={project.id} project={workingProject} onChange={handleWorkingChange} />
+              <ProjectEditor
+                key={project.id}
+                project={workingProject}
+                onChange={handleWorkingChange}
+                product={currentProduct}
+                showProductVersion={activeVariant === 'target'}
+                onCreateProductVersion={
+                  tourOpen || !project.productId ? undefined : (name) => createProductVersion(project.productId!, name)
+                }
+              />
             )}
             {tab === 'diagramme' && (
               <DiagramErrorBoundary key={project.id}>

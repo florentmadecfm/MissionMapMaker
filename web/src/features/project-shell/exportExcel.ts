@@ -1,7 +1,7 @@
 import type { Product, Project } from '../../api/types'
 import { formatUserStoryGherkin } from '../products/gherkin'
 import { buildKpiTree } from '../products/kpiTree'
-import { OUT_OF_PRODUCT, versionLabel } from '../products/productVersions'
+import { versionColorOf, versionTagOf } from '../products/productVersions'
 
 // exceljs pèse plusieurs centaines de Ko à lui seul : importé
 // dynamiquement ici plutôt qu'en haut de fichier, pour que ce coût ne
@@ -39,11 +39,8 @@ const SPEC_TYPE_LABELS: Record<string, string> = {
 // Colonne « Version » (vue CONOPS) : le NOM de la version, « Hors
 // produit », ou vide (non précisée) — relu par nom à l'import
 // (importExcel.ts), l'id n'ayant pas de sens hors de l'application.
-export const OUT_OF_PRODUCT_LABEL = 'Hors produit'
 function versionCell(product: Product | null, versionId: string | undefined): string {
-  if (versionId === OUT_OF_PRODUCT) return OUT_OF_PRODUCT_LABEL
-  const version = product?.versions.find((v) => v.id === versionId)
-  return version ? versionLabel(version) : ''
+  return versionTagOf({ productVersionId: versionId }, product?.versions ?? []) ?? ''
 }
 
 function kpiNames(product: Product | null, kpiIds: string[]): string {
@@ -207,6 +204,18 @@ export function buildProjectWorkbook(
       decalageY: act.offsetY,
     })),
   )
+  // Code couleur par numéro de version (le même que le diagramme) : fond
+  // pastel de la cellule « Version ».
+  const activitySheet = wb.getWorksheet('Activités')
+  project.activities.forEach((act, i) => {
+    const color = versionColorOf(act, product?.versions ?? [])
+    if (!color || !activitySheet) return
+    activitySheet.getRow(i + 2).getCell('version').fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: `FF${color.fill.slice(1).toUpperCase()}` },
+    }
+  })
 
   addSheet(
     'User stories',
