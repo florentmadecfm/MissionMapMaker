@@ -1,7 +1,16 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useState } from 'react'
 import type { Product } from '../../api/types'
-import { addVersion, moveVersion, nextVersionName, removeVersion, renameVersion, versionColor, versionLabel } from './productVersions'
+import {
+  addVersion,
+  moveVersion,
+  nextVersionName,
+  removeVersion,
+  renameVersion,
+  versionColor,
+  versionColorStyle,
+  versionLabel,
+} from './productVersions'
 
 interface Props {
   product: Product
@@ -66,7 +75,7 @@ export function ProductVersionsEditor({ product, onChange, getUsage, clearMissio
             <li key={v.id}>
               {/* Numéro dans la couleur de la version (code couleur partagé
                   avec le diagramme et les exports). */}
-              <span className="product-version-rank" style={{ background: versionColor(i) }} title="Couleur de la version">
+              <span className="product-version-rank" style={versionColorStyle(versionColor(i))} title="Couleur de la version">
                 {i + 1}
               </span>
               <input

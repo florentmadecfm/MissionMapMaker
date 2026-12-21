@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
 import type { Activity, Product, Project } from '../../api/types'
-import { OUT_OF_PRODUCT, versionColor, versionTint } from '../products/productVersions'
+import { OUT_OF_PRODUCT, versionColor } from '../products/productVersions'
 import { buildProjectWorkbook } from './exportExcel'
 import { importProjectFromExcel } from './importExcel'
 
@@ -55,11 +55,11 @@ describe('Excel : colonne Version des activités', () => {
     expect(result.versions).toEqual(versions)
   })
 
-  it('code couleur : cellule « Version » teintée de la couleur de la version (rien hors produit ou non précisée)', () => {
+  it('code couleur : cellule « Version » au fond pastel de la version (rien hors produit ou non précisée)', () => {
     const sheet = buildProjectWorkbook(ExcelJS, project, product([{ id: 'ver_v1', name: 'V1' }]), []).getWorksheet('Activités')!
     const fill = (row: number) => (sheet.getRow(row).getCell('version').fill as { fgColor?: { argb?: string } } | undefined)?.fgColor?.argb
     expect(sheet.getRow(2).getCell('version').value).toBe('V1')
-    expect(fill(2)).toBe(`FF${versionTint(versionColor(0)).slice(1).toUpperCase()}`)
+    expect(fill(2)).toBe(`FF${versionColor(0).fill.slice(1).toUpperCase()}`)
     expect(fill(3)).toBeUndefined()
     expect(fill(4)).toBeUndefined()
   })

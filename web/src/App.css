@@ -2031,7 +2031,9 @@ button.activity-link:hover:not(:disabled) {
   text-align: center;
   font-size: 0.75rem;
   font-weight: 700;
-  color: #fff;
+  /* Code couleur de la version (pastel + encre, voir versionColorStyle). */
+  background: var(--version-fill);
+  color: var(--version-ink);
 }
 
 .product-version-list input {

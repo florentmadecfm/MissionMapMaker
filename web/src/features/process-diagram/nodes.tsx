@@ -1,6 +1,6 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { ChartNoAxesColumn, GitBranch, TriangleAlert } from 'lucide-react'
-import { OUT_OF_PRODUCT_LABEL, type CoverageStatus } from '../products/productVersions'
+import { OUT_OF_PRODUCT_LABEL, versionColorStyle, type CoverageStatus, type VersionColor } from '../products/productVersions'
 import type { DiffSelection, DiffStatus } from '../project-shell/missionDiff'
 import {
   ADD_LANE_WIDTH,
@@ -292,8 +292,9 @@ export function ActivityNode({ data }: NodeProps) {
   // donc dans les exports PNG.
   const versionTag = data.versionTag as string | undefined
   // Code couleur par numéro de version (layout.ts) : porté par la carte
-  // (--version-color), repris par son badge et, sous filtre, par son liseré.
-  const versionColor = data.versionColor as string | undefined
+  // (--version-fill/--version-ink), repris par son étiquette et, sous
+  // filtre, par son halo.
+  const versionColor = data.versionColor as VersionColor | undefined
   const colored = versionColor ? ' activity-card-version-badge-colored' : ''
   return (
     <div
@@ -302,7 +303,7 @@ export function ActivityNode({ data }: NodeProps) {
         borderTopColor: color,
         borderLeftColor: color,
         ['--card-color' as string]: color,
-        ...(versionColor ? { ['--version-color' as string]: versionColor } : {}),
+        ...(versionColor ? versionColorStyle(versionColor) : {}),
       }}
     >
 

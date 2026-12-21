@@ -86,7 +86,7 @@ export function ProductVersionSelect({ versions, value, onChange, onCreateVersio
       id={id}
       aria-label={ariaLabel}
       className={compact ? 'activity-version-select' : undefined}
-      style={selectedIndex >= 0 ? { borderLeft: `5px solid ${versionColor(selectedIndex)}` } : undefined}
+      style={selectedIndex >= 0 ? { borderLeft: `6px solid ${versionColor(selectedIndex).fill}` } : undefined}
       title={compact ? 'Version du produit à partir de laquelle il prend en charge cette activité' : undefined}
       value={known ? (value ?? '') : ''}
       onChange={(e) => {
