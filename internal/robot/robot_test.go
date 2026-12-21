@@ -17,8 +17,9 @@ import (
 
 func sampleProduct() domain.Product {
 	return domain.Product{
-		ID:   "prod1",
-		Name: "Restaurant connecté",
+		ID:       "prod1",
+		Name:     "Restaurant connecté",
+		Versions: []domain.ProductVersion{{ID: "ver_1", Name: "V1"}, {ID: "ver_2", Name: "V2 paiement"}},
 		Specifications: []domain.Specification{
 			{ID: "s1", Code: "SSS-001", Type: "StakeholderNeed", Text: "Le système doit permettre de commander depuis la table en moins de 30 secondes.", Rationale: "Réduit l'attente.", Status: "approved"},
 			{ID: "s2", Code: "SSS-002", Type: "StakeholderNeed", Text: "Le système doit permettre de payer à table.", Status: "draft"},
@@ -50,7 +51,11 @@ func sampleProduct() domain.Product {
 }
 
 func traces() map[string][]TraceRow {
-	return map[string][]TraceRow{"s1": {{MissionName: "Service en salle", ActivityName: "Commander", ActorName: "Client"}}}
+	return map[string][]TraceRow{"s1": {
+		{MissionName: "Service en salle", ActivityName: "Commander", ActorName: "Client", VersionID: "ver_2"},
+		{MissionName: "Service en salle", ActivityName: "Accueillir", ActorName: "Serveur", VersionID: domain.OutOfProductVersionID},
+		{MissionName: "Terrasse", ActivityName: "Commander", ActorName: "Client", VersionID: "ver_1"},
+	}}
 }
 
 func TestCellEscapesRobotSyntax(t *testing.T) {
@@ -104,10 +109,14 @@ func TestGenerateOneSuitePerSpecWithVVKeywordsAndFrenchBDD(t *testing.T) {
 		"*** Settings ***",
 		"Documentation    SSS-001 — Le système doit permettre de commander depuis la table en moins de 30 secondes.",
 		"...    Justification : Réduit l'attente.",
-		"...    Activité (Cible) : Commander — Client (mission Service en salle)",
+		"...    Activité (Cible) : Commander — Client (mission Service en salle) — version : V2 paiement",
+		"...    Activité (Cible) : Accueillir — Serveur (mission Service en salle) — version : Hors produit",
+		"...    Activité (Cible) : Commander — Client (mission Terrasse) — version : V1",
 		"Metadata    Statut    approuvé",
 		"Resource    ${CURDIR}/resources/restaurant-connecte.resource",
-		"Test Tags    SSS-001",
+		// Tags de version dans l'ordre de livraison (V1 avant V2), pas
+		// « Hors produit ».
+		"Test Tags    SSS-001    version:V1    version:V2 paiement\n",
 		// V&V : action, résultat attendu, critère.
 		"TC-001 Vérifier la commande\n    [Documentation]    Préconditions : Une table libre",
 		"    [Tags]    vv    brouillon\n    Scanner le QR code de la table\n    Vérifier que le menu s'affiche\n",

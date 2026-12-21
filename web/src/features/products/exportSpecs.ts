@@ -1,7 +1,8 @@
 import type { Workbook } from 'exceljs'
-import type { GherkinUserStory, Specification, TestScenario } from '../../api/types'
+import type { GherkinUserStory, ProductVersion, Specification, TestScenario } from '../../api/types'
 import { formatUserStoryGherkin } from './gherkin'
 import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
+import { OUT_OF_PRODUCT_LABEL, versionLabel, versionTagOf } from './productVersions'
 import { activityLabel, SPEC_TYPES } from './SpecificationList'
 
 // Export Excel des exigences (bouton "Exporter les spécifications" de
@@ -23,6 +24,9 @@ export interface SpecExportInput {
   testScenarios: TestScenario[]
   // Activités Cible qui tracent chaque spécification.
   rowsBySpec: Map<string, ActivityRow[]>
+  // Versions du produit : étiquette de version de chaque activité tracée
+  // (vue CONOPS) — absent : aucune étiquette.
+  versions?: ProductVersion[]
 }
 
 const STATUS_LABELS: Record<string, string> = { draft: 'brouillon', approved: 'approuvé', deprecated: 'obsolète' }
@@ -32,7 +36,22 @@ const lines = (items: string[]) => items.filter((s) => s.trim()).join('\n')
 // Construit le classeur (séparé du téléchargement pour être testable).
 export function buildSpecsWorkbook(ExcelJS: typeof import('exceljs'), input: SpecExportInput): Workbook {
   const { specifications, userStories, testScenarios, rowsBySpec } = input
+  const versions = input.versions ?? []
   const specCode = (id: string) => specifications.find((s) => s.id === id)?.code ?? ''
+  // Activité tracée avec son étiquette de version (« … [V1] »), la même
+  // que sur les cartes du diagramme.
+  const tagOf = (r: ActivityRow) => versionTagOf(r.activity, versions)
+  const activityWithTag = (r: ActivityRow) => {
+    const tag = tagOf(r)
+    return tag ? `${activityLabel(r)} [${tag}]` : activityLabel(r)
+  }
+  // Versions des activités d'une SSS, dans l'ordre de livraison du produit
+  // (« Hors produit » en dernier) : colonne filtrable dans Excel.
+  const versionsOf = (rows: ActivityRow[]) => {
+    const tags = new Set(rows.map(tagOf).filter((t): t is string => t !== null))
+    const ordered = versions.map(versionLabel).filter((name) => tags.has(name))
+    return tags.has(OUT_OF_PRODUCT_LABEL) ? [...ordered, OUT_OF_PRODUCT_LABEL] : ordered
+  }
   const storyCode = (id?: string) => (id ? (userStories.find((us) => us.id === id)?.code ?? '') : '')
 
   const wb = new ExcelJS.Workbook()
@@ -87,6 +106,7 @@ export function buildSpecsWorkbook(ExcelJS: typeof import('exceljs'), input: Spe
       { header: 'Parent', key: 'parent', width: 12 },
       { header: 'Missions', key: 'missions', width: 28 },
       { header: 'Activités (Cible)', key: 'activities', width: 45 },
+      { header: 'Versions', key: 'versions', width: 18 },
       { header: 'User Stories', key: 'stories', width: 18 },
       { header: 'Tests', key: 'tests', width: 18 },
     ],
@@ -101,7 +121,8 @@ export function buildSpecsWorkbook(ExcelJS: typeof import('exceljs'), input: Spe
         priority: s.priority,
         parent: s.parentId ? specCode(s.parentId) : '',
         missions: lines([...new Set(rows.map((r) => r.missionName))]),
-        activities: lines(rows.map(activityLabel)),
+        activities: lines(rows.map(activityWithTag)),
+        versions: lines(versionsOf(rows)),
         stories: lines(userStories.filter((us) => us.specificationId === s.id).map((us) => us.code)),
         tests: lines(testScenarios.filter((t) => t.specificationId === s.id).map((t) => t.code)),
       }

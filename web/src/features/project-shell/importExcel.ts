@@ -17,8 +17,7 @@ import type {
   UserStory,
 } from '../../api/types'
 import { parseUserStoryGherkin } from '../products/gherkin'
-import { newVersionId, OUT_OF_PRODUCT } from '../products/productVersions'
-import { OUT_OF_PRODUCT_LABEL } from './exportExcel'
+import { newVersionId, OUT_OF_PRODUCT, OUT_OF_PRODUCT_LABEL } from '../products/productVersions'
 
 // Reconstruit un projet à partir du classeur Excel produit par
 // exportProjectToExcel (exportExcel.ts) : lecture par NOM de colonne (pas

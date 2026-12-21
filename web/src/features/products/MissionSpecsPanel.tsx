@@ -230,6 +230,7 @@ export function MissionSpecsPanel({
               scope: `Mission « ${project.name} » (Cible) — produit « ${draft.name} »`,
               ...scoped,
               rowsBySpec,
+              versions: draft.versions,
             }).catch((e) => setExportError(String(e)))
           }}
           disabled={scoped.specifications.length === 0}

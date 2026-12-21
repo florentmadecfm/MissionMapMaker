@@ -1,4 +1,5 @@
-import type { Product, Project } from '../../api/types'
+import type { Product, ProductVersion, Project } from '../../api/types'
+import { versionTagOf } from '../products/productVersions'
 import { traceForSpecIds } from '../products/traceability'
 
 export const LANE_LABEL_WIDTH = 190
@@ -264,7 +265,7 @@ function resolveColumns(activities: Project['activities']): Map<string, number> 
 export function computeLayout(
   project: Project,
   validKpiIds?: Set<string>,
-  product?: Pick<Product, 'specifications' | 'userStories' | 'testScenarios'> | null,
+  product?: (Pick<Product, 'specifications' | 'userStories' | 'testScenarios'> & { versions?: ProductVersion[] }) | null,
 ): { nodes: LayoutNode[]; edges: LayoutEdge[] } {
   const phases = [...project.phases].sort((a, b) => a.order - b.order)
   // Acteurs front-stage (visibles/en interaction directe avec le client)
@@ -565,6 +566,10 @@ export function computeLayout(
         duration: activity.duration ?? '',
         satisfactionScore: activity.satisfactionScore ?? 0,
         criticality: activity.criticality ?? '',
+        // Étiquette de version du produit (vue CONOPS) : portée par la
+        // carte elle-même, donc présente dans tout rendu du diagramme et
+        // ses exports PNG — absente si non précisée.
+        versionTag: versionTagOf(activity, product?.versions ?? []) ?? undefined,
       },
       draggable: true,
       selectable: true,

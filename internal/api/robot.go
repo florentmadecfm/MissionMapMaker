@@ -84,7 +84,9 @@ func (h *Handler) missionTraces(productID string) (map[string][]robot.TraceRow, 
 		}
 		for _, act := range p.Target.Activities {
 			for _, specID := range act.TraceLinks {
-				traces[specID] = append(traces[specID], robot.TraceRow{MissionName: p.Name, ActivityName: act.Name, ActorName: actors[act.ActorID]})
+				traces[specID] = append(traces[specID], robot.TraceRow{
+					MissionName: p.Name, ActivityName: act.Name, ActorName: actors[act.ActorID], VersionID: act.ProductVersionID,
+				})
 			}
 		}
 	}

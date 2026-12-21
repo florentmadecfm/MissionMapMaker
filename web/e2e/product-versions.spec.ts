@@ -199,8 +199,14 @@ test('onglet Édition : colonne Version des activités (Cible), cohérente avec 
       })
       .toEqual(['ver_e2e_v1', 'out-of-product', v2, ''])
 
-    // Même donnée dans le diagramme.
+    // Même donnée dans le diagramme : étiquette de version sur chaque carte,
+    // même sans filtre (donc dans les exports PNG du diagramme).
     await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    const tag = (id: string) => page.locator(`.react-flow__node-activity[data-id="${id}"] .activity-card-version-badge`)
+    await expect(tag('scan')).toHaveText('V1')
+    await expect(tag('accueil')).toHaveText('Hors produit')
+    await expect(tag('payer')).toHaveText('V2')
+    await expect(tag('avis')).toHaveCount(0)
     await page.getByLabel('Version du produit affichée').selectOption({ label: 'V2' })
     await expect(page.locator('.diagram-version-summary')).toHaveText(
       'En V2 : 2/4 activités prises en charge par le produit · 2 interfaces · 1 hors produit · 1 non précisée',

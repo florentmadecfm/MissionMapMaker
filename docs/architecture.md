@@ -130,3 +130,9 @@ liées. Rien de dérivé n'est stocké : le filtre « Version » du diagramme
 franchissent sa frontière, synthèse) est recalculé à l'affichage
 (`productVersions.ts`). La génération des SSS ignore les activités « Hors
 produit » ; l'export/import Excel de la mission porte la version par nom.
+Chaque activité porte son étiquette de version partout où elle sort de
+l'outil : sur sa carte du diagramme (donc dans les exports PNG, variante
+affichée ou rendue hors écran), dans l'export Excel des spécifications
+(« … [V1] » sur chaque activité tracée, colonne « Versions » par SSS) et
+dans l'export Robot Framework (documentation des activités tracées, tags
+`version:<nom>` sur les tests de la suite : `robot --include "version:V1"`).

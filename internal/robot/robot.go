@@ -33,6 +33,46 @@ type TraceRow struct {
 	MissionName  string
 	ActivityName string
 	ActorName    string
+	// VersionID : Activity.ProductVersionID (vue CONOPS) — l'id d'une
+	// Product.Versions[], domain.OutOfProductVersionID ou vide. Résolu en
+	// nom au rendu, depuis les versions du produit exporté : un renommage
+	// se voit au prochain export sans rien d'autre à mettre à jour.
+	VersionID string
+}
+
+// versionTag : étiquette de version d'une activité — nom de la version,
+// « Hors produit », ou vide (non précisée, ou version disparue). Même règle
+// que le frontend (productVersions.ts, versionTagOf).
+func versionTag(versions []domain.ProductVersion, id string) string {
+	if id == domain.OutOfProductVersionID {
+		return "Hors produit"
+	}
+	for _, v := range versions {
+		if v.ID == id {
+			if name := strings.TrimSpace(v.Name); name != "" {
+				return name
+			}
+			return "(sans nom)"
+		}
+	}
+	return ""
+}
+
+// versionTestTags : un tag « version:<nom> » par version du produit des
+// activités qui tracent la spécification, dans l'ordre de livraison —
+// « robot --include "version:V1" » joue les tests de ce que couvre V1.
+func versionTestTags(versions []domain.ProductVersion, traces []TraceRow) []string {
+	used := map[string]bool{}
+	for _, t := range traces {
+		used[t.VersionID] = true
+	}
+	var tags []string
+	for _, v := range versions {
+		if used[v.ID] {
+			tags = append(tags, Cell("version:"+versionTag(versions, v.ID)))
+		}
+	}
+	return tags
 }
 
 // Options de génération.
@@ -350,7 +390,11 @@ func renderSuite(p domain.Product, spec domain.Specification, tests []domain.Tes
 		if t.ActorName != "" {
 			label += " — " + t.ActorName
 		}
-		doc = append(doc, fmt.Sprintf("Activité (Cible) : %s (mission %s)", label, t.MissionName))
+		entry := fmt.Sprintf("Activité (Cible) : %s (mission %s)", label, t.MissionName)
+		if tag := versionTag(p.Versions, t.VersionID); tag != "" {
+			entry += " — version : " + tag
+		}
+		doc = append(doc, entry)
 	}
 	out = append(out, docLines("", "Documentation", doc)...)
 	out = append(out,
@@ -358,7 +402,7 @@ func renderSuite(p domain.Product, spec domain.Specification, tests []domain.Tes
 		line("Metadata", "Spécification", Cell(spec.Code)),
 		line("Metadata", "Statut", statusTag(spec.Status)),
 		line("Resource", "${CURDIR}/"+resourcePath),
-		line("Test Tags", Cell(spec.Code)),
+		line(append([]string{"Test Tags", Cell(spec.Code)}, versionTestTags(p.Versions, traces)...)...),
 		"",
 		"*** Test Cases ***",
 	)
@@ -519,6 +563,7 @@ func renderInit(p domain.Product, e Export) string {
 		doc = append(doc, "Périmètre : "+e.ScopeLabel)
 	}
 	doc = append(doc, "Tag « vv » : tests de vérification/validation ; tag « bdd » : scénarios Gherkin des User Stories.")
+	doc = append(doc, "Tag « version:<nom> » : versions du produit des activités tracées par la spécification (robot --include \"version:V1\").")
 	doc = append(doc, "Mots-clés à implémenter : "+e.ResourcePath+" (non implémentés, ils marquent le test SKIP).")
 	out = append(out, docLines("", "Documentation", doc)...)
 	out = append(out, line("Metadata", "Généré par", "Pulse.MissionMap"), "")

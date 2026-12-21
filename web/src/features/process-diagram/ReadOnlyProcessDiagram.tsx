@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { ReactFlow, Background, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import type { Project } from '../../api/types'
+import type { Product, Project } from '../../api/types'
 import { dotMarkerId, gradientId, toFlowEdge } from './edgeRendering'
 import { computeLayout } from './layout'
 import { nodeTypes } from './nodes'
@@ -9,6 +9,9 @@ import './process-diagram.css'
 
 interface Props {
   project: Project
+  // Produit associé (compteurs US/tests, étiquettes de version des
+  // activités) — absent : rendu sans ces informations.
+  product?: Product | null
 }
 
 // Rendu en LECTURE SEULE du diagramme de processus — réutilise le même
@@ -26,8 +29,8 @@ interface Props {
 // en coin des en-têtes de phase/acteur restent dans le DOM (portés par
 // PhaseHeaderNode/ActorHeaderNode) mais sont masqués en CSS (voir
 // .diagram-readonly, process-diagram.css).
-export function ReadOnlyProcessDiagram({ project }: Props) {
-  const { nodes, edges } = useMemo(() => computeLayout(project), [project])
+export function ReadOnlyProcessDiagram({ project, product }: Props) {
+  const { nodes, edges } = useMemo(() => computeLayout(project, undefined, product), [project, product])
   const displayNodes = useMemo(() => nodes.filter((n) => n.type !== 'addPhase' && n.type !== 'addActivity'), [nodes])
   const startColors = useMemo(() => [...new Set(edges.map((e) => e.sourceColor))], [edges])
 

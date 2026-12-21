@@ -228,6 +228,7 @@ type ExportVariant = 'current' | 'target'
 // (hors de cet arbre).
 function DownloadPngButton({
   project,
+  product,
   isTargetActive,
   rootProject,
   onSketchGenerated,
@@ -240,6 +241,9 @@ function DownloadPngButton({
   // à l'export PNG technique (projectName) et au sketch IA ci-dessous
   // (noms d'acteurs/phases/activités, voir handleGenerateSketch).
   project: Project
+  // Produit associé : la variante exportée hors écran porte les mêmes
+  // étiquettes de version et compteurs que celle affichée.
+  product?: Product
   isTargetActive: boolean
   // Le vrai projet (Actuel + Cible), voir Props.rootProject ci-dessus —
   // null si non fourni (aucun choix de variante proposé, seule celle
@@ -308,7 +312,7 @@ function DownloadPngButton({
     const isLive = (variant === 'target') === isTargetActive
     const dataUrl = isLive
       ? await captureLiveCanvas()
-      : await exportOffscreenProjectToPng(toWorkingProject(rootProject as Project, variant))
+      : await exportOffscreenProjectToPng(toWorkingProject(rootProject as Project, variant), product)
     const suffix = hasTarget ? (variant === 'target' ? ' — cible' : ' — actuel') : ''
     triggerPngDownload(dataUrl, `${projectName || 'diagramme'}${suffix}.png`)
   }
@@ -1121,6 +1125,7 @@ export function ProcessDiagram({
           <FocusOnDiffSelection nodeIds={focusNodeIds} />
           <DownloadPngButton
             project={project}
+            product={product}
             isTargetActive={isTargetActive}
             rootProject={rootProject}
             onSketchGenerated={(dataUrl, filename) => setSketchPreview({ dataUrl, filename })}

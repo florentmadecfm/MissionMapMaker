@@ -140,6 +140,22 @@ describe('computeLayout', () => {
     expect(act1.data.criticality).toBe('fort')
   })
 
+  it('étiquette de version sur la carte (vue CONOPS) : nom de la version ou « Hors produit », rien si non précisée', () => {
+    const p = project({
+      actors: [actor({ id: 'a1', name: 'Serveur' })],
+      phases: [phase({ id: 'ph1', name: 'Commande', order: 0 })],
+      activities: [
+        activity({ id: 'v1', actorId: 'a1', phaseId: 'ph1', productVersionId: 'ver_1' }),
+        activity({ id: 'hors', actorId: 'a1', phaseId: 'ph1', productVersionId: 'out-of-product' }),
+        activity({ id: 'aucune', actorId: 'a1', phaseId: 'ph1' }),
+        activity({ id: 'disparue', actorId: 'a1', phaseId: 'ph1', productVersionId: 'ver_supprimee' }),
+      ],
+    })
+    const product = { specifications: [], userStories: [], testScenarios: [], versions: [{ id: 'ver_1', name: 'V1 — Commande' }] }
+    const tags = Object.fromEntries(computeLayout(p, undefined, product).nodes.filter((n) => n.type === 'activity').map((n) => [n.id, n.data.versionTag]))
+    expect(tags).toEqual({ v1: 'V1 — Commande', hors: 'Hors produit', aucune: undefined, disparue: undefined })
+  })
+
   it("transmet la criticité d'une phase au nœud d'en-tête de phase", () => {
     const p = project({
       actors: [actor({ id: 'a1', name: 'Serveur' })],

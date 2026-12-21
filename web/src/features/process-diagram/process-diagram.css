@@ -1060,3 +1060,17 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Étiquette de version hors filtre (layout.ts, versionTag) : discrète,
+   sans estomper la carte — présente dans les exports PNG. */
+.activity-card-version-badge-tag {
+  background: var(--color-primary-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-primary-border);
+}
+
+.activity-card-version-badge-tag.activity-card-version-badge-out {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+}

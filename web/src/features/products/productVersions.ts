@@ -41,6 +41,17 @@ export function versionLabel(version: ProductVersion): string {
   return version.name.trim() || '(sans nom)'
 }
 
+export const OUT_OF_PRODUCT_LABEL = 'Hors produit'
+
+// Étiquette de version d'une activité, la même partout où elle apparaît
+// (cartes du diagramme et leurs exports PNG, exports Excel) : nom de la
+// version, « Hors produit », ou null (non précisée, ou version disparue).
+export function versionTagOf(activity: Pick<Activity, 'productVersionId'>, versions: ProductVersion[]): string | null {
+  const state = versionState(activity, versions)
+  if (state.kind === 'out') return OUT_OF_PRODUCT_LABEL
+  return state.kind === 'version' ? versionLabel(state.version) : null
+}
+
 // Filtre du diagramme : '' (désactivé), ALL_VERSIONS, ou l'id de la
 // version « à l'instant t » (ce qui est pris en charge jusqu'à elle).
 export const ALL_VERSIONS = 'all'

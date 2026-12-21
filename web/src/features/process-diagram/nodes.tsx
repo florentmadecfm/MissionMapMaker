@@ -1,6 +1,6 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { ChartNoAxesColumn, GitBranch, TriangleAlert } from 'lucide-react'
-import type { CoverageStatus } from '../products/productVersions'
+import { OUT_OF_PRODUCT_LABEL, type CoverageStatus } from '../products/productVersions'
 import type { DiffSelection, DiffStatus } from '../project-shell/missionDiff'
 import {
   ADD_LANE_WIDTH,
@@ -288,6 +288,9 @@ export function ActivityNode({ data }: NodeProps) {
   // absent hors filtre, la carte garde alors son rendu habituel.
   const versionStatus = data.versionStatus as CoverageStatus | undefined
   const versionName = data.versionName as string | undefined
+  // Étiquette de version hors filtre (layout.ts) : toujours sur la carte,
+  // donc dans les exports PNG.
+  const versionTag = data.versionTag as string | undefined
   return (
     <div
       className={`activity-card${diffStatus ? ` activity-card-diff-${diffStatus}` : ''}${diffSelectionClass(diffSelection)}${versionStatus ? ` activity-card-version-${versionStatus}` : ''}`}
@@ -363,10 +366,19 @@ export function ActivityNode({ data }: NodeProps) {
       <div className="activity-card-title">{data.label as string}</div>
       {/* Dans la carte plutôt que sur un bord : les bords portent les
           points d'accroche des liens, qui traverseraient le libellé. */}
-      {versionStatus && (
+      {versionStatus ? (
         <span className={`activity-card-version-badge activity-card-version-badge-${versionStatus}`} title={VERSION_TITLES[versionStatus]}>
-          {versionStatus === 'out' ? 'Hors produit' : versionStatus === 'unset' ? 'Version ?' : versionName}
+          {versionStatus === 'out' ? OUT_OF_PRODUCT_LABEL : versionStatus === 'unset' ? 'Version ?' : versionName}
         </span>
+      ) : (
+        versionTag && (
+          <span
+            className={`activity-card-version-badge activity-card-version-badge-tag${versionTag === OUT_OF_PRODUCT_LABEL ? ' activity-card-version-badge-out' : ''}`}
+            title="Version du produit à partir de laquelle il prend en charge cette activité"
+          >
+            {versionTag}
+          </span>
+        )
       )}
       {(storyCount > 0 || specCount > 0 || kpiCount > 0 || duration || satisfactionScore > 0) && (
         <div className="activity-card-meta">
