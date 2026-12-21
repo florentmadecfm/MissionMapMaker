@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { Activity, PainPoint, Product, ProductVersion, Project } from '../../api/types'
+import type { Activity, ConopsScenario, PainPoint, Product, ProductVersion, Project } from '../../api/types'
+import { DECISION_LABEL, effectiveDecision, SCENARIO_KIND_LABEL } from '../products/conops'
 import { formatUserStoryGherkin } from '../products/gherkin'
 import { KpiLinksSection } from '../products/KpiLinksSection'
 import { ProductVersionField } from '../products/ProductVersionField'
@@ -35,6 +36,14 @@ interface Props {
   // Crée une version du produit depuis le champ « Version » (voir
   // ProductVersionField.tsx) — absent : création impossible ici.
   onCreateProductVersion?: (name: string) => Promise<ProductVersion>
+  // Scénarios opérationnels de la mission (CONOPS, Cible) : ceux qui
+  // passent par cette activité sont listés, avec « Voir sur la carte » et
+  // « Ouvrir dans le CONOPS ». missionForScenarios : le vrai projet, pour
+  // relire qui décide comme le CONOPS.
+  scenarios?: ConopsScenario[]
+  missionForScenarios?: Project
+  onShowScenario?: (scenarioId: string, stepIndex: number) => void
+  onOpenConops?: (scenarioId: string) => void
 }
 
 const SPEC_TYPE_LABELS: Record<string, string> = {
@@ -72,6 +81,10 @@ export function ActivityDetailModal({
   onOpenProductItem,
   traceHint,
   onCreateProductVersion,
+  scenarios = [],
+  missionForScenarios,
+  onShowScenario,
+  onOpenConops,
 }: Props) {
   const [newPainPoint, setNewPainPoint] = useState('')
   const [knownPainPointId, setKnownPainPointId] = useState('')
@@ -261,6 +274,40 @@ export function ActivityDetailModal({
         </div>
 
         <KpiLinksSection product={product} linkedIds={activity.kpiLinks} onChange={updateKpiLinks} />
+
+        {isTargetActive && scenarios.length > 0 && (
+          <>
+            <h3>Scénarios opérationnels</h3>
+            {(() => {
+              const passing = scenarios.flatMap((sc) =>
+                sc.steps.map((st, i) => ({ sc, st, i })).filter(({ st }) => st.activityId === activity.id),
+              )
+              if (passing.length === 0) return <p className="actor-warning">Aucun scénario du CONOPS ne passe par cette activité.</p>
+              return (
+                <ul className="scenario-trace-list">
+                  {passing.map(({ sc, st, i }) => (
+                    <li key={`${sc.id}-${st.id}`}>
+                      <span>
+                        <strong>{sc.code}</strong> ({SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']}) « {sc.title?.trim() || 'sans titre'} » — étape {i + 1},{' '}
+                        {DECISION_LABEL[effectiveDecision(st, missionForScenarios ?? project)]}
+                      </span>
+                      {onShowScenario && (
+                        <button type="button" onClick={() => onShowScenario(sc.id, i)}>
+                          Voir sur la carte
+                        </button>
+                      )}
+                      {onOpenConops && (
+                        <button type="button" onClick={() => onOpenConops(sc.id)}>
+                          Ouvrir dans le CONOPS
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )
+            })()}
+          </>
+        )}
 
         <h3>Spécifications liées</h3>
         {specs.length === 0 ? (

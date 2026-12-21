@@ -3,6 +3,7 @@ import type { ConopsDecision, Product, ProductConops, Project } from '../../api/
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
 import { buildConops, conopsChecklist, conopsFingerprint, freezeConops, snapshotContext, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
+import { ConopsMapOrTable } from './ConopsMapOrTable'
 import { ConopsScenarios } from './ConopsScenarios'
 import { exportConopsToWord } from './exportConops'
 
@@ -16,6 +17,10 @@ interface Props {
   missionsError: string | null
   // Rechargement des missions en cours (le contenu précédent reste affiché).
   refreshing?: boolean
+  // Scénario à mettre en évidence à l'ouverture, et ouverture d'un
+  // scénario sur le diagramme Cible de sa mission (« Voir sur la carte »).
+  focusScenarioId?: string
+  onShowScenarioOnMap?: (missionId: string, scenarioId: string) => void
   readOnly?: boolean
 }
 
@@ -24,10 +29,22 @@ const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 // Onglet « CONOPS » du produit : le document assemblé depuis les missions
 // liées (conops.ts), avec en place les champs que les missions ne disent
 // pas, une liste de vérification des bonnes pratiques et l'export Word.
-export function ConopsPanel({ product, onChange, missions, missionsError, refreshing = false, readOnly = false }: Props) {
+export function ConopsPanel({
+  product,
+  onChange,
+  missions,
+  missionsError,
+  refreshing = false,
+  focusScenarioId,
+  onShowScenarioOnMap,
+  readOnly = false,
+}: Props) {
   const [exportError, setExportError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const doc = useMemo(() => (missions ? buildConops(product, missions) : null), [product, missions])
+  // Le Word (et la version validée figée) : même contenu rédigé en texte,
+  // sans les éléments hors produit (mode document, conops.ts).
+  const documentDoc = useMemo(() => (missions ? buildConops(product, missions, { document: true }) : null), [product, missions])
   const checks = useMemo(() => (doc && missions ? conopsChecklist(product, missions, doc) : []), [product, missions, doc])
   const conops = product.conops
 
@@ -51,10 +68,19 @@ export function ConopsPanel({ product, onChange, missions, missionsError, refres
           </p>
         )
       case 'missionMap':
+        // Ancien bloc (versions figées antérieures) : la carte figure au
+        // §2 et au §5 du modèle courant.
+        return null
+      case 'mapOrTable':
         return (
-          <p key={key} className="conops-hint conops-map-note">
-            🗺 {b.caption} : insérée dans l’export Word.
-          </p>
+          <ConopsMapOrTable
+            key={key}
+            caption={b.caption}
+            mission={missions?.find((m) => m.id === b.missionId)}
+            variant={b.variant}
+            product={product}
+            table={renderBlock({ kind: 'table', headers: b.headers, rows: b.rows }, `${key}-table`)}
+          />
         )
       case 'paragraph':
         return <p key={key}>{b.text}</p>
@@ -119,9 +145,19 @@ export function ConopsPanel({ product, onChange, missions, missionsError, refres
           </div>
         )
       case 'snapshots':
-        return <ConopsSnapshots key={key} product={product} doc={doc!} onChange={onChange} readOnly={readOnly} />
+        return <ConopsSnapshots key={key} product={product} doc={documentDoc ?? doc!} onChange={onChange} readOnly={readOnly} />
       case 'scenarios':
-        return <ConopsScenarios key={key} product={product} missions={missions ?? []} onChange={onChange} readOnly={readOnly} />
+        return (
+          <ConopsScenarios
+            key={key}
+            product={product}
+            missions={missions ?? []}
+            onChange={onChange}
+            readOnly={readOnly}
+            focusScenarioId={focusScenarioId}
+            onShowOnMap={onShowScenarioOnMap}
+          />
+        )
       case 'decisions':
         return (
           <div key={key} className="conops-decisions">
@@ -170,7 +206,7 @@ export function ConopsPanel({ product, onChange, missions, missionsError, refres
           onClick={() => {
             setExporting(true)
             setExportError(null)
-            exportConopsToWord(doc, conops, '', missions ? { product, missions } : undefined)
+            exportConopsToWord(documentDoc ?? doc, conops, '', missions ? { product, missions } : undefined)
               .catch((e) => setExportError(String(e)))
               .finally(() => setExporting(false))
           }}

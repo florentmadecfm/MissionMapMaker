@@ -69,7 +69,7 @@ const product = {
 
 const section = (id: string) => buildConops(product, [mission]).sections.find((s) => s.id === id)!
 const texts = (blocks: ConopsBlock[]) =>
-  blocks.flatMap((b) => (b.kind === 'list' ? b.items : b.kind === 'table' ? b.rows.flat() : 'text' in b ? [b.text] : []))
+  blocks.flatMap((b) => (b.kind === 'list' ? b.items : b.kind === 'table' || b.kind === 'mapOrTable' ? b.rows.flat() : 'text' in b ? [b.text] : []))
 
 describe('buildConops', () => {
   it('annonce le niveau OpsCon et suit les 9 sections + annexes', () => {
@@ -152,9 +152,42 @@ describe('qui fait quoi (§3)', () => {
     )
   })
 
-  it('cartes des missions : Cible en §1, état actuel en §2', () => {
-    const maps = buildConops(product, [mission]).sections.flatMap((s) => s.blocks.filter((b) => b.kind === 'missionMap').map((b) => `${s.id}:${'variant' in b ? b.variant : ''}`))
-    expect(maps).toEqual(['mission:target', 'current:current'])
+  it('cartes des missions avec leur tableau : état actuel en §2, Cible en §5', () => {
+    const maps = buildConops(product, [mission]).sections.flatMap((s) =>
+      s.blocks.filter((b) => b.kind === 'mapOrTable').map((b) => `${s.id}:${b.kind === 'mapOrTable' ? `${b.variant}:${b.rows.length}` : ''}`),
+    )
+    expect(maps).toEqual(['current:current:1', 'concept:target:3'])
+  })
+})
+
+describe('mode document (export Word)', () => {
+  const doc = buildConops(product, [mission], { document: true })
+  const all = doc.sections.flatMap((s) => texts(s.blocks))
+
+  it('du texte rédigé : aucune liste à puces', () => {
+    expect(doc.sections.flatMap((s) => s.blocks).filter((b) => b.kind === 'list')).toEqual([])
+    expect(all).toContain('Les effets attendus se mesurent par un indicateur : Temps de commande, de 10 à 2 min.')
+    expect(all).toContain('Le produit sert la mission « Service en salle ». Son état actuel est décrit au §2 et son déroulement avec le produit au §5, carte à l’appui.')
+  })
+
+  it('sans les éléments hors produit : activité, acteur qui n’a que du hors produit, voisins', () => {
+    expect(all.some((t) => t.includes('Encaisser'))).toBe(false)
+    expect(all.some((t) => t.startsWith('Hors produit'))).toBe(false)
+    const actors = doc.sections.find((s) => s.id === 'actors')!
+    expect(texts(actors.blocks)).toContain(
+      'Client, pendant la phase « Commande », fait « Scanner le QR code » — pris en charge par le produit à partir de V1. Client, pendant la phase « Paiement », fait « Payer à table » — pris en charge par le produit à partir de V2.',
+    )
+    // La caisse n'a que des activités hors produit : elle n'est pas présentée.
+    expect(texts(actors.blocks)).not.toContain('Caisse')
+  })
+
+  it('les échanges à la frontière restent, vus côté produit', () => {
+    const env = doc.sections.find((s) => s.id === 'environment')!
+    const table = env.blocks.find((b) => b.kind === 'table')
+    expect(table?.kind === 'table' && table.rows).toEqual([
+      ['Scanner le QR code (Client)', 'envoie', 'Commande', 'Caisse', 'Service en salle'],
+      ['Payer à table (Client)', 'envoie', 'Paiement refusé', 'Caisse', 'Service en salle'],
+    ])
   })
 })
 

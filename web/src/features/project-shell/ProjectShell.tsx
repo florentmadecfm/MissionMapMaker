@@ -14,6 +14,7 @@ import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
 import { MissionSpecsPanel } from '../products/MissionSpecsPanel'
+import { MissionScenariosSection } from '../products/MissionScenariosSection'
 import { ProductsScreen } from '../products/ProductsScreen'
 import type { OpenProductItem, SpecVVItemKind } from '../products/traceability'
 import {
@@ -193,8 +194,20 @@ export function ProjectShell() {
     null,
   )
   useEffect(() => {
-    if (view !== 'products') setProductFocus(null)
+    if (view !== 'products') {
+      setProductFocus(null)
+      setConopsFocus(null)
+    }
   }, [view])
+  // Scénario opérationnel du CONOPS à montrer : dans l'onglet CONOPS du
+  // produit (« Ouvrir dans le CONOPS » depuis le diagramme) ou sur le
+  // diagramme Cible de la mission (« Voir sur la carte » depuis le
+  // CONOPS). Consommés une fois : effacés en quittant l'écran ou l'onglet.
+  const [conopsFocus, setConopsFocus] = useState<{ productId: string; scenarioId: string } | null>(null)
+  const [diagramScenario, setDiagramScenario] = useState<{ id: string } | null>(null)
+  useEffect(() => {
+    if (tab !== 'diagramme' || view !== 'project') setDiagramScenario(null)
+  }, [tab, view])
   // Un message purement explicatif ("pourquoi rien n'a été généré")
   // concerne la mission ouverte : il disparaît quand on en change. Les
   // bilans d'une génération (qui nomment leur mission) restent visibles.
@@ -506,7 +519,8 @@ export function ProjectShell() {
   // `target` : ouvre directement la variante Cible sur le diagramme — lien
   // "activité" depuis la vue produit (ProductSpecVVPanel.tsx), où seules
   // les activités Cible sont tracées.
-  async function handleOpen(id: string, options?: { target?: boolean }) {
+  // scenarioId : scénario du CONOPS à afficher sur le diagramme Cible.
+  async function handleOpen(id: string, options?: { target?: boolean; scenarioId?: string }) {
     await flushPendingMissionSave()
     try {
       const opened = await api.getProject(id)
@@ -515,6 +529,7 @@ export function ProjectShell() {
       const onTarget = Boolean(options?.target && opened.target)
       setActiveVariant(onTarget ? 'target' : 'current')
       if (onTarget) setTab('diagramme')
+      setDiagramScenario(onTarget && options?.scenarioId ? { id: options.scenarioId } : null)
       resetAutosaveState()
       setView('project')
     } catch (e) {
@@ -1069,9 +1084,10 @@ export function ProjectShell() {
             missions={summaries}
             onOpenMission={handleOpen}
             onMissionsChanged={refreshList}
-            initialTab={tourOpen ? TOUR_STEPS[tourStep].productTab : productFocus ? 'specs' : undefined}
+            initialTab={tourOpen ? TOUR_STEPS[tourStep].productTab : conopsFocus ? 'conops' : productFocus ? 'specs' : undefined}
             initialSpecSubTab={tourOpen ? TOUR_STEPS[tourStep].specSubTab : productFocus?.subTab}
-            focusProductId={tourOpen ? undefined : productFocus?.productId}
+            focusProductId={tourOpen ? undefined : (conopsFocus?.productId ?? productFocus?.productId)}
+            initialConopsScenarioId={tourOpen ? undefined : conopsFocus?.scenarioId}
             initialSpecFocusId={tourOpen ? undefined : productFocus?.itemId}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
           />
@@ -1173,6 +1189,19 @@ export function ProjectShell() {
                 }
               />
             )}
+            {tab === 'edition' && activeVariant === 'target' && currentProduct && project.target && (
+              <MissionScenariosSection
+                key={`${project.id}-scenarios`}
+                project={project}
+                product={currentProduct}
+                onProductSaved={refreshProducts}
+                readOnly={tourOpen}
+                onShowOnMap={(scenarioId) => {
+                  setTab('diagramme')
+                  setDiagramScenario({ id: scenarioId })
+                }}
+              />
+            )}
             {tab === 'diagramme' && (
               <DiagramErrorBoundary key={project.id}>
                 <ProcessDiagram
@@ -1187,6 +1216,15 @@ export function ProjectShell() {
                   onManageVersions={tourOpen ? undefined : () => setVersionsOpen(true)}
                   onCreateProductVersion={
                     tourOpen || !project.productId ? undefined : (name) => createProductVersion(project.productId!, name)
+                  }
+                  initialScenario={diagramScenario}
+                  onOpenConops={
+                    tourOpen || !project.productId
+                      ? undefined
+                      : (scenarioId) => {
+                          setConopsFocus({ productId: project.productId!, scenarioId })
+                          void showProducts()
+                        }
                   }
                 />
               </DiagramErrorBoundary>

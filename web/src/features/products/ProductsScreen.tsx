@@ -30,7 +30,7 @@ interface Props {
   missions: ProjectSummary[]
   // `target` : ouvre la mission sur sa variante Cible (lien depuis une
   // activité tracée, voir ProductSpecVVPanel.tsx).
-  onOpenMission: (projectId: string, options?: { target?: boolean }) => void
+  onOpenMission: (projectId: string, options?: { target?: boolean; scenarioId?: string }) => void
   // Rafraîchit `missions` (ProjectShell.refreshList) après avoir lié une
   // mission à ce produit — distinct de onProductsChanged, qui ne
   // recharge que les produits. Aussi transmis à ProductSpecVVPanel.tsx,
@@ -49,6 +49,9 @@ interface Props {
   // Élément à montrer dans "Spécification et VV" (puce cliquée dans la
   // mission map) — voir ProductSpecVVPanel.forcedFocusId.
   initialSpecFocusId?: string
+  // Scénario opérationnel à mettre en évidence dans l'onglet CONOPS
+  // (« Ouvrir dans le CONOPS » depuis le diagramme d'une mission).
+  initialConopsScenarioId?: string
   // Missions à afficher directement dans ProductSpecVVPanel sans passer
   // par l'API (visite guidée, ProjectShell.tsx) — voir le commentaire sur
   // ce même nom de prop dans ProductSpecVVPanel.tsx. undefined en usage
@@ -90,6 +93,7 @@ export function ProductsScreen({
   initialSpecSubTab,
   focusProductId,
   initialSpecFocusId,
+  initialConopsScenarioId,
   demoMissionProjects,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -664,6 +668,8 @@ export function ProductsScreen({
               missions={demoMissionProjects ?? (missionsReady ? missionProjects : null)}
               missionsError={missionsError}
               refreshing={loadingMissions && missionsReady}
+              focusScenarioId={initialConopsScenarioId}
+              onShowScenarioOnMap={demoMissionProjects ? undefined : (missionId, scenarioId) => onOpenMission(missionId, { target: true, scenarioId })}
               readOnly={demoMissionProjects !== undefined}
             />
           )}

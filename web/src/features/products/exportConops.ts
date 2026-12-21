@@ -1,6 +1,7 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx'
 import type { Product, ProductConops, Project } from '../../api/types'
 import { DECISION_LABEL, SCENARIO_KIND_LABEL, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
+import { versionState } from './productVersions'
 
 type Docx = typeof import('docx')
 
@@ -12,6 +13,8 @@ export interface MissionMapImage {
   height: number
 }
 export const mapKey = (missionId: string, variant: 'current' | 'target') => `${missionId}:${variant}`
+// Parcours d'un scénario opérationnel sur la carte Cible de sa mission.
+export const scenarioMapKey = (scenarioId: string) => `scenario:${scenarioId}`
 
 // Largeur utile d'une page A4 portrait (marges de 2,54 cm) en pixels à 96 ppp.
 const PAGE_WIDTH_PX = 600
@@ -44,6 +47,32 @@ function table(docx: Docx, headers: string[], rows: string[][]): DocxTable {
 
 const missing = (docx: Docx, text: string) => lines(docx, `À compléter — ${text}`, { italics: true, color: 'B45309' })
 
+// Image pleine largeur de page, hauteur bornée (une carte très haute
+// reste lisible sur une seule page), légende centrée en dessous.
+function imageWithCaption(docx: Docx, image: MissionMapImage, caption: string): DocxParagraph[] {
+  const scale = Math.min(PAGE_WIDTH_PX / image.width, MAX_IMAGE_HEIGHT_PX / image.height, 1)
+  return [
+    new docx.Paragraph({
+      alignment: docx.AlignmentType.CENTER,
+      spacing: { before: 120, after: 60 },
+      keepNext: true,
+      children: [
+        new docx.ImageRun({
+          type: 'png',
+          data: image.data,
+          transformation: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) },
+          altText: { name: caption, title: caption, description: caption },
+        }),
+      ],
+    }),
+    new docx.Paragraph({
+      alignment: docx.AlignmentType.CENTER,
+      spacing: { after: 240 },
+      children: [new docx.TextRun({ text: caption, italics: true, color: '64748B', size: 18 })],
+    }),
+  ]
+}
+
 function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<string, MissionMapImage>, mapsNote: string): (DocxParagraph | DocxTable)[] {
   switch (b.kind) {
     case 'heading':
@@ -53,36 +82,22 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
     case 'paragraph':
       return lines(docx, b.text)
     case 'list':
-      return b.items.map((item) => new docx.Paragraph({ text: item, bullet: { level: 0 }, spacing: { after: 60 } }))
+      // Pas de puces dans le document : chaque élément est un paragraphe.
+      return b.items.map((item) => new docx.Paragraph({ text: item, spacing: { after: 80 } }))
     case 'table':
       return [table(docx, b.headers, b.rows), new docx.Paragraph({ text: '', spacing: { after: 120 } })]
+    case 'mapOrTable': {
+      // Dans le Word, la carte puis le tableau : le lecteur a les deux.
+      const image = images.get(mapKey(b.missionId, b.variant))
+      return [
+        ...(image ? imageWithCaption(docx, image, b.caption) : []),
+        ...(b.rows.length > 0 ? [table(docx, b.headers, b.rows), new docx.Paragraph({ text: '', spacing: { after: 120 } })] : []),
+      ]
+    }
     case 'missionMap': {
       const image = images.get(mapKey(b.missionId, b.variant))
-      const caption = new docx.Paragraph({
-        alignment: docx.AlignmentType.CENTER,
-        spacing: { after: 240 },
-        children: [new docx.TextRun({ text: b.caption, italics: true, color: '64748B', size: 18 })],
-      })
       if (!image) return [new docx.Paragraph({ children: [new docx.TextRun({ text: `${b.caption} : ${mapsNote}`, italics: true, color: '64748B' })] })]
-      // Pleine largeur de page, hauteur bornée (une carte très haute
-      // resterait lisible sur une seule page).
-      const scale = Math.min(PAGE_WIDTH_PX / image.width, MAX_IMAGE_HEIGHT_PX / image.height, 1)
-      return [
-        new docx.Paragraph({
-          alignment: docx.AlignmentType.CENTER,
-          spacing: { before: 120, after: 60 },
-          keepNext: true,
-          children: [
-            new docx.ImageRun({
-              type: 'png',
-              data: image.data,
-              transformation: { width: Math.round(image.width * scale), height: Math.round(image.height * scale) },
-              altText: { name: b.caption, title: b.caption, description: b.caption },
-            }),
-          ],
-        }),
-        caption,
-      ]
+      return imageWithCaption(docx, image, b.caption)
     }
     case 'missing':
       return missing(docx, b.text)
@@ -95,11 +110,20 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       ]
     }
     case 'listField': {
-      const items = conops[b.field]
+      const items = conops[b.field].filter((x) => x.trim())
       if (items.length === 0) return missing(docx, b.label)
+      // Numérotées (H1, H2… / R1, R2…) plutôt qu'à puces : on peut s'y
+      // référer en revue.
+      const prefix = b.field === 'assumptions' ? 'H' : 'R'
       return [
-        new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true })] }),
-        ...items.map((item) => new docx.Paragraph({ text: item, bullet: { level: 0 } })),
+        new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true })], spacing: { before: 160 } }),
+        ...items.map(
+          (item, i) =>
+            new docx.Paragraph({
+              spacing: { after: 60 },
+              children: [new docx.TextRun({ text: `${prefix}${i + 1} — `, bold: true }), new docx.TextRun({ text: item.trim() })],
+            }),
+        ),
       ]
     }
     case 'decisions':
@@ -116,7 +140,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       return (conops.snapshots ?? []).length > 0
         ? [
             new docx.Paragraph({ children: [new docx.TextRun({ text: 'Versions validées', bold: true })] }),
-            ...conops.snapshots.map((s) => new docx.Paragraph({ text: snapshotLabel(s), bullet: { level: 0 } })),
+            ...conops.snapshots.map((s) => new docx.Paragraph({ text: snapshotLabel(s), spacing: { after: 60 } })),
           ]
         : []
     case 'scenarios':
@@ -127,12 +151,15 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
           value
             ? new docx.Paragraph({ children: [new docx.TextRun({ text: `${text} : `, bold: true }), new docx.TextRun({ text: value })] })
             : missing(docx, text.toLowerCase())[0]
+        const path = images.get(scenarioMapKey(v.id))
         return [
           new docx.Paragraph({
             text: `${v.code} — ${v.title} (${SCENARIO_KIND_LABEL[v.kind]}${v.missionName ? `, mission ${v.missionName}` : ''})`,
             heading: docx.HeadingLevel.HEADING_2,
           }),
           label('Déclencheur', v.trigger),
+          // Parcours du scénario sur la carte Cible (étapes numérotées).
+          ...(path ? imageWithCaption(docx, path, `Parcours de ${v.code} sur la carte Cible de la mission${v.missionName ? ` « ${v.missionName} »` : ''}`) : []),
           ...(v.steps.length > 0
             ? v.steps.map(
                 (st, i) =>
@@ -226,24 +253,44 @@ export function buildConopsDocx(
   })
 }
 
+// Carte du produit : la Cible sans ses activités « Hors produit » (ni les
+// échanges qui y mènent, ni les acteurs qui n'y gardent aucune activité)
+// — le document ne présente que le produit (demande utilisateur).
+function productOnly(working: Project, product: Product): Project {
+  const kept = working.activities.filter((a) => versionState(a, product.versions).kind !== 'out')
+  const ids = new Set(kept.map((a) => a.id))
+  const busyActors = new Set(working.activities.map((a) => a.actorId))
+  const keptActors = new Set(kept.map((a) => a.actorId))
+  return {
+    ...working,
+    activities: kept,
+    interactions: working.interactions.filter((i) => ids.has(i.fromActivityId) && ids.has(i.toActivityId)),
+    actors: working.actors.filter((a) => !busyActors.has(a.id) || keptActors.has(a.id)),
+  }
+}
+
 // Cartes des missions : chaque variante citée par le document est rendue
 // hors écran (même rendu que l'export PNG du diagramme, étiquettes de
 // version comprises) à une résolution adaptée à une page Word.
 async function renderMissionMaps(doc: ConopsDocument, product: Product, missions: Project[]): Promise<Map<string, MissionMapImage>> {
   const wanted = new Map<string, { missionId: string; variant: 'current' | 'target' }>()
   for (const section of doc.sections)
-    for (const b of section.blocks) if (b.kind === 'missionMap') wanted.set(mapKey(b.missionId, b.variant), { missionId: b.missionId, variant: b.variant })
+    for (const b of section.blocks)
+      if (b.kind === 'missionMap' || b.kind === 'mapOrTable') wanted.set(mapKey(b.missionId, b.variant), { missionId: b.missionId, variant: b.variant })
+  // Parcours de chaque scénario qui a au moins une étape sur la carte.
+  const wantedScenarios: string[] = []
+  for (const section of doc.sections)
+    for (const b of section.blocks)
+      if (b.kind === 'scenarios') for (const v of b.items) if (v.steps.some((st) => st.activityName)) wantedScenarios.push(v.id)
   const images = new Map<string, MissionMapImage>()
-  if (wanted.size === 0) return images
+  if (wanted.size === 0 && wantedScenarios.length === 0) return images
   const [{ exportOffscreenProjectToPng }, { toWorkingProject }] = await Promise.all([
     import('../process-diagram/pngExport'),
     import('../project-shell/activeVariant'),
   ])
-  for (const [key, { missionId, variant }] of wanted) {
-    const mission = missions.find((m) => m.id === missionId)
-    if (!mission) continue
+  const render = async (key: string, run: () => Promise<string>) => {
     try {
-      const data = await exportOffscreenProjectToPng(toWorkingProject(mission, variant), product, 2400)
+      const data = await run()
       const size = await new Promise<{ width: number; height: number }>((resolve, reject) => {
         const img = new Image()
         img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight })
@@ -253,8 +300,25 @@ async function renderMissionMaps(doc: ConopsDocument, product: Product, missions
       images.set(key, { data, ...size })
     } catch {
       // Une carte qui ne se rend pas n'empêche pas l'export : le document
-      // le signale à sa place (mapsNote).
+      // le signale à sa place (mapsNote), ou s'en passe (parcours).
     }
+  }
+  for (const [key, { missionId, variant }] of wanted) {
+    const mission = missions.find((m) => m.id === missionId)
+    if (mission)
+      await render(key, () =>
+        exportOffscreenProjectToPng(
+          variant === 'target' ? productOnly(toWorkingProject(mission, 'target'), product) : toWorkingProject(mission, variant),
+          product,
+          2400,
+        ),
+      )
+  }
+  for (const id of wantedScenarios) {
+    const scenario = product.conops.scenarios.find((sc) => sc.id === id)
+    const mission = missions.find((m) => m.id === scenario?.missionId && m.target)
+    if (scenario && mission)
+      await render(scenarioMapKey(id), () => exportOffscreenProjectToPng(productOnly(toWorkingProject(mission, 'target'), product), product, 2400, scenario))
   }
   return images
 }

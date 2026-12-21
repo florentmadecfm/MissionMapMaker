@@ -21,6 +21,13 @@ interface Props {
   missions: Project[]
   onChange: (product: Product) => void
   readOnly: boolean
+  // Scénario à mettre en évidence (venu du diagramme) et ouverture d'un
+  // scénario sur le diagramme Cible de sa mission.
+  focusScenarioId?: string
+  onShowOnMap?: (missionId: string, scenarioId: string) => void
+  // Onglet Édition d'une mission : seuls ses scénarios sont montrés, et
+  // les nouveaux lui sont rattachés (la mission ne se choisit pas).
+  missionId?: string
 }
 
 const KINDS = Object.keys(SCENARIO_KIND_LABEL) as ConopsScenarioKind[]
@@ -32,7 +39,7 @@ const byOrder = <T extends { order: number }>(list: T[]) => [...list].sort((a, b
 // mission, proposition par l'IA, édition étape par étape (acteur, action,
 // qui décide), liens vers les SSS et donc les tests, lecture pas à pas sur
 // la carte de la mission.
-export function ConopsScenarios({ product, missions, onChange, readOnly }: Props) {
+export function ConopsScenarios({ product, missions, onChange, readOnly, focusScenarioId, onShowOnMap, missionId }: Props) {
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [generating, setGenerating] = useState(false)
   const [genError, setGenError] = useState<string | null>(null)
@@ -51,9 +58,20 @@ export function ConopsScenarios({ product, missions, onChange, readOnly }: Props
       mounted.current = false
     }
   }, [])
+  // Venu du diagramme (« Ouvrir dans le CONOPS ») : le scénario est amené
+  // à l'écran et brièvement mis en évidence.
+  const [highlightId, setHighlightId] = useState<string | undefined>(focusScenarioId)
+  useEffect(() => {
+    if (!focusScenarioId) return
+    setHighlightId(focusScenarioId)
+    document.querySelector(`[data-scenario-id="${focusScenarioId}"]`)?.scrollIntoView({ block: 'center' })
+    const timer = window.setTimeout(() => setHighlightId(undefined), 2500)
+    return () => window.clearTimeout(timer)
+  }, [focusScenarioId])
 
   const scenarios = product.conops.scenarios
-  const withTarget = missions.filter((m) => m.target)
+  const shown = missionId ? scenarios.filter((sc) => sc.missionId === missionId) : scenarios
+  const withTarget = missions.filter((m) => m.target && (!missionId || m.id === missionId))
   const missionOf = (sc: ConopsScenario) => missions.find((m) => m.id === sc.missionId)
 
   const setScenarios = (next: ConopsScenario[], base: Product = product) => onChange({ ...base, conops: { ...base.conops, scenarios: next } })
@@ -114,7 +132,8 @@ export function ConopsScenarios({ product, missions, onChange, readOnly }: Props
       {genError && <p className="error">{genError}</p>}
       {genInfo && <p className="conops-hint">{genInfo}</p>}
 
-      {scenarios.map((sc) => {
+      {missionId && shown.length === 0 && <p className="placeholder">Aucun scénario opérationnel pour cette mission.</p>}
+      {shown.map((sc) => {
         const mission = missionOf(sc)
         const target = mission?.target
         const activities = target ? byOrder(target.phases).flatMap((p) => byOrder(target.activities.filter((a) => a.phaseId === p.id)).map((a) => ({ a, phase: p.name }))) : []
@@ -124,7 +143,12 @@ export function ConopsScenarios({ product, missions, onChange, readOnly }: Props
         const suggestions = suggestedSpecIds(sc, mission, product).filter((id) => !linkedIds.has(id))
         const actorNames = (target?.actors ?? []).map((a) => a.name)
         return (
-          <article key={sc.id} className="conops-scenario" data-scenario={sc.code}>
+          <article
+            key={sc.id}
+            className={`conops-scenario${highlightId === sc.id ? ' conops-scenario-focus' : ''}`}
+            data-scenario={sc.code}
+            data-scenario-id={sc.id}
+          >
             <header className="conops-scenario-head">
               <strong>{sc.code}</strong>
               <input
@@ -141,17 +165,29 @@ export function ConopsScenarios({ product, missions, onChange, readOnly }: Props
                   </option>
                 ))}
               </select>
-              <select aria-label="Mission du scénario" value={sc.missionId ?? ''} disabled={readOnly} onChange={(e) => updateScenario(sc.id, { missionId: e.target.value || undefined })}>
-                <option value="">(mission ?)</option>
-                {missions.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+              {!missionId && (
+                <select aria-label="Mission du scénario" value={sc.missionId ?? ''} disabled={readOnly} onChange={(e) => updateScenario(sc.id, { missionId: e.target.value || undefined })}>
+                  <option value="">(mission ?)</option>
+                  {missions.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button type="button" onClick={() => setPlayingId(playingId === sc.id ? null : sc.id)} disabled={sc.steps.length === 0}>
                 {playingId === sc.id ? 'Arrêter la lecture' : '▶ Lire pas à pas'}
               </button>
+              {onShowOnMap && (
+                <button
+                  type="button"
+                  disabled={!mission?.target}
+                  title={mission?.target ? 'Ouvrir le diagramme Cible de la mission avec ce scénario affiché' : 'La mission du scénario n’a pas de Cible'}
+                  onClick={() => mission && onShowOnMap(mission.id, sc.id)}
+                >
+                  Voir sur la carte
+                </button>
+              )}
               {!readOnly && (
                 <button
                   type="button"

@@ -207,8 +207,13 @@ frustrations des personas et acteurs en coulisses (§3), description,
 exigences (SSS tracées) et Cible chiffrée (§5), irritants encore présents
 dans la Cible (§8).
 
-Export Word : la carte de chaque mission y est insérée (Cible en §1,
-état actuel en §2), rendue hors écran par le même mécanisme que l'export
+Carte et tableau de chaque mission (bloc `mapOrTable`) : état actuel au
+§2 (activités, acteurs, irritants), Cible au §5 (activités, version,
+exigences). Dans l'onglet, un bouton radio « Tableau / Diagramme » montre
+l'un ou l'autre (diagramme en lecture seule, toujours à jour, molette
+laissée au défilement de la page ; dernier choix mémorisé dans le
+navigateur) ; dans le Word, la carte puis le tableau. Export Word : la
+carte est rendue hors écran par le même mécanisme que l'export
 PNG du diagramme (`exportOffscreenProjectToPng`, résolution plafonnée à
 2400 px) ; une version figée n'a pas de carte (ses missions ont pu
 changer), le document le dit à la place. « Qui fait quoi avec le
@@ -218,4 +223,34 @@ pendant la phase « [Phase] », fait « [Activité] » depuis « [précédente] 
 produit », d'après les échanges de la Cible. Mise en page : styles de
 titres espacés (filet sous les sections), page de garde séparée,
 listes et tableaux aérés, interligne explicite.
+
+Scénarios sur la carte (diagramme Cible, `scenarioOverlay.ts`) : un
+sélecteur « Scénario » à côté du filtre Version (exclusif de celui-ci)
+affiche le parcours d'un scénario du CONOPS — numéro d'étape et icône
+« qui décide » sur chaque carte parcourue, étape courante renforcée,
+échanges empruntés épaissis, reste estompé ; deux étapes consécutives
+sans échange dessiné sont reliées en pointillé orangé (ce que la carte ne
+dit pas encore), les étapes hors carte sont listées. Lecture ◀ ▶ avec
+recadrage sur l'étape. Hors scénario, chaque carte porte un repère
+« SCN ×n » ; la fiche d'activité liste les scénarios qui la parcourent
+(« Voir sur la carte », « Ouvrir dans le CONOPS »). Depuis le CONOPS,
+« Voir sur la carte » ouvre la Cible de la mission sur le scénario. Aucune
+donnée nouvelle : tout est lu dans `Product.conops.scenarios`. Le même
+rendu (diagramme en lecture seule) fournit au Word l'image du parcours de
+chaque scénario (§6).
+
+Les scénarios d'une mission sont aussi éditables dans son onglet Édition
+(Cible) : section « Scénarios opérationnels (CONOPS) »
+(`MissionScenariosSection.tsx`), même éditeur limité à la mission, mêmes
+données que le CONOPS, enregistrées avec le produit (`useProductAutosave`).
+
+Deux rendus du même modèle (`buildConops(product, missions, { document })`) :
+l'onglet, outil de travail, garde ses listes et montre les exclusions
+(activités « Hors produit ») pour vérifier le périmètre ; le Word et la
+version validée figée utilisent le mode document — texte rédigé sans
+puces (hypothèses et risques numérotés H1…/R1…), et rien de ce qui est
+hors produit : ni activité, ni acteur qui n'a que du hors produit, ni
+irritant, alternative ou étape de scénario qui s'y rattache ; cartes de
+la Cible sans ces activités. Les échanges à la frontière restent, vus
+côté produit (activité du produit, sens, échange, partenaire).
 

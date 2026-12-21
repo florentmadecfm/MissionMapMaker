@@ -36,7 +36,12 @@ export type ConopsBlock =
   // Phrase d'introduction mise en valeur (gras).
   | { kind: 'lead'; text: string }
   // Carte d'une mission (capture du diagramme) : insérée dans l'export Word.
+  // Conservé pour les versions figées antérieures (le modèle courant
+  // utilise mapOrTable).
   | { kind: 'missionMap'; missionId: string; variant: 'current' | 'target'; caption: string }
+  // Le même contenu d'une mission en tableau ou en diagramme : bouton
+  // radio dans l'onglet, les deux (carte puis tableau) dans le Word.
+  | { kind: 'mapOrTable'; missionId: string; variant: 'current' | 'target'; caption: string; headers: string[]; rows: string[][] }
   | { kind: 'paragraph'; text: string }
   | { kind: 'list'; items: string[] }
   | { kind: 'table'; headers: string[]; rows: string[][] }
@@ -86,44 +91,75 @@ function sortedActivities(variant: Pick<ProjectVariant, 'phases' | 'activities'>
 
 const SATISFACTION = ['', 'très insatisfait', 'insatisfait', 'neutre', 'satisfait', 'très satisfait']
 
-function missionSection(product: Product, missions: Project[]): ConopsSection {
+// Mode « document » (export Word, version figée) — demande utilisateur :
+// « trop de bullet points, il faut faire du texte clair et précis. Ne pas
+// intégrer les éléments hors produit. » Les listes deviennent des phrases,
+// et toute activité marquée « Hors produit » (avec ses irritants, ses
+// alternatives, ses étapes de scénario) est retirée ; les échanges à la
+// frontière restent, vus côté produit (avec quel partenaire). L'onglet,
+// outil de travail, garde ses listes et montre les exclusions pour
+// vérifier le périmètre.
+export interface ConopsBuildOptions {
+  document?: boolean
+}
+
+// « A, B et C »
+const joinFr = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`)
+
+const isOut = (product: Product, a: Activity) => versionState(a, product.versions).kind === 'out'
+// Sans point final, pour composer une phrase.
+const bare = (s: string) => s.trim().replace(/[.;]+$/, '')
+
+function missionSection(product: Product, missions: Project[], document = false): ConopsSection {
   const blocks: ConopsBlock[] = [
     { kind: 'field', field: 'problem', label: 'Problème à résoudre', placeholder: "Ex. De nuit, à la suite d'une alarme, l'opérateur de garde doit confirmer ou lever le doute sans envoyer personne en zone dangereuse." },
   ]
   if (product.visionStatement?.trim()) blocks.push({ kind: 'paragraph', text: `Vision : ${product.visionStatement.trim()}` })
   const differentiators = (product.differentiators ?? []).filter((d) => d.trim())
   if (differentiators.length > 0) {
-    blocks.push({ kind: 'heading', text: 'Différenciateurs' })
-    blocks.push({ kind: 'list', items: differentiators })
+    if (document) blocks.push({ kind: 'paragraph', text: `Ce qui le distingue : ${joinFr(differentiators.map(bare))}.` })
+    else {
+      blocks.push({ kind: 'heading', text: 'Différenciateurs' })
+      blocks.push({ kind: 'list', items: differentiators })
+    }
   }
   const pillars = (product.pillars ?? []).filter((d) => d.trim())
   if (pillars.length > 0) {
-    blocks.push({ kind: 'heading', text: 'Piliers stratégiques' })
-    blocks.push({ kind: 'list', items: pillars })
+    if (document) blocks.push({ kind: 'paragraph', text: `Ses piliers stratégiques sont : ${joinFr(pillars.map(bare))}.` })
+    else {
+      blocks.push({ kind: 'heading', text: 'Piliers stratégiques' })
+      blocks.push({ kind: 'list', items: pillars })
+    }
   }
 
   blocks.push({ kind: 'heading', text: 'Effets attendus' })
   const topKpis = product.kpis.filter((k) => !k.parentId)
   blocks.push(
-    topKpis.length > 0
-      ? { kind: 'list', items: topKpis.map((k) => `${k.name} : ${k.baseline || '?'} → ${k.target || '?'}${k.unit ? ` (${k.unit})` : ''}`) }
-      : { kind: 'missing', text: 'Aucun KPI : définissez-les dans Produit › Stratégie (ils deviennent les mesures d’efficacité, §9).' },
+    topKpis.length === 0
+      ? { kind: 'missing', text: 'Aucun KPI : définissez-les dans Produit › Stratégie (ils deviennent les mesures d’efficacité, §9).' }
+      : document
+        ? {
+            kind: 'paragraph',
+            text: `Les effets attendus se mesurent par ${topKpis.length === 1 ? 'un indicateur' : `${topKpis.length} indicateurs`} : ${topKpis
+              .map((k) => `${bare(k.name)}, de ${k.baseline || '?'} à ${k.target || '?'}${k.unit ? ` ${k.unit}` : ''}`)
+              .join(' ; ')}.`,
+          }
+        : { kind: 'list', items: topKpis.map((k) => `${k.name} : ${k.baseline || '?'} → ${k.target || '?'}${k.unit ? ` (${k.unit})` : ''}`) },
   )
 
   blocks.push({ kind: 'heading', text: 'Missions servies' })
   blocks.push(
-    missions.length > 0
-      ? { kind: 'list', items: missions.map((m) => (m.target ? m.name : `${m.name} (pas encore de Cible)`)) }
-      : { kind: 'missing', text: 'Aucune mission liée à ce produit.' },
+    missions.length === 0
+      ? { kind: 'missing', text: 'Aucune mission liée à ce produit.' }
+      : document
+        ? {
+            kind: 'paragraph',
+            text: `Le produit sert ${missions.length === 1 ? 'la mission' : `${missions.length} missions :`} ${joinFr(
+              missions.map((m) => `« ${m.name} »${m.target ? '' : ' (pas encore de Cible)'}`),
+            )}. ${missions.length === 1 ? 'Son état actuel est décrit au §2 et son' : 'Leur état actuel est décrit au §2 et leur'} déroulement avec le produit au §5, carte à l’appui.`,
+          }
+        : { kind: 'list', items: missions.map((m) => (m.target ? m.name : `${m.name} (pas encore de Cible)`)) },
   )
-  for (const m of missions) {
-    blocks.push({
-      kind: 'missionMap',
-      missionId: m.id,
-      variant: m.target ? 'target' : 'current',
-      caption: `Carte de la mission « ${m.name} » — ${m.target ? 'Cible, avec le produit' : 'état actuel'}`,
-    })
-  }
 
   // Périmètre par version : ce que le produit prend en charge, et quand.
   const byVersion = new Map<string, string[]>()
@@ -150,11 +186,18 @@ function missionSection(product: Product, missions: Project[]): ConopsSection {
       rows: product.versions.map((v) => [versionLabel(v), (byVersion.get(v.id) ?? ['—']).join('\n')]),
     })
   }
-  if (unset > 0) blocks.push({ kind: 'missing', text: `${unset} activité(s) Cible sans version ni « Hors produit » : périmètre à préciser.` })
+  if (unset > 0)
+    blocks.push({
+      kind: 'missing',
+      text: document
+        ? `${unset === 1 ? 'une activité de la Cible n’est' : `${unset} activités de la Cible ne sont`} pas encore située${unset > 1 ? 's' : ''} dans une version du produit : périmètre à préciser.`
+        : `${unset} activité(s) Cible sans version ni « Hors produit » : périmètre à préciser.`,
+    })
 
   blocks.push({ kind: 'heading', text: 'Exclusions' })
-  blocks.push(excluded.length > 0 ? { kind: 'list', items: excluded.map((e) => `Hors produit : ${e}`) } : { kind: 'missing', text: 'Aucune activité marquée « Hors produit ».' })
-  blocks.push({ kind: 'field', field: 'exclusions', label: 'Autres exclusions', placeholder: 'Ce que le produit ne fera pas, même plus tard.' })
+  if (!document)
+    blocks.push(excluded.length > 0 ? { kind: 'list', items: excluded.map((e) => `Hors produit : ${e}`) } : { kind: 'missing', text: 'Aucune activité marquée « Hors produit ».' })
+  blocks.push({ kind: 'field', field: 'exclusions', label: document ? 'Exclusions' : 'Autres exclusions', placeholder: 'Ce que le produit ne fera pas, même plus tard.' })
 
   return {
     id: 'mission',
@@ -165,7 +208,7 @@ function missionSection(product: Product, missions: Project[]): ConopsSection {
   }
 }
 
-function currentSection(missions: Project[]): ConopsSection {
+function currentSection(missions: Project[], document = false): ConopsSection {
   const blocks: ConopsBlock[] = []
   for (const m of missions) {
     blocks.push({ kind: 'heading', text: `Mission « ${m.name} » — état actuel` })
@@ -174,18 +217,39 @@ function currentSection(missions: Project[]): ConopsSection {
       continue
     }
     blocks.push({ kind: 'paragraph', text: `${m.actors.length} acteur(s), ${m.phases.length} phase(s), ${m.activities.length} activité(s).` })
-    blocks.push({ kind: 'missionMap', missionId: m.id, variant: 'current', caption: `Carte de la mission « ${m.name} » — état actuel` })
+    blocks.push({
+      kind: 'mapOrTable',
+      missionId: m.id,
+      variant: 'current',
+      caption: `Carte de la mission « ${m.name} » — état actuel`,
+      headers: ['Phase', 'Activité', 'Acteur', 'Irritants'],
+      rows: sortedActivities(m).map((a) => [
+        m.phases.find((p) => p.id === a.phaseId)?.name ?? '?',
+        a.name,
+        actorName(m, a),
+        a.painPoints.map((pp) => pp.text).join('\n') || '—',
+      ]),
+    })
     const measured = [...m.phases].sort((a, b) => a.order - b.order).filter((p) => p.duration || p.satisfactionScore || p.criticality)
     if (measured.length > 0) {
+      blocks.push({ kind: 'heading', text: 'Situation chiffrée' })
       blocks.push({
         kind: 'table',
         headers: ['Phase', 'Durée', 'Satisfaction', 'Criticité'],
         rows: measured.map((p) => [p.name, p.duration || '—', SATISFACTION[p.satisfactionScore ?? 0] || '—', p.criticality || '—']),
       })
     }
-    const irritants = sortedActivities(m).flatMap((a) => a.painPoints.map((pp) => `${a.name} (${actorName(m, a)}) : ${pp.text}`))
+    const irritants = sortedActivities(m).flatMap((a) =>
+      a.painPoints.map((pp) => (document ? `lors de « ${a.name} » (${actorName(m, a)}), ${bare(pp.text)}` : `${a.name} (${actorName(m, a)}) : ${pp.text}`)),
+    )
     blocks.push({ kind: 'heading', text: 'Irritants' })
-    blocks.push(irritants.length > 0 ? { kind: 'list', items: irritants } : { kind: 'missing', text: 'Aucun point de friction relevé sur l’état actuel.' })
+    blocks.push(
+      irritants.length === 0
+        ? { kind: 'missing', text: 'Aucun point de friction relevé sur l’état actuel.' }
+        : document
+          ? { kind: 'paragraph', text: `Irritants relevés : ${irritants.join(' ; ')}.` }
+          : { kind: 'list', items: irritants },
+    )
   }
   if (missions.length === 0) blocks.push({ kind: 'missing', text: 'Aucune mission liée.' })
   return {
@@ -210,7 +274,7 @@ interface ActorRow {
   outOfProduct: number
 }
 
-function actorRows(product: Product, missions: Project[]): ActorRow[] {
+function actorRows(product: Product, missions: Project[], document = false): ActorRow[] {
   const rows = new Map<string, ActorRow>()
   for (const m of missions) {
     const variant: Pick<ProjectVariant, 'actors' | 'activities'> = m.target ?? m
@@ -243,11 +307,13 @@ function actorRows(product: Product, missions: Project[]): ActorRow[] {
       rows.set(key, row)
     }
   }
-  return [...rows.values()]
+  // Document : un acteur dont toutes les activités sont hors produit n'a
+  // pas sa place dans le CONOPS du produit.
+  return [...rows.values()].filter((r) => !document || r.total === 0 || r.outOfProduct < r.total)
 }
 
-function actorsSection(product: Product, missions: Project[]): ConopsSection {
-  const rows = actorRows(product, missions)
+function actorsSection(product: Product, missions: Project[], document = false): ConopsSection {
+  const rows = actorRows(product, missions, document)
   const blocks: ConopsBlock[] = []
   if (rows.length === 0) {
     blocks.push({ kind: 'missing', text: 'Aucun acteur : décrivez les missions liées.' })
@@ -265,11 +331,11 @@ function actorsSection(product: Product, missions: Project[]): ConopsSection {
       ]),
     })
     blocks.push({ kind: 'heading', text: 'Qui fait quoi avec le produit' })
-    blocks.push(...whoDoesWhat(product, missions, rows))
-    const shares = decisionShares(product, missions)
+    blocks.push(...whoDoesWhat(product, missions, rows, document))
+    const shares = decisionShares(product, missions, document)
     if (shares.length > 0) {
       blocks.push({ kind: 'heading', text: 'Qui décide quoi (d’après les scénarios)' })
-      blocks.push({ kind: 'list', items: shares })
+      blocks.push(document ? { kind: 'paragraph', text: `${shares.map(bare).join('. ')}.` } : { kind: 'list', items: shares })
     }
     blocks.push({
       kind: 'paragraph',
@@ -285,8 +351,6 @@ function actorsSection(product: Product, missions: Project[]): ConopsSection {
   }
 }
 
-// « A, B et C »
-const joinFr = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`)
 
 // Qui fait quoi, explicité activité par activité (demande utilisateur) :
 // « [Acteur], pendant la phase « [Phase] », fait « [Activité] » depuis
@@ -294,13 +358,17 @@ const joinFr = (items: string[]) => (items.length <= 1 ? items.join('') : `${ite
 // suivante] » ([acteur suivant]) » — précédentes/suivantes lues dans les
 // échanges de la Cible (une alternative conditionnelle garde sa
 // condition), suivi de la prise en charge par le produit.
-function whoDoesWhat(product: Product, missions: Project[], rows: ActorRow[]): ConopsBlock[] {
+// Document : seules les activités prises en charge par le produit (ou dont
+// la prise en charge reste à préciser) sont racontées, sans citer
+// d'activité hors produit, en un paragraphe par acteur plutôt qu'en puces.
+function whoDoesWhat(product: Product, missions: Project[], rows: ActorRow[], document = false): ConopsBlock[] {
   const blocks: ConopsBlock[] = []
   for (const m of missions) {
     const t = m.target
     if (!t) continue
     blocks.push({ kind: 'heading', level: 3, text: `Mission « ${m.name} »` })
-    const activities = sortedActivities(t)
+    const activities = sortedActivities(t).filter((a) => !document || !isOut(product, a))
+    const visible = new Set(activities.map((a) => a.id))
     const label = (a: Activity) => `« ${a.name} » (${actorName(t, a)})`
     for (const actor of t.actors) {
       const mine = activities.filter((a) => a.actorId === actor.id)
@@ -310,19 +378,21 @@ function whoDoesWhat(product: Product, missions: Project[], rows: ActorRow[]): C
       const out = mine.filter((a) => versionState(a, product.versions).kind === 'out').length
       blocks.push({
         kind: 'lead',
-        text: `${actor.name} (${row?.system ? 'système' : 'personne'}) : ${mine.length} activité(s), dont ${inProduct} prise(s) en charge par le produit et ${out} hors produit.`,
+        text: document
+          ? `${actor.name} (${row?.system ? 'système' : 'personne'}) intervient dans ${mine.length === 1 ? 'une activité' : `${mine.length} activités`}${
+              inProduct < mine.length ? `, dont ${inProduct} déjà situées dans une version du produit` : ''
+            }.`
+          : `${actor.name} (${row?.system ? 'système' : 'personne'}) : ${mine.length} activité(s), dont ${inProduct} prise(s) en charge par le produit et ${out} hors produit.`,
       })
-      blocks.push({
-        kind: 'list',
-        items: mine.map((a) => {
+      const sentences = mine.map((a) => {
           const phase = t.phases.find((p) => p.id === a.phaseId)?.name ?? '?'
           const from = t.interactions
-            .filter((i) => i.toActivityId === a.id)
+            .filter((i) => i.toActivityId === a.id && visible.has(i.fromActivityId))
             .map((i) => t.activities.find((x) => x.id === i.fromActivityId))
             .filter((x): x is Activity => Boolean(x))
             .map(label)
           const to = t.interactions
-            .filter((i) => i.fromActivityId === a.id)
+            .filter((i) => i.fromActivityId === a.id && visible.has(i.toActivityId))
             .map((i) => {
               const next = t.activities.find((x) => x.id === i.toActivityId)
               return next ? `${label(next)}${i.condition?.trim() ? ` si ${i.condition.trim()}` : ''}` : ''
@@ -338,16 +408,20 @@ function whoDoesWhat(product: Product, missions: Project[], rows: ActorRow[]): C
           return `${actor.name}, pendant la phase « ${phase} », fait « ${a.name} »${from.length > 0 ? ` depuis ${joinFr(from)}` : ''}${
             to.length > 0 ? ` pour ${joinFr(to)}` : ''
           } — ${support}.`
-        }),
-      })
+        })
+      blocks.push(document ? { kind: 'paragraph', text: sentences.join(' ') } : { kind: 'list', items: sentences })
     }
   }
   return blocks
 }
 
-function environmentSection(product: Product, missions: Project[]): ConopsSection {
-  const systems = actorRows(product, missions).filter((r) => r.system).map((r) => r.name)
+function environmentSection(product: Product, missions: Project[], document = false): ConopsSection {
+  const systems = actorRows(product, missions, document).filter((r) => r.system).map((r) => r.name)
   const interfaces: string[] = []
+  // Document : l'échange vu côté produit — l'activité du produit, ce qui
+  // passe, et avec qui (le partenaire hors produit n'est cité que par son
+  // acteur, jamais par son activité).
+  const interfaceRows: string[][] = []
   for (const m of missions) {
     const t = targetOf(m)
     if (!t || product.versions.length === 0) continue
@@ -359,6 +433,16 @@ function environmentSection(product: Product, missions: Project[]): ConopsSectio
       const to = t.activities.find((a) => a.id === i.toActivityId)
       if (!from || !to) continue
       interfaces.push(`${from.name} (${actorName(t, from)}) → ${to.name} (${actorName(t, to)}) : ${i.information || 'échange à nommer'} — mission ${m.name}`)
+      const outgoing = !isOut(product, from)
+      const inside = outgoing ? from : to
+      const partner = outgoing ? to : from
+      interfaceRows.push([
+        `${inside.name} (${actorName(t, inside)})`,
+        outgoing ? 'envoie' : 'reçoit',
+        i.information || 'échange à nommer',
+        actorName(t, partner),
+        m.name,
+      ])
     }
   }
   return {
@@ -369,18 +453,24 @@ function environmentSection(product: Product, missions: Project[]): ConopsSectio
     blocks: [
       { kind: 'field', field: 'places', label: 'Lieux et conditions d’exploitation', placeholder: 'Ex. salle de restaurant, terrasse, service de nuit, zones sans réseau…' },
       { kind: 'heading', text: 'Systèmes voisins' },
-      systems.length > 0 ? { kind: 'list', items: systems } : { kind: 'missing', text: 'Aucun acteur de type « système » (onglet Édition, colonne Personas).' },
+      systems.length === 0
+        ? { kind: 'missing', text: 'Aucun acteur de type « système » (onglet Édition, colonne Personas).' }
+        : document
+          ? { kind: 'paragraph', text: `Le produit fonctionne avec ${systems.length === 1 ? 'le système' : 'les systèmes'} ${joinFr(systems)}.` }
+          : { kind: 'list', items: systems },
       { kind: 'heading', text: 'Interfaces du produit (échanges à sa frontière)' },
-      interfaces.length > 0
-        ? { kind: 'list', items: interfaces }
-        : { kind: 'missing', text: 'Aucune interface identifiée (versions et « Hors produit » à préciser sur les activités).' },
+      interfaces.length === 0
+        ? { kind: 'missing', text: 'Aucune interface identifiée (versions et « Hors produit » à préciser sur les activités).' }
+        : document
+          ? { kind: 'table', headers: ['Activité du produit', 'Sens', 'Échange', 'Avec', 'Mission'], rows: interfaceRows }
+          : { kind: 'list', items: interfaces },
       { kind: 'field', field: 'regulations', label: 'Réglementation et normes', placeholder: 'Ex. RGPD, hygiène alimentaire, accessibilité…' },
       { kind: 'field', field: 'safety', label: 'Contraintes de sécurité et de sûreté', placeholder: 'Ex. aucune personne en zone dangereuse, données de paiement…' },
     ],
   }
 }
 
-function conceptSection(product: Product, missions: Project[]): ConopsSection {
+function conceptSection(product: Product, missions: Project[], document = false): ConopsSection {
   const blocks: ConopsBlock[] = []
   for (const m of missions) {
     blocks.push({ kind: 'heading', text: `Mission « ${m.name} » — avec le produit` })
@@ -389,16 +479,26 @@ function conceptSection(product: Product, missions: Project[]): ConopsSection {
       blocks.push({ kind: 'missing', text: 'Pas de Cible : créez-la depuis le diagramme de la mission.' })
       continue
     }
-    const activities = sortedActivities(t)
+    const activities = sortedActivities(t).filter((a) => !document || !isOut(product, a))
     const taken = activities.filter((a) => versionState(a, product.versions).kind === 'version').length
-    blocks.push({ kind: 'paragraph', text: `${activities.length} activité(s) ; le produit en prend en charge ${taken}.` })
+    blocks.push({
+      kind: 'paragraph',
+      text: document
+        ? `Avec le produit, la mission compte ${activities.length === 1 ? 'une activité' : `${activities.length} activités`} ; ${
+            taken === activities.length ? 'toutes sont situées dans une version du produit' : `${taken} sont situées dans une version du produit, les autres restent à préciser`
+          }.`
+        : `${activities.length} activité(s) ; le produit en prend en charge ${taken}.`,
+    })
     const specCodes = (a: Activity) =>
       product.specifications
         .filter((sp) => a.traceLinks.includes(sp.id))
         .map((sp) => sp.code)
         .join(', ')
     blocks.push({
-      kind: 'table',
+      kind: 'mapOrTable',
+      missionId: m.id,
+      variant: 'target',
+      caption: `Carte de la mission « ${m.name} » — Cible, avec le produit`,
       headers: ['Phase', 'Activité', 'Description', 'Acteur', 'Version', 'Exigences'],
       rows: activities.map((a) => [
         t.phases.find((p) => p.id === a.phaseId)?.name ?? '?',
@@ -418,17 +518,18 @@ function conceptSection(product: Product, missions: Project[]): ConopsSection {
         rows: measured.map((p) => [p.name, p.duration || '—', SATISFACTION[p.satisfactionScore ?? 0] || '—', p.criticality || '—']),
       })
     }
-    const branches = t.interactions.filter((i) => i.condition?.trim())
+    const kept = new Set(activities.map((a) => a.id))
+    const branches = t.interactions.filter((i) => i.condition?.trim() && (!document || (kept.has(i.fromActivityId) && kept.has(i.toActivityId))))
     if (branches.length > 0) {
       blocks.push({ kind: 'heading', text: 'Alternatives et modes dégradés repérés' })
-      blocks.push({
-        kind: 'list',
-        items: branches.map((i) => {
-          const from = t.activities.find((a) => a.id === i.fromActivityId)
-          const to = t.activities.find((a) => a.id === i.toActivityId)
-          return `Si ${i.condition!.trim()} : ${from?.name ?? '?'} → ${to?.name ?? '?'}`
-        }),
+      const items = branches.map((i) => {
+        const from = t.activities.find((a) => a.id === i.fromActivityId)
+        const to = t.activities.find((a) => a.id === i.toActivityId)
+        return document
+          ? `si ${bare(i.condition!)}, on passe de « ${from?.name ?? '?'} » à « ${to?.name ?? '?'} »`
+          : `Si ${i.condition!.trim()} : ${from?.name ?? '?'} → ${to?.name ?? '?'}`
       })
+      blocks.push(document ? { kind: 'paragraph', text: `${items.map((x, n) => (n === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join(' ; ')}.` } : { kind: 'list', items })
     }
   }
   if (missions.length === 0) blocks.push({ kind: 'missing', text: 'Aucune mission liée.' })
@@ -445,8 +546,8 @@ function conceptSection(product: Product, missions: Project[]): ConopsSection {
   }
 }
 
-function scenariosSection(product: Product, missions: Project[]): ConopsSection {
-  const items = scenarioViews(product, missions)
+function scenariosSection(product: Product, missions: Project[], document = false): ConopsSection {
+  const items = scenarioViews(product, missions, document)
   return {
     id: 'scenarios',
     number: '6',
@@ -459,7 +560,7 @@ function scenariosSection(product: Product, missions: Project[]): ConopsSection 
   }
 }
 
-function supportSection(product: Product, missions: Project[]): ConopsSection {
+function supportSection(product: Product, missions: Project[], document = false): ConopsSection {
   const counts = new Map<string, number>()
   for (const m of missions) {
     for (const a of m.target?.activities ?? []) {
@@ -474,9 +575,16 @@ function supportSection(product: Product, missions: Project[]): ConopsSection {
     purpose: 'Déploiement, formation, maintenance, retrait.',
     blocks: [
       { kind: 'heading', text: 'Déploiement par version' },
-      product.versions.length > 0
-        ? { kind: 'list', items: product.versions.map((v, i) => `${i + 1}. ${versionLabel(v)} : ${counts.get(v.id) ?? 0} activité(s) prises en charge`) }
-        : { kind: 'missing', text: 'Aucune version définie.' },
+      product.versions.length === 0
+        ? { kind: 'missing', text: 'Aucune version définie.' }
+        : document
+          ? {
+              kind: 'paragraph',
+              text: `Le produit est déployé en ${product.versions.length === 1 ? 'une version' : `${product.versions.length} versions successives`} : ${product.versions
+                .map((v) => `${versionLabel(v)} (${counts.get(v.id) ?? 0} activité${(counts.get(v.id) ?? 0) > 1 ? 's' : ''} prise${(counts.get(v.id) ?? 0) > 1 ? 's' : ''} en charge)`)
+                .join(', puis ')}.`,
+            }
+          : { kind: 'list', items: product.versions.map((v, i) => `${i + 1}. ${versionLabel(v)} : ${counts.get(v.id) ?? 0} activité(s) prises en charge`) },
       { kind: 'field', field: 'deployment', label: 'Modalités de déploiement', placeholder: 'Ex. pilote sur un site, puis généralisation…' },
       { kind: 'field', field: 'training', label: 'Formation', placeholder: 'Qui est formé, comment, en combien de temps.' },
       { kind: 'field', field: 'maintenance', label: 'Maintenance et support', placeholder: 'Qui maintient, délais d’intervention, mode dégradé pendant une panne.' },
@@ -485,7 +593,7 @@ function supportSection(product: Product, missions: Project[]): ConopsSection {
   }
 }
 
-function impactsSection(product: Product, missions: Project[]): ConopsSection {
+function impactsSection(product: Product, missions: Project[], document = false): ConopsSection {
   const blocks: ConopsBlock[] = [{ kind: 'heading', text: 'Impacts sur les missions (Actuel → Cible)' }]
   const items: string[] = []
   for (const m of missions) {
@@ -493,24 +601,57 @@ function impactsSection(product: Product, missions: Project[]): ConopsSection {
     const s = summarizeMissionDiff(computeMissionDiff(m, m.target))
     const part = (label: string, c: { added: number; removed: number; modified: number }) =>
       c.added + c.removed + c.modified > 0 ? `${label} : +${c.added} / −${c.removed} / ${c.modified} modifié(s)` : ''
-    const parts = [part('activités', s.activities), part('acteurs', s.actors), part('phases', s.phases), part('échanges', s.interactions)].filter(Boolean)
-    items.push(`${m.name} — ${parts.length > 0 ? parts.join(' ; ') : 'aucun changement'}`)
+    // Document : « 3 activités ajoutées, 1 retirée et 2 modifiées ».
+    const prose = (singular: string, plural: string, feminine: boolean, c: { added: number; removed: number; modified: number }) => {
+      const agree = (n: number, verb: string) => `${verb}${feminine ? 'e' : ''}${n > 1 ? 's' : ''}`
+      const bits = [
+        c.added ? `${c.added} ${c.added > 1 ? plural : singular} ${agree(c.added, 'ajouté')}` : '',
+        c.removed ? `${c.removed} ${agree(c.removed, 'retiré')}` : '',
+        c.modified ? `${c.modified} ${agree(c.modified, 'modifié')}` : '',
+      ].filter(Boolean)
+      // Le nom n'apparaît qu'une fois : sur le premier nombre cité.
+      if (bits.length > 0 && !c.added) bits[0] = bits[0].replace(/^(\d+) /, (_, n) => `${n} ${Number(n) > 1 ? plural : singular} `)
+      return joinFr(bits)
+    }
+    if (document) {
+      const parts = [
+        prose('activité', 'activités', true, s.activities),
+        prose('acteur', 'acteurs', false, s.actors),
+        prose('phase', 'phases', true, s.phases),
+        prose('échange', 'échanges', false, s.interactions),
+      ].filter(Boolean)
+      items.push(`pour la mission « ${m.name} », ${parts.length > 0 ? parts.join(' ; ') : 'la Cible ne change rien à l’état actuel'}`)
+    } else {
+      const parts = [part('activités', s.activities), part('acteurs', s.actors), part('phases', s.phases), part('échanges', s.interactions)].filter(Boolean)
+      items.push(`${m.name} — ${parts.length > 0 ? parts.join(' ; ') : 'aucun changement'}`)
+    }
   }
-  blocks.push(items.length > 0 ? { kind: 'list', items } : { kind: 'missing', text: 'Aucune mission avec une Cible : impacts non évaluables.' })
+  blocks.push(
+    items.length === 0
+      ? { kind: 'missing', text: 'Aucune mission avec une Cible : impacts non évaluables.' }
+      : document
+        ? { kind: 'paragraph', text: `Passer à la Cible change l’organisation ainsi : ${items.join(' ; ')}.` }
+        : { kind: 'list', items },
+  )
   const remaining: string[] = []
   for (const m of missions) {
     const t = m.target
     if (!t) continue
     for (const a of sortedActivities(t)) {
+      if (document && isOut(product, a)) continue
       for (const pp of a.painPoints) {
         const spec = product.specifications.find((sp) => sp.id === pp.resolvedBySpecId)
-        remaining.push(`${a.name} (${actorName(t, a)}, ${m.name}) : ${pp.text}${spec ? ` — traité par ${spec.code}` : ''}`)
+        remaining.push(
+          document
+            ? `lors de « ${a.name} » (${actorName(t, a)}), ${bare(pp.text)}${spec ? `, traité par ${spec.code}` : ''}`
+            : `${a.name} (${actorName(t, a)}, ${m.name}) : ${pp.text}${spec ? ` — traité par ${spec.code}` : ''}`,
+        )
       }
     }
   }
   if (remaining.length > 0) {
     blocks.push({ kind: 'heading', text: 'Irritants encore présents dans la Cible' })
-    blocks.push({ kind: 'list', items: remaining })
+    blocks.push(document ? { kind: 'paragraph', text: `Restent à traiter : ${remaining.join(' ; ')}.` } : { kind: 'list', items: remaining })
   }
   blocks.push({ kind: 'listField', field: 'assumptions', label: 'Hypothèses', placeholder: 'Une hypothèse par ligne (ex. le réseau est disponible en salle).' })
   blocks.push({ kind: 'listField', field: 'risks', label: 'Risques', placeholder: 'Un risque par ligne (ex. refus du personnel de saisir sur tablette).' })
@@ -523,13 +664,13 @@ function impactsSection(product: Product, missions: Project[]): ConopsSection {
   }
 }
 
-function moeSection(product: Product, missions: Project[]): ConopsSection {
+function moeSection(product: Product, missions: Project[], document = false): ConopsSection {
   const measuredOn = (kpiId: string) => {
     const where: string[] = []
     for (const m of missions) {
       const variant = m.target ?? m
       for (const p of variant.phases) if (p.kpiLinks.includes(kpiId)) where.push(`${p.name} (${m.name})`)
-      for (const a of variant.activities) if (a.kpiLinks.includes(kpiId)) where.push(`${a.name} (${m.name})`)
+      for (const a of variant.activities) if (a.kpiLinks.includes(kpiId) && !(document && isOut(product, a))) where.push(`${a.name} (${m.name})`)
     }
     return where
   }
@@ -557,22 +698,23 @@ function moeSection(product: Product, missions: Project[]): ConopsSection {
   }
 }
 
-export function buildConops(product: Product, missions: Project[]): ConopsDocument {
+export function buildConops(product: Product, missions: Project[], options: ConopsBuildOptions = {}): ConopsDocument {
+  const d = Boolean(options.document)
   return {
     title: `Concept d’opérations — ${product.name}`,
     level: CONOPS_LEVEL,
     productName: product.name,
     missionNames: missions.map((m) => m.name),
     sections: [
-      missionSection(product, missions),
-      currentSection(missions),
-      actorsSection(product, missions),
-      environmentSection(product, missions),
-      conceptSection(product, missions),
-      scenariosSection(product, missions),
-      supportSection(product, missions),
-      impactsSection(product, missions),
-      moeSection(product, missions),
+      missionSection(product, missions, d),
+      currentSection(missions, d),
+      actorsSection(product, missions, d),
+      environmentSection(product, missions, d),
+      conceptSection(product, missions, d),
+      scenariosSection(product, missions, d),
+      supportSection(product, missions, d),
+      impactsSection(product, missions, d),
+      moeSection(product, missions, d),
       {
         id: 'decisions',
         number: 'A',
@@ -615,6 +757,10 @@ export function estimatePages(doc: ConopsDocument, conops: ProductConops): numbe
     for (const b of section.blocks) {
       if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing' || b.kind === 'lead') count(b.text)
       else if (b.kind === 'missionMap') words += 150 // une carte ≈ une demi-page
+      else if (b.kind === 'mapOrTable') {
+        words += 150
+        b.rows.forEach((r) => r.forEach(count))
+      }
       else if (b.kind === 'list') b.items.forEach(count)
       else if (b.kind === 'table') b.rows.forEach((r) => r.forEach(count))
       else if (b.kind === 'field') count(conops[b.field] ?? '')
@@ -778,10 +924,17 @@ export function stepActionText(step: ConopsScenarioStep, mission: Project | unde
   return step.action?.trim() || stepActivity(step, mission)?.name || ''
 }
 
-export function scenarioViews(product: Product, missions: Project[]): ScenarioView[] {
+// document : les étapes posées sur une activité hors produit sont retirées.
+export function scenarioViews(product: Product, missions: Project[], document = false): ScenarioView[] {
   return product.conops.scenarios.map((sc) => {
     const mission = scenarioMission(sc, missions)
     const target = mission?.target
+    const steps = document
+      ? sc.steps.filter((st) => {
+          const a = target?.activities.find((x) => x.id === st.activityId)
+          return !a || !isOut(product, a)
+        })
+      : sc.steps
     const specs = product.specifications.filter((sp) => sc.specificationIds.includes(sp.id))
     const specIds = new Set(specs.map((sp) => sp.id))
     return {
@@ -791,7 +944,7 @@ export function scenarioViews(product: Product, missions: Project[]): ScenarioVi
       kind: sc.kind ?? 'nominal',
       missionName: mission?.name,
       trigger: sc.trigger?.trim() ?? '',
-      steps: sc.steps.map((st) => ({
+      steps: steps.map((st) => ({
         activityId: st.activityId,
         activityName: target?.activities.find((a) => a.id === st.activityId)?.name,
         actor: stepActorName(st, mission) || '?',
@@ -806,9 +959,9 @@ export function scenarioViews(product: Product, missions: Project[]): ScenarioVi
 }
 
 // Synthèse « qui décide quoi » par acteur, sur toutes les étapes des scénarios.
-function decisionShares(product: Product, missions: Project[]): string[] {
+function decisionShares(product: Product, missions: Project[], document = false): string[] {
   const byActor = new Map<string, Record<ConopsDecisionShare, number>>()
-  for (const v of scenarioViews(product, missions)) {
+  for (const v of scenarioViews(product, missions, document)) {
     for (const st of v.steps) {
       const row = byActor.get(st.actor) ?? { human: 0, system: 0, shared: 0 }
       row[st.decision]++

@@ -91,11 +91,22 @@ function edgeLabel(e: LayoutEdge): string {
 // voir productVersions.ts) — une interface du produit est renforcée, un
 // échange qui ne le concerne pas est atténué, un échange interne garde
 // son rendu habituel.
-export function toFlowEdge(e: LayoutEdge, diffStatus?: DiffStatus, selection?: DiffSelection, productRole?: InteractionRole): Edge {
+//
+// scenarioRole (optionnel) : scénario opérationnel affiché (scenarioOverlay.ts)
+// — un échange emprunté d'une étape à la suivante est renforcé, les
+// autres sont estompés.
+export function toFlowEdge(
+  e: LayoutEdge,
+  diffStatus?: DiffStatus,
+  selection?: DiffSelection,
+  productRole?: InteractionRole,
+  scenarioRole?: 'path' | 'outside',
+): Edge {
   const className = [
     diffStatus && `diagram-edge-diff-${diffStatus}`,
     selection && `diagram-edge-selection-${selection}`,
     productRole && `diagram-edge-product-${productRole}`,
+    scenarioRole && `diagram-edge-scenario-${scenarioRole}`,
   ]
     .filter(Boolean)
     .join(' ')
@@ -118,9 +129,9 @@ export function toFlowEdge(e: LayoutEdge, diffStatus?: DiffStatus, selection?: D
     // titre d'interaction "fantôme".
     style: {
       stroke: `url(#${gradientId(e.id)})`,
-      strokeWidth: selection === 'focused' || productRole === 'interface' ? 4 : diffStatus ? 3 : 2,
+      strokeWidth: selection === 'focused' || productRole === 'interface' || scenarioRole === 'path' ? 4 : diffStatus ? 3 : 2,
       strokeDasharray: e.condition ? '6 4' : diffStatus === 'removed' ? '3 3' : undefined,
-      opacity: selection === 'dimmed' ? 0.25 : productRole === 'outside' ? 0.2 : undefined,
+      opacity: selection === 'dimmed' || scenarioRole === 'outside' ? 0.2 : productRole === 'outside' ? 0.2 : undefined,
     },
     // Point de départ : petit disque plein dans la couleur du persona
     // source. Pointe d'arrivée : flèche pleine dans la couleur du persona
@@ -132,6 +143,28 @@ export function toFlowEdge(e: LayoutEdge, diffStatus?: DiffStatus, selection?: D
       fill: diffStatus ? DIFF_LABEL_BG[diffStatus] : productRole === 'interface' ? INTERFACE_LABEL_BG : '#ffffff',
       fillOpacity: 0.92,
     },
+    labelBgPadding: [5, 3],
+    labelBgBorderRadius: 4,
+  }
+}
+
+// Enchaînement de deux étapes d'un scénario sans échange dessiné entre
+// leurs activités : tracé en pointillé orangé, libellé « étape n → n+1 »,
+// pour montrer ce que la carte ne dit pas encore (scenarioOverlay.ts).
+export const SCENARIO_LINK_COLOR = '#d97706'
+
+export function scenarioLinkEdge(link: { id: string; source: string; target: string; fromStep: number }): Edge {
+  return {
+    id: link.id,
+    source: link.source,
+    target: link.target,
+    type: 'smoothstep',
+    className: 'diagram-edge-scenario-link',
+    label: `étape ${link.fromStep} → ${link.fromStep + 1} (sans échange sur la carte)`,
+    style: { stroke: SCENARIO_LINK_COLOR, strokeWidth: 2.5, strokeDasharray: '5 5' },
+    markerEnd: { type: MarkerType.ArrowClosed, color: SCENARIO_LINK_COLOR, width: 16, height: 16 },
+    labelStyle: { fontSize: 11, fontWeight: 600, fill: '#92400e' },
+    labelBgStyle: { fill: '#fef3c7', fillOpacity: 0.95 },
     labelBgPadding: [5, 3],
     labelBgBorderRadius: 4,
   }
