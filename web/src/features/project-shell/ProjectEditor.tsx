@@ -365,6 +365,23 @@ export function ProjectEditor({ project, onChange, product, showProductVersion =
                 />
                 back-stage
               </label>
+              {/* CONOPS du produit : un système (logiciel, équipement,
+                  service externe) plutôt qu'une personne — systèmes
+                  voisins et partage des décisions humain / système. */}
+              <label className="actor-backstage-toggle" title="Système (logiciel, équipement, service externe) plutôt qu'une personne">
+                <input
+                  type="checkbox"
+                  checked={a.kind === 'system'}
+                  onChange={(e) => {
+                    const { kind: _kind, ...rest } = a
+                    onChange({
+                      ...project,
+                      actors: project.actors.map((x) => (x.id === a.id ? (e.target.checked ? { ...rest, kind: 'system' } : rest) : x)),
+                    })
+                  }}
+                />
+                système
+              </label>
               {/* Réordonnancement des personas — contrôle l'ordre
                   d'affichage dans le diagramme (au sein de son groupe
                   front-/back-stage, voir moveActor ci-dessus) exactement

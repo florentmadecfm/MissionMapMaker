@@ -81,6 +81,10 @@ type GenerateService struct {
 	// traduction des SSS en User Stories Gherkin (GenerateUserStories).
 	promptUserStory        string
 	promptUserStoryContext string
+	// promptConopsScenarios/promptConopsScenariosContext : 9e paire —
+	// scénarios opérationnels du CONOPS (GenerateConopsScenarios).
+	promptConopsScenarios        string
+	promptConopsScenariosContext string
 }
 
 // PromptInfo est le texte actuellement utilisé pour un skill ou un prompt
@@ -124,6 +128,9 @@ type PromptOverrides struct {
 	// champs correspondants sur GenerateService.
 	UserStory        string
 	UserStoryContext string
+	// ConopsScenarios/ConopsScenariosContext : 9e paire personnalisable.
+	ConopsScenarios        string
+	ConopsScenariosContext string
 }
 
 // PromptSet est l'état actuel (texte effectif + personnalisé ou non) des 4
@@ -143,6 +150,8 @@ type PromptSet struct {
 	KpiSuggestionsContext     PromptInfo
 	UserStory                 PromptInfo
 	UserStoryContext          PromptInfo
+	ConopsScenarios           PromptInfo
+	ConopsScenariosContext    PromptInfo
 }
 
 // effectiveSystemPrompt concatène la couche "Prompt" (contexte + objectif)
@@ -238,6 +247,8 @@ func (s *GenerateService) SetPrompts(overrides PromptOverrides) {
 	s.promptKpiSuggestionsContext = overrides.KpiSuggestionsContext
 	s.promptUserStory = overrides.UserStory
 	s.promptUserStoryContext = overrides.UserStoryContext
+	s.promptConopsScenarios = overrides.ConopsScenarios
+	s.promptConopsScenariosContext = overrides.ConopsScenariosContext
 }
 
 // Prompts renvoie l'état actuel (texte effectif + personnalisé ou non) des
@@ -260,6 +271,8 @@ func (s *GenerateService) Prompts() PromptSet {
 		KpiSuggestionsContext:     resolvePrompt(s.promptKpiSuggestionsContext, llm.DefaultKpiSuggestionsContextPrompt),
 		UserStory:                 resolvePrompt(s.promptUserStory, llm.DefaultUserStoryPrompt),
 		UserStoryContext:          resolvePrompt(s.promptUserStoryContext, llm.DefaultUserStoryContextPrompt),
+		ConopsScenarios:           resolvePrompt(s.promptConopsScenarios, llm.DefaultConopsScenariosPrompt),
+		ConopsScenariosContext:    resolvePrompt(s.promptConopsScenariosContext, llm.DefaultConopsScenariosContextPrompt),
 	}
 }
 
@@ -408,6 +421,31 @@ func (s *GenerateService) GenerateKpiSuggestions(ctx context.Context, productCon
 	defer cancel()
 	return generator.GenerateKpiSuggestions(ctx, productContext, effectiveSystemPrompt(prompts.KpiSuggestionsContext, prompts.KpiSuggestions))
 }
+
+// GenerateConopsScenarios propose les scénarios opérationnels du CONOPS
+// d'un produit à partir des activités Cible de ses missions.
+func (s *GenerateService) GenerateConopsScenarios(ctx context.Context, conopsContext llm.ConopsScenarioContext) ([]llm.DraftConopsScenario, error) {
+	hasActivity := false
+	for _, m := range conopsContext.Missions {
+		if len(m.Activities) > 0 {
+			hasActivity = true
+			break
+		}
+	}
+	if !hasActivity {
+		return nil, errEmptyConopsContext
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	defer cancel()
+	return generator.GenerateConopsScenarios(ctx, conopsContext, effectiveSystemPrompt(prompts.ConopsScenariosContext, prompts.ConopsScenarios))
+}
+
+var errEmptyConopsContext = &validationError{"aucune activité Cible dans les missions du produit : décrivez au moins une mission avec sa Cible"}
 
 var errEmptyText = &validationError{"le texte à analyser est vide"}
 var errNoActivities = &validationError{"aucune activité à traiter"}

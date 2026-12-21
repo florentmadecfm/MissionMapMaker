@@ -1,6 +1,8 @@
 import type {
   ActivityRef,
   ActorSummary,
+  ConopsScenarioContext,
+  DraftConopsScenario,
   DraftKpiSuggestion,
   DraftPainPointSolution,
   DraftProcess,
@@ -98,6 +100,14 @@ function normalizeProduct(product: Product): Product {
     pendingImpactReviewMissionIds: product.pendingImpactReviewMissionIds ?? [],
     pendingScopeReviewMissionIds: product.pendingScopeReviewMissionIds ?? [],
     versions: product.versions ?? [],
+    conops: {
+      ...product.conops,
+      assumptions: product.conops?.assumptions ?? [],
+      risks: product.conops?.risks ?? [],
+      decisions: product.conops?.decisions ?? [],
+      snapshots: product.conops?.snapshots ?? [],
+      scenarios: (product.conops?.scenarios ?? []).map((sc) => ({ ...sc, steps: sc.steps ?? [], specificationIds: sc.specificationIds ?? [] })),
+    },
   }
 }
 
@@ -185,6 +195,8 @@ export const api = {
     request<DraftVisionRefinement>('/generate-vision', { method: 'POST', body: JSON.stringify(context) }),
   generateKpiSuggestions: (context: ProductVisionContext) =>
     request<DraftKpiSuggestion[]>('/generate-kpi-suggestions', { method: 'POST', body: JSON.stringify(context) }),
+  generateConopsScenarios: (context: ConopsScenarioContext) =>
+    request<DraftConopsScenario[]>('/generate-conops-scenarios', { method: 'POST', body: JSON.stringify(context) }),
   getSettings: () => request<Settings>('/settings'),
   saveApiKey: (provider: Provider, apiKey: string, model?: string, baseUrl?: string) =>
     request<Settings>('/settings', { method: 'PUT', body: JSON.stringify({ provider, apiKey, model, baseUrl }) }),

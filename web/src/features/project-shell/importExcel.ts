@@ -226,6 +226,7 @@ export async function importProjectFromExcel(file: File, base: Project, product:
     description: r['Description'] ?? '',
     subLanes: toNumber(r['Sous-lignes'] ?? '0'),
     backstage: toBool(r['Back-stage'] ?? ''),
+    ...(toBool(r['Système'] ?? '') ? { kind: 'system' as const } : {}),
     about: r['À propos'] ?? '',
     bio: r['Bio'] ?? '',
     goals: [],

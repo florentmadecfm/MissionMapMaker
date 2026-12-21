@@ -3760,3 +3760,304 @@ button.us-chip.chip-link:hover:not(:disabled) {
 .product-version-create-compact button {
   padding: 0.25rem 0.4rem;
 }
+
+/* Onglet CONOPS du produit (ConopsPanel.tsx) : document assemblé depuis
+   les missions, champs saisis en place, liste de vérification. */
+.conops-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.conops-header h3 {
+  margin: 0 0 0.3rem;
+}
+
+.conops-level,
+.conops-purpose {
+  margin: 0 0 0.6rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+
+.conops-purpose {
+  font-style: italic;
+}
+
+.conops-checklist ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 0.25rem 1rem;
+  font-size: 0.85rem;
+}
+
+.conops-checklist li.ok {
+  color: var(--color-success);
+}
+
+.conops-checklist li.todo {
+  color: var(--color-text);
+}
+
+.conops-hint {
+  color: var(--color-text-faint);
+  font-size: 0.78rem;
+}
+
+.conops-section h4 {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 0.9rem;
+}
+
+.conops-section p {
+  margin: 0 0 0.5rem;
+}
+
+.conops-list {
+  margin: 0 0 0.5rem;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+}
+
+.conops-missing {
+  color: var(--color-warning);
+  font-style: italic;
+  font-size: 0.85rem;
+}
+
+.conops-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 0.6rem;
+}
+
+.conops-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.conops-table th,
+.conops-table td {
+  border: 1px solid var(--color-border);
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-line;
+}
+
+.conops-table th {
+  background: var(--color-surface-muted);
+}
+
+.conops-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.4rem 0 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.conops-field textarea,
+.conops-field input {
+  font-weight: 400;
+}
+
+.conops-decision {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr 1.5fr 1.5fr auto;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+@media (max-width: 720px) {
+  .conops-decision {
+    grid-template-columns: 1fr;
+  }
+}
+
+.conops-checklist {
+  margin: 0 0 1.2rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.conops-checklist h4 {
+  margin: 0 0 0.5rem;
+}
+
+.conops-section {
+  margin-top: 1.2rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.conops-section > h3 {
+  margin: 0 0 0.2rem;
+}
+
+/* Scénarios opérationnels du CONOPS (§6) */
+.conops-scenarios-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.8rem;
+}
+
+.conops-scenario {
+  margin: 0.8rem 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.conops-scenario-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.conops-scenario-head input {
+  flex: 1 1 16rem;
+}
+
+.conops-steps {
+  margin: 0.5rem 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.conops-step-n {
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+.conops-step {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(10rem, 1.2fr) minmax(7rem, 0.8fr) minmax(12rem, 2fr) minmax(10rem, 1.2fr) auto;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+
+.conops-step-actions {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.conops-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.conops-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+}
+
+.conops-chip button {
+  padding: 0 0.2rem;
+  border: none;
+  background: none;
+}
+
+.conops-tests {
+  color: var(--color-text-muted);
+}
+
+.conops-player {
+  margin: 0.5rem 0 0.8rem;
+  padding: 0.6rem;
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.conops-player-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.conops-player-caption {
+  margin: 0.5rem 0;
+}
+
+.conops-player-map {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.3rem;
+}
+
+.conops-player-phase {
+  flex: 0 0 11rem;
+}
+
+.conops-player-phase h5 {
+  margin: 0 0 0.3rem;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.conops-player-activity {
+  margin-bottom: 0.3rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--color-surface);
+  font-size: 0.85rem;
+}
+
+.conops-player-activity small {
+  display: block;
+  color: var(--color-text-faint);
+}
+
+.conops-player-activity.visited {
+  background: var(--color-success-bg);
+  border-color: var(--color-success);
+}
+
+.conops-player-activity.current {
+  background: var(--color-primary-bg);
+  border: 2px solid var(--color-primary-border);
+  font-weight: 600;
+}
+
+.conops-snapshots {
+  margin-top: 0.8rem;
+}
+
+.conops-snapshot-freeze,
+.conops-snapshot-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.conops-snapshot-list {
+  padding-left: 0;
+  list-style: none;
+}

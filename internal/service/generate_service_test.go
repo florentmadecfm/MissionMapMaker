@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -41,6 +42,10 @@ func (stubGenerator) GenerateVisionRefinement(ctx context.Context, productContex
 }
 
 func (stubGenerator) GenerateKpiSuggestions(ctx context.Context, productContext llm.ProductVisionContext, systemPrompt string) ([]llm.DraftKpiSuggestion, error) {
+	return nil, nil
+}
+
+func (stubGenerator) GenerateConopsScenarios(ctx context.Context, conopsContext llm.ConopsScenarioContext, systemPrompt string) ([]llm.DraftConopsScenario, error) {
 	return nil, nil
 }
 
@@ -146,6 +151,7 @@ type recordingGenerator struct {
 	lastSpecificationPrompt    string
 	lastTestScenarioPrompt     string
 	lastUserStoryPrompt        string
+	systemPrompt               string
 	lastExistingSpecifications []llm.SpecRef
 	lastUserStoryRefs          []llm.UserStoryRef
 	lastUserStorySpecs         []llm.UserStorySpecRef
@@ -188,6 +194,11 @@ func (g *recordingGenerator) GenerateVisionRefinement(ctx context.Context, produ
 
 func (g *recordingGenerator) GenerateKpiSuggestions(ctx context.Context, productContext llm.ProductVisionContext, systemPrompt string) ([]llm.DraftKpiSuggestion, error) {
 	return nil, nil
+}
+
+func (g *recordingGenerator) GenerateConopsScenarios(ctx context.Context, conopsContext llm.ConopsScenarioContext, systemPrompt string) ([]llm.DraftConopsScenario, error) {
+	g.systemPrompt = systemPrompt
+	return []llm.DraftConopsScenario{}, nil
 }
 
 // Le système envoyé au LLM doit être le prompt (contexte/objectif) suivi du
@@ -327,5 +338,38 @@ func TestGenerateTestScenarios_RejectsTooManyUserStories(t *testing.T) {
 	stories := make([]llm.UserStoryRef, maxUserStoryRefs+1)
 	if _, err := s.GenerateTestScenarios(context.Background(), []llm.SpecRef{{Code: "SSS-001"}}, stories); err != errTooManyUserStories {
 		t.Fatalf("expected errTooManyUserStories, got %v", err)
+	}
+}
+
+func TestGenerateConopsScenarios_RejectsMissionsWithoutActivities(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderAnthropic, "", "")
+	_, err := s.GenerateConopsScenarios(context.Background(), llm.ConopsScenarioContext{
+		ProductName: "P",
+		Missions:    []llm.ConopsScenarioMission{{Name: "M"}},
+	})
+	var ve *validationError
+	if !errors.As(err, &ve) {
+		t.Fatalf("expected validation error, got %v", err)
+	}
+}
+
+// La 9e paire (scénarios CONOPS) suit le même patron : prompt puis skill,
+// personnalisables.
+func TestGenerateConopsScenarios_UsesCustomizedPromptPair(t *testing.T) {
+	g := &recordingGenerator{}
+	s := NewGenerateService(g, llm.ProviderAnthropic, "", "")
+	s.SetPrompts(PromptOverrides{ConopsScenarios: "SKILL", ConopsScenariosContext: "CONTEXTE"})
+	_, err := s.GenerateConopsScenarios(context.Background(), llm.ConopsScenarioContext{
+		ProductName: "P",
+		Missions:    []llm.ConopsScenarioMission{{Name: "M", Activities: []llm.ConopsScenarioActivity{{Ref: "a1", Name: "Accueillir"}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.systemPrompt != "CONTEXTE\n\nSKILL" {
+		t.Fatalf("system prompt = %q", g.systemPrompt)
+	}
+	if !s.Prompts().ConopsScenarios.Customized {
+		t.Fatal("conopsScenarios should be customized")
 	}
 }

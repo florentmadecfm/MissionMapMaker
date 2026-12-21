@@ -21,6 +21,9 @@ export interface Actor {
   // back-stage (support interne). Voir layout.ts (computeLayout) pour le
   // regroupement des lignes et la ligne de séparation, ADR-064.
   backstage?: boolean
+  // « system » : un système (logiciel, équipement, service externe), pas
+  // une personne — CONOPS du produit (acteurs vs systèmes voisins).
+  kind?: 'system'
   // Portrait/sketch de ce persona généré par IA (ADR-073), en data URL
   // ("data:image/png;base64,...") — vide tant qu'aucun n'a été généré
   // depuis la fiche persona (ActorProfileModal.tsx).
@@ -421,6 +424,102 @@ export interface Product {
   // Versions du produit, dans l'ordre de livraison (créées par
   // l'utilisateur) : référencées par id depuis Activity.productVersionId.
   versions: ProductVersion[]
+  // Contexte saisi du CONOPS (OpsCon) du produit ; le reste du document est
+  // assemblé depuis les missions liées (features/products/conops.ts).
+  conops: ProductConops
+}
+
+export interface ProductConops {
+  problem?: string
+  exclusions?: string
+  places?: string
+  regulations?: string
+  safety?: string
+  deployment?: string
+  training?: string
+  maintenance?: string
+  retirement?: string
+  assumptions: string[]
+  risks: string[]
+  decisions: ConopsDecision[]
+  // Scénarios opérationnels (§6) — codes SCN-001… stables.
+  scenarios: ConopsScenario[]
+  // CONOPS figé à chaque validation, pour une version du produit.
+  snapshots: ConopsSnapshot[]
+  validatedBy?: string
+  validatedAt?: string
+}
+
+export interface ConopsDecision {
+  id: string
+  date?: string
+  subject?: string
+  decision?: string
+  reason?: string
+}
+
+// Version validée du CONOPS : le document assemblé (ConopsDocument de
+// conops.ts, opaque pour le serveur) et le contexte saisi, figés tels
+// qu'ils étaient au moment de la validation.
+export interface ConopsSnapshot {
+  id: string
+  versionId?: string
+  versionName?: string
+  validatedBy?: string
+  validatedAt?: string
+  frozenAt: string
+  document: unknown
+  context: Omit<ProductConops, 'snapshots'>
+}
+
+export type ConopsScenarioKind = 'nominal' | 'degraded' | 'exceptional'
+// Qui décide à cette étape : une personne, le système seul, ou le système
+// propose et une personne valide. Vide = déduit du type de l'acteur.
+export type ConopsDecisionShare = 'human' | 'system' | 'shared'
+
+// Liens tolérants (voir domain.ConopsScenario) : une mission, activité ou
+// SSS disparue laisse un lien mort que l'affichage ignore.
+export interface ConopsScenario {
+  id: string
+  code: string
+  title?: string
+  kind?: ConopsScenarioKind
+  missionId?: string
+  trigger?: string
+  steps: ConopsScenarioStep[]
+  outcome?: string
+  specificationIds: string[]
+}
+
+export interface ConopsScenarioStep {
+  id: string
+  activityId?: string
+  actor?: string
+  action?: string
+  decision?: ConopsDecisionShare
+}
+
+// Contexte envoyé à l'IA pour proposer des scénarios (llm.ConopsScenarioContext).
+export interface ConopsScenarioContext {
+  productName: string
+  vision?: string
+  problem?: string
+  missions: {
+    name: string
+    activities: { ref: string; phase: string; name: string; actor: string; actorIsSystem?: boolean; version?: string }[]
+    alternatives: string[]
+    painPoints: string[]
+  }[]
+  existingScenarios: string[]
+}
+
+export interface DraftConopsScenario {
+  title: string
+  kind: string
+  mission: string
+  trigger?: string
+  steps: { activityRef?: string; actor?: string; action: string; decision?: string }[]
+  outcome?: string
 }
 
 export interface ProductVersion {
@@ -579,6 +678,9 @@ export interface PromptSettings {
   // userStory : 8e paire — traduction des SSS en User Stories Gherkin.
   userStory: string
   userStoryContext: string
+  // conopsScenarios : 9e paire — scénarios opérationnels du CONOPS.
+  conopsScenarios: string
+  conopsScenariosContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -599,6 +701,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     kpiSuggestionsContext: boolean
     userStory: boolean
     userStoryContext: boolean
+    conopsScenarios: boolean
+    conopsScenariosContext: boolean
   }
   defaults: PromptSettings
 }
@@ -629,6 +733,9 @@ export interface DraftProcess {
 export interface ActivityRef {
   name: string
   actorName: string
+  // Scénarios opérationnels du CONOPS où l'activité intervient (contexte
+  // de la génération des SSS, voir scenarioHints).
+  scenarios?: string[]
 }
 
 export interface DraftSpecification {

@@ -111,6 +111,11 @@ type DraftInteraction struct {
 type ActivityRef struct {
 	Name      string `json:"name"`
 	ActorName string `json:"actorName"`
+	// Scenarios : scénarios opérationnels du CONOPS où l'activité intervient
+	// (code, type, titre, étape, qui décide) — contexte pour la génération
+	// des SSS, qui fait remonter les besoins des modes dégradés et du
+	// partage des décisions. Vide pour les autres usages d'ActivityRef.
+	Scenarios []string `json:"scenarios,omitempty"`
 }
 
 // specificationsRequest est le message utilisateur envoyé au LLM par
@@ -415,4 +420,63 @@ type DraftKpiSuggestion struct {
 	Baseline   string `json:"baseline,omitempty"`
 	Target     string `json:"target,omitempty"`
 	Pillar     string `json:"pillar,omitempty"`
+}
+
+// ConopsScenarioContext : ce que l'IA reçoit pour proposer les scénarios
+// opérationnels du CONOPS d'un produit — les missions liées (activités de
+// la Cible dans l'ordre, alternatives conditionnelles, irritants de
+// l'Actuel) et les scénarios déjà rédigés (à ne pas reproposer).
+type ConopsScenarioContext struct {
+	ProductName       string                  `json:"productName"`
+	Vision            string                  `json:"vision,omitempty"`
+	Problem           string                  `json:"problem,omitempty"`
+	Missions          []ConopsScenarioMission `json:"missions"`
+	ExistingScenarios []string                `json:"existingScenarios"`
+}
+
+type ConopsScenarioMission struct {
+	Name         string                   `json:"name"`
+	Activities   []ConopsScenarioActivity `json:"activities"`
+	Alternatives []string                 `json:"alternatives"`
+	PainPoints   []string                 `json:"painPoints"`
+}
+
+type ConopsScenarioActivity struct {
+	Ref           string `json:"ref"`
+	Phase         string `json:"phase"`
+	Name          string `json:"name"`
+	Actor         string `json:"actor"`
+	ActorIsSystem bool   `json:"actorIsSystem,omitempty"`
+	Version       string `json:"version,omitempty"`
+}
+
+// DraftConopsScenario : scénario proposé par l'IA, à relire et éditer
+// (ADR-002) — l'ID, le code SCN-xxx et la résolution de Mission/ActivityRef
+// vers des identifiants sont faits côté frontend à l'acceptation.
+type DraftConopsScenario struct {
+	Title   string                    `json:"title"`
+	Kind    string                    `json:"kind"`
+	Mission string                    `json:"mission"`
+	Trigger string                    `json:"trigger,omitempty"`
+	Steps   []DraftConopsScenarioStep `json:"steps"`
+	Outcome string                    `json:"outcome,omitempty"`
+}
+
+type DraftConopsScenarioStep struct {
+	ActivityRef string `json:"activityRef,omitempty"`
+	Actor       string `json:"actor,omitempty"`
+	Action      string `json:"action"`
+	Decision    string `json:"decision,omitempty"`
+}
+
+func normalizeConopsScenarios(list []DraftConopsScenario) []DraftConopsScenario {
+	if list == nil {
+		return []DraftConopsScenario{}
+	}
+	for i := range list {
+		if list[i].Steps == nil {
+			list[i].Steps = []DraftConopsScenarioStep{}
+		}
+	}
+	return list
 }

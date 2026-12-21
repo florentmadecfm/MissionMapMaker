@@ -46,6 +46,9 @@ type Generator interface {
 	// dérivent des suggestions de KPI — voir ProductVisionContext, draft.go.
 	GenerateVisionRefinement(ctx context.Context, productContext ProductVisionContext, systemPrompt string) (*DraftVisionRefinement, error)
 	GenerateKpiSuggestions(ctx context.Context, productContext ProductVisionContext, systemPrompt string) ([]DraftKpiSuggestion, error)
+	// GenerateConopsScenarios propose les scénarios opérationnels du CONOPS
+	// d'un produit (5 à 10, dont au moins un dégradé par mission).
+	GenerateConopsScenarios(ctx context.Context, conopsContext ConopsScenarioContext, systemPrompt string) ([]DraftConopsScenario, error)
 }
 
 // Provider identifie un fournisseur LLM supporté. Ajouter un fournisseur

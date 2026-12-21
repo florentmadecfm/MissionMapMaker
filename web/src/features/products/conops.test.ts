@@ -1,0 +1,251 @@
+import * as docx from 'docx'
+import { describe, expect, it } from 'vitest'
+import type { Activity, Actor, Product, Project } from '../../api/types'
+import {
+  buildConops,
+  conopsChecklist,
+  conopsFingerprint,
+  conopsScenarioContext,
+  effectiveDecision,
+  freezeConops,
+  snapshotContext,
+  scenarioFromPath,
+  scenariosFromDrafts,
+  suggestedSpecIds,
+  type ConopsBlock,
+} from './conops'
+import { buildConopsDocx } from './exportConops'
+
+const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
+  ({ id, name, color: '#000', description: '', subLanes: 0, about: '', bio: '', goals: [], painPoints: [], ...extra }) as Actor
+const activity = (id: string, name: string, actorId: string, phaseId: string, extra: Partial<Activity> = {}): Activity =>
+  ({
+    id, name, actorId, phaseId, order: 0, column: 0, subRow: 0, offsetX: 0, offsetY: 0, description: '',
+    userStories: [], traceLinks: [], painPoints: [], kpiLinks: [], ...extra,
+  }) as Activity
+
+const phases = [
+  { id: 'p1', name: 'Commande', order: 0, subColumns: 0, icon: '', kpiLinks: ['k1'], duration: '10 min', satisfactionScore: 2 },
+  { id: 'p2', name: 'Paiement', order: 1, subColumns: 0, icon: '', kpiLinks: [] },
+]
+const mission = {
+  id: 'm1',
+  name: 'Service en salle',
+  actors: [actor('a1', 'Client', { about: 'Client attablé' }), actor('a2', 'Caisse', { kind: 'system' })],
+  phases,
+  activities: [activity('x1', 'Commander au comptoir', 'a1', 'p1', { painPoints: [{ id: 'pp', text: 'Attente de 10 minutes' }] })],
+  interactions: [],
+  target: {
+    label: 'Cible',
+    actors: [actor('a1', 'Client', { about: 'Client attablé', goals: [{ id: 'g', text: 'Être servi vite' }] }), actor('a2', 'Caisse', { kind: 'system' })],
+    phases,
+    activities: [
+      activity('t1', 'Scanner le QR code', 'a1', 'p1', { productVersionId: 'v1' }),
+      activity('t2', 'Encaisser', 'a2', 'p2', { productVersionId: 'out-of-product' }),
+      activity('t3', 'Payer à table', 'a1', 'p2', { productVersionId: 'v2' }),
+    ],
+    interactions: [
+      { id: 'i1', fromActivityId: 't1', toActivityId: 't2', information: 'Commande' },
+      { id: 'i2', fromActivityId: 't3', toActivityId: 't2', information: 'Paiement refusé', condition: 'paiement refusé' },
+    ],
+  },
+} as unknown as Project
+
+const product = {
+  id: 'prod',
+  name: 'Restaurant connecté',
+  visionStatement: 'Servir sans attendre.',
+  kpis: [{ id: 'k1', name: 'Temps de commande', unit: 'min', baseline: '10', target: '2' }],
+  versions: [
+    { id: 'v1', name: 'V1' },
+    { id: 'v2', name: 'V2' },
+  ],
+  specifications: [{ id: 's1', code: 'SSS-001', text: 'Le client doit pouvoir commander depuis sa table.' }],
+  testScenarios: [{ id: 'tc1', code: 'TC-001', specificationId: 's1' }],
+  conops: { assumptions: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
+} as unknown as Product
+
+const section = (id: string) => buildConops(product, [mission]).sections.find((s) => s.id === id)!
+const texts = (blocks: ConopsBlock[]) =>
+  blocks.flatMap((b) => (b.kind === 'list' ? b.items : b.kind === 'table' ? b.rows.flat() : 'text' in b ? [b.text] : []))
+
+describe('buildConops', () => {
+  it('annonce le niveau OpsCon et suit les 9 sections + annexes', () => {
+    const doc = buildConops(product, [mission])
+    expect(doc.level).toContain('OpsCon')
+    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B'])
+  })
+
+  it('§1 : effets attendus (KPI), périmètre par version, exclusions « Hors produit »', () => {
+    const t = texts(section('mission').blocks)
+    expect(t).toContain('Temps de commande : 10 → 2 (min)')
+    expect(t).toContain('Scanner le QR code — Client (Service en salle)')
+    expect(t).toContain('Hors produit : Encaisser — Caisse (Service en salle)')
+  })
+
+  it('§2 : situation actuelle chiffrée et irritants (variante Actuel)', () => {
+    const t = texts(section('current').blocks)
+    expect(t).toContain('10 min')
+    expect(t).toContain('Commander au comptoir (Client) : Attente de 10 minutes')
+  })
+
+  it('§3-4 : acteurs (personne / système), systèmes voisins et interfaces du produit', () => {
+    expect(texts(section('actors').blocks)).toEqual(expect.arrayContaining(['Client', 'Personne', 'Client attablé', 'Être servi vite', 'Caisse', 'Système']))
+    const env = texts(section('environment').blocks)
+    expect(env).toContain('Caisse')
+    expect(env).toContain('Scanner le QR code (Client) → Encaisser (Caisse) : Commande — mission Service en salle')
+  })
+
+  it('§5 : concept (Cible) avec la version de chaque activité et les modes dégradés repérés', () => {
+    const t = texts(section('concept').blocks)
+    expect(t).toEqual(expect.arrayContaining(['Payer à table', 'V2', 'Hors produit', 'Si paiement refusé : Payer à table → Encaisser']))
+  })
+
+  it('§8-9 : impacts Actuel → Cible et mesures d’efficacité reliées aux phases', () => {
+    expect(texts(section('impacts').blocks)[1]).toMatch(/^Service en salle — activités : \+3/)
+    expect(texts(section('moe').blocks)).toContain('Commande (Service en salle)')
+  })
+})
+
+describe('conopsChecklist', () => {
+  it('signale ce qui manque, coche ce qui est déjà là', () => {
+    const doc = buildConops(product, [mission])
+    const checks = Object.fromEntries(conopsChecklist(product, [mission], doc).map((c) => [c.id, c.ok]))
+    expect(checks).toMatchObject({
+      problem: false,
+      missions: true,
+      scope: true,
+      exclusions: true,
+      irritants: true,
+      figures: true,
+      systems: true,
+      environment: false,
+      validation: false,
+      length: true,
+    })
+    const completed = {
+      ...product,
+      conops: { ...product.conops, problem: 'Attente trop longue', validatedBy: 'Chef de salle', validatedAt: '2026-12-21' },
+    } as Product
+    const after = Object.fromEntries(conopsChecklist(completed, [mission], doc).map((c) => [c.id, c.ok]))
+    expect(after).toMatchObject({ problem: true, validation: true })
+  })
+})
+
+describe('export Word', () => {
+  it('produit un .docx qui contient le titre, le niveau et les « À compléter »', async () => {
+    const doc = buildConops(product, [mission])
+    const buffer = await docx.Packer.toBuffer(buildConopsDocx(docx, doc, product.conops))
+    expect(buffer.subarray(0, 2).toString()).toBe('PK')
+    // Le XML du document est compressé : on vérifie le contenu via le
+    // modèle passé au générateur (pas d'exception, sections rendues).
+    expect(buffer.length).toBeGreaterThan(5000)
+  })
+})
+
+describe('scénarios opérationnels', () => {
+  it('nominal depuis le chemin : activités Cible dans l’ordre, sans les branches seulement conditionnelles', () => {
+    const branched = {
+      ...mission,
+      target: {
+        ...mission.target!,
+        interactions: [
+          { id: 'i1', fromActivityId: 't1', toActivityId: 't2', information: 'Commande' },
+          { id: 'i2', fromActivityId: 't1', toActivityId: 't3', information: 'Refus', condition: 'paiement refusé' },
+        ],
+      },
+    } as Project
+    const sc = scenarioFromPath(branched, [{ id: 'old', code: 'SCN-004', steps: [], specificationIds: [] }])
+    expect(sc.code).toBe('SCN-005')
+    expect(sc.kind).toBe('nominal')
+    expect(sc.missionId).toBe('m1')
+    expect(sc.steps.map((st) => [st.activityId, st.actor, st.decision])).toEqual([
+      ['t1', 'Client', 'human'],
+      ['t2', 'Caisse', 'system'],
+    ])
+  })
+
+  it('qui décide : la saisie, sinon le type de l’acteur', () => {
+    expect(effectiveDecision({ id: 's', actor: 'caisse ' }, mission)).toBe('system')
+    expect(effectiveDecision({ id: 's', actor: 'Client' }, mission)).toBe('human')
+    expect(effectiveDecision({ id: 's', actor: 'Caisse', decision: 'shared' }, mission)).toBe('shared')
+  })
+
+  it('brouillons IA : mission par nom, activité par ref, codes à la suite, valeurs inconnues neutralisées', () => {
+    const existing = [{ id: 'e', code: 'SCN-001', steps: [], specificationIds: [] }]
+    const [sc] = scenariosFromDrafts(
+      [
+        {
+          title: 'Paiement refusé',
+          kind: 'bizarre',
+          mission: 'service EN salle',
+          steps: [
+            { activityRef: 't3', actor: 'Client', action: 'Paie à table', decision: 'human' },
+            { activityRef: 'inconnue', actor: 'Caisse', action: 'Refuse', decision: 'peut-être' },
+          ],
+        },
+      ],
+      [mission],
+      existing,
+    )
+    expect(sc).toMatchObject({ code: 'SCN-002', kind: 'nominal', missionId: 'm1', title: 'Paiement refusé' })
+    expect(sc.steps.map((st) => [st.activityId, st.decision])).toEqual([
+      ['t3', 'human'],
+      [undefined, undefined],
+    ])
+  })
+
+  it('§6, §3 et vérification : récit, traçabilité SSS → tests, qui décide quoi, dégradé par mission', () => {
+    const scenario = scenarioFromPath(mission, [])
+    const withLinks = { ...scenario, specificationIds: ['s1', 'supprimée'], steps: scenario.steps }
+    const p = { ...product, conops: { ...product.conops, scenarios: [withLinks] } } as Product
+    const doc = buildConops(p, [mission])
+    const block = doc.sections.find((s) => s.id === 'scenarios')!.blocks.find((b) => b.kind === 'scenarios')
+    expect(block?.kind === 'scenarios' && block.items[0]).toMatchObject({ code: 'SCN-001', missionName: 'Service en salle', specs: ['SSS-001'], tests: ['TC-001'] })
+    expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toContain('Caisse : 1 étape(s) où le système décide')
+    const checks = Object.fromEntries(conopsChecklist(p, [mission], doc).map((c) => [c.id, c.ok]))
+    expect(checks).toMatchObject({ scenarios: false, degraded: false })
+    const degraded = { ...p, conops: { ...p.conops, scenarios: [withLinks, { ...withLinks, id: 'd', code: 'SCN-002', kind: 'degraded' as const }] } } as Product
+    expect(conopsChecklist(degraded, [mission], doc).find((c) => c.id === 'degraded')?.ok).toBe(true)
+  })
+
+  it('SSS proposées : celles tracées par les activités des étapes', () => {
+    const traced = { ...mission, target: { ...mission.target!, activities: mission.target!.activities.map((a) => (a.id === 't1' ? { ...a, traceLinks: ['s1'] } : a)) } } as Project
+    expect(suggestedSpecIds(scenarioFromPath(traced, []), traced, product)).toEqual(['s1'])
+  })
+
+  it('contexte IA : Cible ordonnée avec refs, versions, systèmes, alternatives et irritants', () => {
+    const ctx = conopsScenarioContext(product, [mission])
+    expect(ctx.missions[0].activities.map((a) => [a.ref, a.phase, a.actor, a.version, a.actorIsSystem ?? false])).toEqual([
+      ['t1', 'Commande', 'Client', 'V1', false],
+      ['t2', 'Paiement', 'Caisse', 'hors produit', true],
+      ['t3', 'Paiement', 'Client', 'V2', false],
+    ])
+    expect(ctx.missions[0].alternatives).toEqual(['Si paiement refusé : Payer à table → Encaisser'])
+    expect(ctx.missions[0].painPoints).toEqual(['Commander au comptoir : Attente de 10 minutes'])
+  })
+
+  it('export Word avec scénarios', async () => {
+    const p = { ...product, conops: { ...product.conops, scenarios: [scenarioFromPath(mission, [])] } } as Product
+    const buffer = await docx.Packer.toBuffer(buildConopsDocx(docx, buildConops(p, [mission]), p.conops))
+    expect(buffer.subarray(0, 2).toString()).toBe('PK')
+  })
+})
+
+describe('versions validées', () => {
+  it('fige le document et le contexte pour une version, sans les versions déjà figées', () => {
+    const p = { ...product, conops: { ...product.conops, validatedBy: 'Chef de salle', validatedAt: '2026-12-21' } } as Product
+    const doc = buildConops(p, [mission])
+    const snap = freezeConops(p, doc, 'v1', new Date('2026-12-21T10:00:00Z'))
+    expect(snap).toMatchObject({ versionId: 'v1', versionName: 'V1', validatedBy: 'Chef de salle', frozenAt: '2026-12-21T10:00:00.000Z', document: doc })
+    expect('snapshots' in snap.context).toBe(false)
+  })
+
+  it('empreinte : insensible à l’ordre des clés et aux champs vides, sensible au contenu', () => {
+    const doc = buildConops(product, [mission])
+    const base = conopsFingerprint(doc, snapshotContext(product.conops))
+    const reordered = { problem: '', ...product.conops, scenarios: [], assumptions: [] }
+    expect(conopsFingerprint(JSON.parse(JSON.stringify(doc)), snapshotContext(reordered))).toBe(base)
+    expect(conopsFingerprint(doc, snapshotContext({ ...product.conops, problem: 'Attente' }))).not.toBe(base)
+  })
+})

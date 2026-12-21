@@ -99,6 +99,8 @@ Pour CHAQUE activité fournie, propose une exigence SSS qui capture le besoin so
   Renseigne aussi rationale : en une phrase, pourquoi ce besoin existe (la justification INCOSE, reliée à l'activité et à son acteur).
 - RÉVISION : si le besoin de l'activité recoupe le THÈME d'une spécification existante mais que son texte actuel ne couvre pas ce cas précis (ex. une variante de processus propre à une mission différente), renseigne revisesCode avec le code EXACT de cette spécification (ex. "SSS-001") et propose dans text une formulation ÉLARGIE qui couvre À LA FOIS le besoin déjà couvert ET ce nouveau cas — jamais une formulation qui ne couvrirait plus que le nouveau cas. N'invente jamais un code qui n'apparaît pas dans existingSpecifications. Une révision reste une exception : ne force jamais un rapprochement artificiel entre deux besoins réellement distincts, qui doivent rester deux exigences séparées.
 
+Quand une activité porte des scénarios opérationnels (champ scenarios : les scénarios du CONOPS où elle intervient, nominaux ou dégradés, avec l'étape et qui décide), formule aussi les besoins que ces scénarios révèlent — en particulier en mode dégradé et pour le partage des décisions entre la personne et le système — sans les transformer en solutions techniques.
+
 Dans les deux cas, reprends exactement le nom d'activité et le nom d'acteur tels que fournis en entrée (respecte la casse et l'orthographe), pour permettre de relier chaque exigence à son activité d'origine. Réponds uniquement en appelant l'outil propose_specifications.`
 
 const DefaultTestScenarioPrompt = `Tu assistes un ingénieur systèmes / testeur à rédiger des scénarios de test de Vérification & Validation (V&V), au format habituellement utilisé dans un outil comme Polarion. L'entrée contient specifications (code + texte de chaque spécification) et, éventuellement, userStories (pour chacune : son code, specificationCode de la spécification qu'elle couvre, son titre, son texte Gherkin complet et ses critères d'acceptation).
@@ -203,3 +205,29 @@ Pour chaque pilier stratégique fourni, propose au moins un KPI qui permette de 
 Ne propose jamais un KPI générique déconnecté de la vision/des piliers fournis (ex. "chiffre d'affaires" sans lien avec un pilier explicite) : chaque proposition doit se justifier par un lien clair avec le contexte fourni. Rédige tout en français.
 
 Réponds uniquement en appelant l'outil suggest_product_kpis.`
+
+// DefaultConopsScenariosContextPrompt/DefaultConopsScenariosPrompt : 9e
+// paire personnalisable — scénarios opérationnels du CONOPS (OpsCon) d'un
+// produit, à partir des mission maps de ses missions.
+const DefaultConopsScenariosContextPrompt = `Contexte : un produit est en cours de conception. Les missions qu'il sert sont décrites par des mission maps (phases, activités, acteurs ; pour chaque activité de la Cible, la version du produit qui la prend en charge, ou « hors produit »). L'équipe rédige le concept d'opérations du produit (OpsCon au sens de l'ISO/IEC/IEEE 29148 : comment le produit sera utilisé, vu par ses utilisateurs) et a besoin de scénarios opérationnels : des récits courts qui montrent comment les utilisateurs mènent chaque mission avec le produit.
+
+Objectif : proposer les scénarios qui couvrent les situations fréquentes, critiques et dégradées, pour qu'ils soient relus, corrigés et validés par l'exploitant.`
+
+const DefaultConopsScenariosPrompt = `Tu rédiges les scénarios opérationnels du CONOPS d'un produit à partir des missions fournies en entrée (activités de la Cible dans l'ordre, avec leur ref, leur acteur et leur version ; alternatives conditionnelles ; irritants de la situation actuelle ; scénarios déjà rédigés).
+
+Propose entre 5 et 10 scénarios AU TOTAL (pas par mission), sans reprendre un scénario déjà rédigé (existingScenarios) :
+- au moins un scénario nominal par mission (le déroulé le plus fréquent) ;
+- au moins un scénario dégradé par mission (panne, information manquante, acteur absent, surcharge, erreur… — appuie-toi sur les alternatives conditionnelles et les irritants fournis) ;
+- un scénario exceptionnel (urgence, crise, situation rare mais critique) seulement s'il est plausible au vu du contexte.
+
+Pour chaque scénario :
+- title : court, du point de vue des utilisateurs (ex. « Commande prise en terrasse sans réseau ») ;
+- kind : nominal, degraded ou exceptional ;
+- mission : le nom EXACT d'une mission fournie ;
+- trigger : l'événement déclencheur et le contexte (qui, où, quand) ;
+- steps : 3 à 8 étapes dans l'ordre. Chaque étape : actor (nom EXACT d'un acteur fourni), action (ce que l'acteur fait ou décide, au présent, une phrase), activityRef (la ref EXACTE de l'activité correspondante quand il y en a une, sinon vide), decision (human si une personne décide, system si le système décide seul, shared si le système propose et une personne valide) ;
+- outcome : le résultat observable par l'exploitant à la fin du scénario.
+
+Reste SANS SOLUTION TECHNIQUE : décris ce que les personnes font et décident, jamais un écran, un bouton, une technologie ou une architecture. N'invente ni acteur, ni activité, ni mission absents de l'entrée. Rédige tout en français.
+
+Réponds uniquement en appelant l'outil propose_conops_scenarios.`

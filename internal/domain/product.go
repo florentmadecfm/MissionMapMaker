@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -111,6 +112,91 @@ type Product struct {
 	// noms : renommer, réordonner ou enrichir une version (date, statut…)
 	// ne casse aucune référence.
 	Versions []ProductVersion `json:"versions"`
+
+	// Conops : ce que le CONOPS (OpsCon, ISO/IEC/IEEE 29148) du produit ne
+	// peut pas déduire des missions — le reste (situation actuelle,
+	// acteurs, concept, impacts, mesures d'efficacité) est assemblé à
+	// l'affichage depuis les mission maps liées (frontend, conops.ts).
+	Conops ProductConops `json:"conops"`
+}
+
+// ProductConops : contexte saisi du CONOPS du produit (textes libres,
+// listes, journal des décisions, validation par l'exploitant).
+type ProductConops struct {
+	Problem     string           `json:"problem,omitempty"`
+	Exclusions  string           `json:"exclusions,omitempty"`
+	Places      string           `json:"places,omitempty"`
+	Regulations string           `json:"regulations,omitempty"`
+	Safety      string           `json:"safety,omitempty"`
+	Deployment  string           `json:"deployment,omitempty"`
+	Training    string           `json:"training,omitempty"`
+	Maintenance string           `json:"maintenance,omitempty"`
+	Retirement  string           `json:"retirement,omitempty"`
+	Assumptions []string         `json:"assumptions"`
+	Risks       []string         `json:"risks"`
+	Decisions   []ConopsDecision `json:"decisions"`
+	// Scenarios : scénarios opérationnels (§6) — récits courts, chacun
+	// rattaché à une mission et dont les étapes pointent les activités de
+	// sa Cible. Codes SCN-001… stables (repris en tag dans l'export Robot).
+	Scenarios []ConopsScenario `json:"scenarios"`
+	// Snapshots : le CONOPS figé à sa validation par l'exploitant, pour une
+	// version du produit — le document vivant continue d'évoluer, la
+	// version validée reste consultable et exportable telle quelle.
+	Snapshots   []ConopsSnapshot `json:"snapshots"`
+	ValidatedBy string           `json:"validatedBy,omitempty"`
+	ValidatedAt string           `json:"validatedAt,omitempty"`
+}
+
+// ConopsDecision : une entrée du journal des décisions (démarche CONOPS :
+// « arbitrer et tracer les désaccords, les décisions et leurs raisons »).
+type ConopsDecision struct {
+	ID       string `json:"id"`
+	Date     string `json:"date,omitempty"`
+	Subject  string `json:"subject,omitempty"`
+	Decision string `json:"decision,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+// ConopsSnapshot : Document (le ConopsDocument assemblé, sections
+// résolues) et Context (le contexte saisi à ce moment, sans les versions
+// figées) sont opaques pour le serveur — stockés et rendus tels quels,
+// pour que la version validée ne dépende plus des missions qui changent.
+type ConopsSnapshot struct {
+	ID          string          `json:"id"`
+	VersionID   string          `json:"versionId,omitempty"`
+	VersionName string          `json:"versionName,omitempty"`
+	ValidatedBy string          `json:"validatedBy,omitempty"`
+	ValidatedAt string          `json:"validatedAt,omitempty"`
+	FrozenAt    string          `json:"frozenAt"`
+	Document    json.RawMessage `json:"document,omitempty"`
+	Context     json.RawMessage `json:"context,omitempty"`
+}
+
+// ConopsScenario est un scénario opérationnel du CONOPS. Les liens
+// (MissionID, ActivityID des étapes, SpecificationIDs) sont tolérants :
+// une mission déliée, une activité ou une SSS supprimée laissent un lien
+// mort que l'affichage ignore, plutôt que de faire échouer la sauvegarde
+// automatique (contrairement aux références SSS ↔ US ↔ tests, validées).
+type ConopsScenario struct {
+	ID               string               `json:"id"`
+	Code             string               `json:"code"`
+	Title            string               `json:"title,omitempty"`
+	Kind             string               `json:"kind,omitempty"` // nominal | degraded | exceptional
+	MissionID        string               `json:"missionId,omitempty"`
+	Trigger          string               `json:"trigger,omitempty"`
+	Steps            []ConopsScenarioStep `json:"steps"`
+	Outcome          string               `json:"outcome,omitempty"`
+	SpecificationIDs []string             `json:"specificationIds"`
+}
+
+// ConopsScenarioStep : une étape du récit. Decision vide = déduite du type
+// de l'acteur (système → le système décide, sinon l'humain).
+type ConopsScenarioStep struct {
+	ID         string `json:"id"`
+	ActivityID string `json:"activityId,omitempty"`
+	Actor      string `json:"actor,omitempty"`
+	Action     string `json:"action,omitempty"`
+	Decision   string `json:"decision,omitempty"` // human | system | shared
 }
 
 // ProductVersion est une version (incrément) du produit.
@@ -175,6 +261,30 @@ func (p *Product) Normalize() {
 	}
 	if p.Versions == nil {
 		p.Versions = []ProductVersion{}
+	}
+	if p.Conops.Assumptions == nil {
+		p.Conops.Assumptions = []string{}
+	}
+	if p.Conops.Risks == nil {
+		p.Conops.Risks = []string{}
+	}
+	if p.Conops.Decisions == nil {
+		p.Conops.Decisions = []ConopsDecision{}
+	}
+	if p.Conops.Scenarios == nil {
+		p.Conops.Scenarios = []ConopsScenario{}
+	}
+	if p.Conops.Snapshots == nil {
+		p.Conops.Snapshots = []ConopsSnapshot{}
+	}
+	for i := range p.Conops.Scenarios {
+		sc := &p.Conops.Scenarios[i]
+		if sc.Steps == nil {
+			sc.Steps = []ConopsScenarioStep{}
+		}
+		if sc.SpecificationIDs == nil {
+			sc.SpecificationIDs = []string{}
+		}
 	}
 	for i := range p.TestScenarios {
 		if p.TestScenarios[i].Steps == nil {

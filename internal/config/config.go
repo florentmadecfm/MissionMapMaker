@@ -77,6 +77,9 @@ type PromptSettings struct {
 	VisionRefinementContext   string `json:"visionRefinementContext,omitempty"`
 	KpiSuggestionsContext     string `json:"kpiSuggestionsContext,omitempty"`
 	UserStoryContext          string `json:"userStoryContext,omitempty"`
+	// ConopsScenarios* : 9e paire — scénarios opérationnels du CONOPS.
+	ConopsScenarios        string `json:"conopsScenarios,omitempty"`
+	ConopsScenariosContext string `json:"conopsScenariosContext,omitempty"`
 }
 
 type Config struct {

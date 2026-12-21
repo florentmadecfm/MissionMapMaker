@@ -1,0 +1,172 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test } from '@playwright/test'
+import {
+  apiCreateProduct,
+  apiCreateProject,
+  apiDeleteProduct,
+  apiDeleteProject,
+  apiGetProduct,
+  apiGetProject,
+  apiSaveProduct,
+  apiSaveProject,
+  gotoHome,
+  openMission,
+  uniqueName,
+} from './helpers.js'
+
+// Demande utilisateur : « améliorer l'outil afin de générer un CONOPS par
+// produit en fonction des mission maps », d'après les bonnes pratiques
+// CONOPS (OpsCon ISO/IEC/IEEE 29148, sections 1 à 9, démarche, pièges).
+
+const actor = (id: string, name: string) => ({
+  id, name, color: '#4f46e5', description: '', subLanes: 0, backstage: false, about: '', bio: '', goals: [], painPoints: [],
+})
+const phases = [{ id: 'p1', name: 'Commande', order: 0, subColumns: 0, icon: '', kpiLinks: [], duration: '10 min' }]
+const activity = (id: string, name: string, actorId: string, extra: Record<string, unknown> = {}) => ({
+  id, name, actorId, phaseId: 'p1', order: 0, column: 0, subRow: 0, offsetX: 0, offsetY: 0, description: '',
+  userStories: [], traceLinks: [], painPoints: [], kpiLinks: [], ...extra,
+})
+
+test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérification et export Word', async ({ page }) => {
+  const productName = uniqueName('e2e-produit-conops')
+  const product = await apiCreateProduct(productName)
+  await apiSaveProduct({
+    ...product,
+    kpis: [{ id: 'k1', name: 'Temps de commande', unit: 'min', baseline: '10', target: '2' }],
+    versions: [{ id: 'ver_c1', name: 'V1' }],
+  })
+  const missionName = uniqueName('e2e-mission-conops')
+  const mission = await apiCreateProject(missionName)
+  const actors = [actor('a1', 'Client'), actor('a2', 'Caisse')]
+  await apiSaveProject({
+    ...mission,
+    productId: product.id,
+    actors,
+    phases,
+    activities: [activity('x1', 'Commander au comptoir', 'a1', { painPoints: [{ id: 'pp', text: 'Attente de 10 minutes' }] })],
+    interactions: [],
+    target: {
+      label: 'Cible',
+      actors,
+      phases,
+      activities: [
+        activity('t1', 'Scanner le QR code', 'a1', { productVersionId: 'ver_c1' }),
+        activity('t2', 'Encaisser', 'a2', { productVersionId: 'out-of-product' }),
+      ],
+      interactions: [{ id: 'i1', fromActivityId: 't1', toActivityId: 't2', information: 'Commande' }],
+    },
+  })
+
+  try {
+    // Type d'acteur « système » (onglet Édition, vue Cible).
+    await openMission(page, missionName)
+    await page.getByRole('button', { name: 'Édition' }).click()
+    await page.locator('.variant-toggle-target').click()
+    const caisse = page.locator('.editor li').filter({ has: page.locator('input[value="Caisse"]') })
+    await caisse.getByLabel('système').check()
+    await expect
+      .poll(async () => (await apiGetProject(mission.id)).target.actors.find((a: { name: string }) => a.name === 'Caisse')?.kind, { timeout: 5000 })
+      .toBe('system')
+
+    // Onglet CONOPS du produit.
+    await gotoHome(page)
+    await page.locator('.sidebar-products').click()
+    await page.locator('.products-select').selectOption({ label: productName })
+    await page.locator('.tabs button', { hasText: 'CONOPS' }).click()
+    const conops = page.locator('.conops')
+    await expect(conops.locator('.conops-level')).toContainText('OpsCon')
+    await expect(conops.locator('[data-section="mission"]')).toContainText('Temps de commande : 10 → 2 (min)')
+    await expect(conops.locator('[data-section="mission"]')).toContainText(`Hors produit : Encaisser — Caisse (${missionName})`)
+    await expect(conops.locator('[data-section="current"]')).toContainText('Commander au comptoir (Client) : Attente de 10 minutes')
+    await expect(conops.locator('[data-section="environment"]')).toContainText('Scanner le QR code (Client) → Encaisser (Caisse) : Commande')
+    const checklist = conops.locator('.conops-checklist')
+    const score = async () => Number(/(\d+)\//.exec((await checklist.locator('h4').textContent()) ?? '')?.[1])
+    const before = await score()
+
+    // Contexte saisi : enregistré avec le produit, la vérification suit.
+    await conops.getByLabel('Problème à résoudre').fill('Le client attend 10 minutes pour commander.')
+    await expect.poll(score).toBe(before + 1)
+    await conops.getByRole('button', { name: '+ Tracer une décision' }).click()
+    await conops.getByLabel('Sujet').fill('Paiement')
+    await conops.getByLabel('Décision', { exact: true }).fill('Hors produit en V1')
+    await conops.getByLabel('Raison').fill('La caisse actuelle reste en place')
+    await expect
+      .poll(async () => {
+        const saved = await apiGetProduct(product.id)
+        return [saved.conops.problem, saved.conops.decisions[0]?.decision]
+      }, { timeout: 5000 })
+      .toEqual(['Le client attend 10 minutes pour commander.', 'Hors produit en V1'])
+
+    // Scénario nominal depuis le chemin de la mission, puis lecture pas à pas.
+    const scenarios = conops.locator('[data-section="scenarios"]')
+    await scenarios.getByRole('button', { name: `+ Nominal depuis « ${missionName} »` }).click()
+    const scn1 = scenarios.locator('[data-scenario="SCN-001"]')
+    await expect(scn1.locator('.conops-step')).toHaveCount(2)
+    await expect(scn1.getByLabel('Qui décide').nth(1)).toHaveValue('system')
+    await scn1.getByRole('button', { name: '▶ Lire pas à pas' }).click()
+    const player = scn1.locator('.conops-player')
+    await expect(player.locator('.conops-player-activity.current')).toContainText('Scanner le QR code')
+    await player.getByRole('button', { name: 'Suivant ▶' }).click()
+    await expect(player.locator('.conops-player-activity.current')).toContainText('Encaisser')
+    await expect(player.locator('.conops-player-activity.visited')).toContainText('Scanner le QR code')
+    await expect(player.locator('.conops-player-caption')).toContainText('le système décide')
+
+    // Proposition par l'IA (réponse simulée : pas de fournisseur en e2e).
+    await page.route('**/api/generate-conops-scenarios', (route) =>
+      route.fulfill({
+        json: [
+          {
+            title: 'Paiement refusé',
+            kind: 'degraded',
+            mission: missionName,
+            trigger: 'La carte du client est refusée.',
+            steps: [{ activityRef: 't2', actor: 'Caisse', action: 'Refuse le paiement', decision: 'system' }],
+            outcome: 'Le client paie autrement.',
+          },
+        ],
+      }),
+    )
+    const degradedCheck = checklist.locator('li', { hasText: 'Au moins un scénario dégradé par mission' })
+    await expect(degradedCheck).toHaveClass(/todo/)
+    await scenarios.getByRole('button', { name: 'Proposer des scénarios (IA)' }).click()
+    const scn2 = scenarios.locator('[data-scenario="SCN-002"]')
+    await expect(scn2.getByLabel('Titre du scénario')).toHaveValue('Paiement refusé')
+    await expect(scn2.getByLabel('Type de scénario')).toHaveValue('degraded')
+    await expect(scn2.getByLabel("Activité de l'étape")).toHaveValue('t2')
+    await expect(degradedCheck).toHaveClass(/ok/)
+    await expect
+      .poll(async () => (await apiGetProduct(product.id)).conops.scenarios.map((s: { code: string; steps: unknown[] }) => `${s.code}:${s.steps.length}`), {
+        timeout: 5000,
+      })
+      .toEqual(['SCN-001:2', 'SCN-002:1'])
+
+    // Validation par l'exploitant, figée pour la version V1.
+    await conops.getByLabel('Validé par').fill('Chef de salle')
+    await conops.getByLabel('Le', { exact: true }).fill('2026-12-21')
+    await conops.getByLabel('Version du produit validée').selectOption({ label: 'V1' })
+    await conops.getByRole('button', { name: 'Figer la version validée' }).click()
+    const status = conops.getByTestId('conops-snapshot-status')
+    await expect(status).toContainText('Identique à la dernière version validée (V1)')
+    await expect
+      .poll(async () => (await apiGetProduct(product.id)).conops.snapshots.map((s: { versionName: string; validatedBy: string }) => `${s.versionName}:${s.validatedBy}`), {
+        timeout: 5000,
+      })
+      .toEqual(['V1:Chef de salle'])
+    // Le document vivant évolue : la version figée, elle, ne bouge pas.
+    await conops.getByLabel('Problème à résoudre').fill('Le client attend 12 minutes pour commander.')
+    await expect(status).toContainText('Modifié depuis la dernière version validée (V1)')
+    const frozenDownload = page.waitForEvent('download')
+    await conops.locator('.conops-snapshot-list').getByRole('button', { name: 'Exporter (Word)' }).click()
+    expect((await frozenDownload).suggestedFilename()).toBe(`CONOPS - ${productName} - V1 - validation du 2026-12-21.docx`)
+
+    // Export Word.
+    const download = page.waitForEvent('download')
+    await conops.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()
+    const file = await download
+    expect(file.suggestedFilename()).toBe(`CONOPS - ${productName}.docx`)
+    expect((await readFile((await file.path())!)).subarray(0, 2).toString()).toBe('PK')
+  } finally {
+    await apiDeleteProject(mission.id)
+    await apiDeleteProduct(product.id)
+  }
+})

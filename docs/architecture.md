@@ -90,7 +90,9 @@ features/
                       (MissionSpecsPanel.tsx, vue restreinte à la Cible),
                       l'export Robot Framework (RobotFrameworkExport.tsx)
                       et les versions du produit / vue CONOPS
-                      (productVersions.ts, ProductVersionsEditor.tsx)
+                      (productVersions.ts, ProductVersionsEditor.tsx), et
+                      le CONOPS du produit (conops.ts, ConopsPanel.tsx,
+                      exportConops.ts)
   specifications/   — résolution d'un point de friction (SSS + test)
   actor-view/       — vue dynamique par persona, fiche persona
   actor-missions/   — vue transverse d'un persona entre projets
@@ -141,3 +143,46 @@ dans l'ordre de livraison (`VERSION_PALETTE`, en boucle), dérivée et jamais
 stockée — étiquettes et liserés des cartes, légende du filtre, numéros de
 l'éditeur de versions, sélecteurs, cellule « Version » de l'export Excel de
 la mission.
+
+### CONOPS du produit
+
+Onglet Produit › CONOPS : un OpsCon (ISO/IEC/IEEE 29148 — comment le
+produit sera utilisé, vu par ses utilisateurs) par produit, un socle
+commun puis la variante de chaque mission liée. Tout ce qui se déduit des
+mission maps est assemblé à l'affichage (`buildConops`, conops.ts) :
+périmètre par version et exclusions (« Hors produit »), situation actuelle
+(variante Actuel : phases chiffrées, irritants), acteurs (personne ou
+système, `Actor.kind`), systèmes voisins et interfaces, concept (Cible,
+version de chaque activité, alternatives conditionnelles), impacts
+Actuel → Cible, mesures d'efficacité (KPI). Seul le contexte que les
+missions ne disent pas est saisi (`Product.conops` : problème, exclusions,
+environnement, soutien, hypothèses, risques, journal des décisions,
+validation par l'exploitant). Une liste de vérification reprend les
+bonnes pratiques ; le même modèle est exporté en Word (.docx, `docx`
+chargé à la demande).
+
+Scénarios opérationnels (§6, `ConopsScenarios.tsx`) : 5 à 10 récits
+codés SCN-001…, chacun rattaché à une mission (déclencheur, étapes,
+résultat). Chaque étape pointe une activité de la Cible, un acteur, une
+action et qui décide (une personne, le système, ou le système propose et
+une personne valide ; par défaut selon le type de l'acteur). Création
+depuis le chemin principal de la Cible (sans les branches atteintes
+seulement par une alternative conditionnelle), ou proposition par l'IA
+(`POST /api/generate-conops-scenarios`, 9e paire prompt/skill
+personnalisable « Scénarios opérationnels »). Les SSS se lient au
+scénario (proposées d'après les `traceLinks` des activités des étapes) et
+les tests en découlent. « Lire pas à pas » parcourt la carte de la
+mission étape par étape. Les liens sont tolérants : une mission, une
+activité ou une SSS supprimée laisse un lien mort ignoré à l'affichage.
+
+Boucle CONOPS → exigences → tests : chaque suite Robot Framework porte un
+tag `scenario:SCN-xxx` par scénario lié à sa SSS (`robot --include
+"scenario:SCN-001"`) ; la génération des SSS reçoit, pour chaque activité,
+les étapes des scénarios qui la parcourent (`ActivityRef.scenarios`), pour
+faire remonter les besoins des modes dégradés et du partage des décisions.
+Annexe B : une fois validé par l'exploitant, le CONOPS se fige pour une
+version du produit (`ProductConops.snapshots` : document et contexte
+stockés tels quels, JSON opaque côté serveur) ; l'onglet signale quand le
+document vivant a changé depuis la dernière version validée, et chaque
+version figée se réexporte en Word.
+

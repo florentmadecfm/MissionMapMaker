@@ -82,6 +82,11 @@ type Actor struct {
 	// computeLayout, layout.ts) et l'affichage d'une ligne de séparation
 	// entre les deux groupes quand ils sont tous deux non vides (ADR-064).
 	Backstage bool `json:"backstage,omitempty"`
+	// Kind distingue une personne (vide, valeur par défaut) d'un système
+	// (« system » : logiciel, équipement, service externe) — CONOPS du
+	// produit (conops.ts) : acteurs vs systèmes voisins, et partage des
+	// décisions entre l'humain et le système.
+	Kind string `json:"kind,omitempty"`
 	// Fiche persona de cet acteur (ADR-055) : About/Bio en texte libre,
 	// Goals/PainPoints en listes d'entrées indépendantes (même patron que
 	// Activity.PainPoints, ADR-052) — PainPoints ici décrit les irritants

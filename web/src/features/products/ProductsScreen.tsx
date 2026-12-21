@@ -10,10 +10,11 @@ import type { SubTab as SpecVVSubTab } from './ProductSpecVVPanel'
 import { ProductSpecVVPanel } from './ProductSpecVVPanel'
 import { VisionRefinementModal } from './VisionRefinementModal'
 import { ProductVersionsEditor } from './ProductVersionsEditor'
+import { ConopsPanel } from './ConopsPanel'
 import { versionUsage } from './productVersions'
 import { clearVersionInMissions, loadMissions } from './versionMissions'
 
-export type ProductTab = 'strategie' | 'specs'
+export type ProductTab = 'strategie' | 'specs' | 'conops'
 
 interface Props {
   // Tenu à jour par ProjectShell.tsx (rafraîchi après chaque création/
@@ -334,7 +335,8 @@ export function ProductsScreen({
   // plutôt que de `draft`/`linkedMissions` (calculés après les retours
   // anticipés ci-dessous, donc indisponibles ici — règle des hooks).
   useEffect(() => {
-    if (kpiView !== 'impact' || !selectedId) return
+    // Aussi pour l'onglet CONOPS, assemblé depuis les missions liées.
+    if ((kpiView !== 'impact' && productTab !== 'conops') || !selectedId) return
     const ids = missions.filter((m) => m.productId === selectedId).map((m) => m.id)
     if (ids.length === 0) {
       setMissionProjects([])
@@ -346,7 +348,7 @@ export function ProductsScreen({
       .then(setMissionProjects)
       .catch((e) => setMissionsError(String(e)))
       .finally(() => setLoadingMissions(false))
-  }, [kpiView, selectedId, missions])
+  }, [kpiView, productTab, selectedId, missions])
 
   // Marque le brouillon "sale" avant de l'appliquer — à utiliser pour
   // toute modification déclenchée par l'utilisateur (ajout/retrait de
@@ -613,7 +615,20 @@ export function ProductsScreen({
               Spécification et VV
               {draft.specifications.length > 0 ? ` (${draft.specifications.length})` : ''}
             </button>
+            <button type="button" className={productTab === 'conops' ? 'active' : ''} onClick={() => setProductTab('conops')}>
+              CONOPS
+            </button>
           </nav>
+
+          {productTab === 'conops' && (
+            <ConopsPanel
+              product={draft}
+              onChange={setDraftDirty}
+              missions={demoMissionProjects ?? (loadingMissions ? null : missionProjects)}
+              missionsError={missionsError}
+              readOnly={demoMissionProjects !== undefined}
+            />
+          )}
 
           {productTab === 'specs' && (
             <ProductSpecVVPanel

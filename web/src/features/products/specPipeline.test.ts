@@ -177,6 +177,33 @@ describe('runSpecPipeline', () => {
   })
 })
 
+describe('scénarios du CONOPS en contexte des SSS', () => {
+  it('chaque activité reçoit les étapes des scénarios qui la parcourent', async () => {
+    const generators = fakeGenerators()
+    await runSpecPipeline({
+      product: emptyProduct,
+      rows: [row('A', 'act1')],
+      generators,
+      scenarios: [
+        {
+          id: 's',
+          code: 'SCN-002',
+          title: 'Paiement refusé',
+          kind: 'degraded',
+          steps: [
+            { id: '1', activityId: 'act1', actor: 'Caisse', action: 'Refuse le paiement', decision: 'system' },
+            { id: '2', activityId: 'autre', actor: 'Client', action: 'Paie en espèces' },
+          ],
+          specificationIds: [],
+        },
+      ],
+    })
+    expect(vi.mocked(generators.generateSpecifications).mock.calls[0][0]).toEqual([
+      { name: 'A', actorName: 'Client', scenarios: ['SCN-002 (Dégradé) « Paiement refusé » — Caisse : Refuse le paiement (le système décide)'] },
+    ])
+  })
+})
+
 describe('generateTestsFor', () => {
   it('ne garde pas de nouveau test de SSS pour une SSS qui en a déjà, mais couvre ses User Stories', async () => {
     const us: GherkinUserStory = {

@@ -305,6 +305,43 @@ func (c *anthropicClient) GenerateKpiSuggestions(ctx context.Context, productCon
 	return nil, fmt.Errorf("Claude n'a pas appelé l'outil %s (stop_reason=%s)", spec.Name, resp.StopReason)
 }
 
+func (c *anthropicClient) GenerateConopsScenarios(ctx context.Context, conopsContext ConopsScenarioContext, systemPrompt string) ([]DraftConopsScenario, error) {
+	input, err := json.Marshal(conopsContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation du contexte CONOPS : %w", err)
+	}
+
+	spec := proposeConopsScenariosToolSpec()
+	resp, err := c.api.Messages.New(ctx, anthropic.MessageNewParams{
+		Model:     anthropic.Model(c.model),
+		MaxTokens: userStoryMaxTokens,
+		System: []anthropic.TextBlockParam{
+			{Text: systemPrompt},
+		},
+		Tools: []anthropic.ToolUnionParam{toAnthropicTool(spec)},
+		Messages: []anthropic.MessageParam{
+			anthropic.NewUserMessage(anthropic.NewTextBlock(string(input))),
+		},
+	})
+	if err != nil {
+		return nil, wrapAnthropicErr(err)
+	}
+
+	for _, block := range resp.Content {
+		if toolUse, ok := block.AsAny().(anthropic.ToolUseBlock); ok && toolUse.Name == spec.Name {
+			var result struct {
+				Scenarios []DraftConopsScenario `json:"scenarios"`
+			}
+			if err := json.Unmarshal([]byte(toolUse.JSON.Input.Raw()), &result); err != nil {
+				return nil, fmt.Errorf("parsing de la réponse Claude : %w", err)
+			}
+			return normalizeConopsScenarios(result.Scenarios), nil
+		}
+	}
+
+	return nil, fmt.Errorf("Claude n'a pas appelé l'outil %s (stop_reason=%s)", spec.Name, resp.StopReason)
+}
+
 // userStoryMaxTokens borne la réponse des générations de User Stories et
 // de tests : plus volumineuses que les autres (récit + plusieurs scénarios
 // Gherkin + critères par story, et désormais des tests par story en plus
