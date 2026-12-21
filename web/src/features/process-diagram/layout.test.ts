@@ -154,6 +154,8 @@ describe('computeLayout', () => {
     const product = { specifications: [], userStories: [], testScenarios: [], versions: [{ id: 'ver_1', name: 'V1 — Commande' }] }
     const tags = Object.fromEntries(computeLayout(p, undefined, product).nodes.filter((n) => n.type === 'activity').map((n) => [n.id, n.data.versionTag]))
     expect(tags).toEqual({ v1: 'V1 — Commande', hors: 'Hors produit', aucune: undefined, disparue: undefined })
+    const colors = Object.fromEntries(computeLayout(p, undefined, product).nodes.filter((n) => n.type === 'activity').map((n) => [n.id, n.data.versionColor]))
+    expect(colors).toEqual({ v1: '#2563eb', hors: undefined, aucune: undefined, disparue: undefined })
   })
 
   it("transmet la criticité d'une phase au nœud d'en-tête de phase", () => {

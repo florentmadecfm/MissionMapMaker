@@ -755,7 +755,7 @@
    (on voit où le produit s'insère). Badge dans la carte, sous le titre
    (les bords portent les points d'accroche des liens). */
 .activity-card.activity-card-version-covered {
-  box-shadow: 0 0 0 3px var(--color-primary-border), var(--shadow-md);
+  box-shadow: 0 0 0 3px var(--version-color, var(--color-primary-border)), var(--shadow-md);
 }
 
 .activity-card.activity-card-version-later {
@@ -1073,4 +1073,51 @@
   background: var(--color-surface-muted);
   color: var(--color-text-muted);
   border-color: var(--color-border);
+}
+
+/* Code couleur par numéro de version (productVersions.ts, VERSION_PALETTE) :
+   --version-color, posée sur la carte. Étiquette claire hors filtre ou
+   prévue plus tard, pleine quand la version affichée la prend en charge. */
+.activity-card-version-badge.activity-card-version-badge-colored {
+  background: color-mix(in srgb, var(--version-color) 14%, var(--color-surface));
+  border: 1px solid var(--version-color);
+  color: color-mix(in srgb, var(--version-color) 72%, #000);
+}
+
+.activity-card-version-badge-covered.activity-card-version-badge-colored {
+  background: var(--version-color);
+  color: #fff;
+}
+
+.activity-card-version-badge-later.activity-card-version-badge-colored {
+  border-style: dashed;
+}
+
+/* Légende du code couleur, dans la barre du filtre « Version ». */
+.diagram-version-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.version-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--version-color);
+  background: color-mix(in srgb, var(--version-color) 14%, var(--color-surface));
+  color: color-mix(in srgb, var(--version-color) 72%, #000);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.version-chip::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--version-color);
 }

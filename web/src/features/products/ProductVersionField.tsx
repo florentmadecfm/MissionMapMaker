@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ProductVersion } from '../../api/types'
-import { nextVersionName, OUT_OF_PRODUCT, versionLabel } from './productVersions'
+import { nextVersionName, OUT_OF_PRODUCT, versionColor, versionLabel } from './productVersions'
 
 const NEW_VERSION = '__new__'
 
@@ -36,6 +36,8 @@ export function ProductVersionSelect({ versions, value, onChange, onCreateVersio
   const [pending, setPending] = useState<ProductVersion | null>(null)
   const options = pending && !versions.some((v) => v.id === pending.id) ? [...versions, pending] : versions
   const known = !value || value === OUT_OF_PRODUCT || options.some((v) => v.id === value)
+  // Code couleur de la version choisie (liseré gauche du sélecteur).
+  const selectedIndex = options.findIndex((v) => v.id === value)
 
   async function create() {
     if (!onCreateVersion || busy) return
@@ -84,6 +86,7 @@ export function ProductVersionSelect({ versions, value, onChange, onCreateVersio
       id={id}
       aria-label={ariaLabel}
       className={compact ? 'activity-version-select' : undefined}
+      style={selectedIndex >= 0 ? { borderLeft: `5px solid ${versionColor(selectedIndex)}` } : undefined}
       title={compact ? 'Version du produit à partir de laquelle il prend en charge cette activité' : undefined}
       value={known ? (value ?? '') : ''}
       onChange={(e) => {

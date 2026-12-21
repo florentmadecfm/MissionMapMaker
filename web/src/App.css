@@ -2025,10 +2025,13 @@ button.activity-link:hover:not(:disabled) {
 
 .product-version-rank {
   flex: 0 0 1.5rem;
+  height: 1.5rem;
+  line-height: 1.5rem;
+  border-radius: 50%;
   text-align: center;
   font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--color-text-faint);
+  font-weight: 700;
+  color: #fff;
 }
 
 .product-version-list input {

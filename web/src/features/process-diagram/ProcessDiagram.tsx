@@ -17,7 +17,7 @@ import { api } from '../../api/client'
 import { classifyGenerationError } from '../../api/generationErrors'
 import type { Activity, Interaction, Phase, Product, ProductVersion, Project } from '../../api/types'
 import type { OpenProductItem } from '../products/traceability'
-import { ALL_VERSIONS, computeCoverage, coverageSummary, interactionRole, versionLabel } from '../products/productVersions'
+import { ALL_VERSIONS, computeCoverage, coverageSummary, interactionRole, versionColor, versionLabel } from '../products/productVersions'
 import { Spinner } from '../../components/Spinner'
 import { generateAndMerge } from '../nl-input/generateUpdate'
 import { ActorProfileModal } from '../actor-view/ActorProfileModal'
@@ -1042,6 +1042,15 @@ export function ProcessDiagram({
             <button type="button" onClick={onManageVersions}>
               Gérer les versions…
             </button>
+          )}
+          {product.versions.length > 0 && (
+            <span className="diagram-version-legend" aria-label="Code couleur des versions">
+              {product.versions.map((v, i) => (
+                <span key={v.id} className="version-chip" style={{ ['--version-color' as string]: versionColor(i) }}>
+                  {versionLabel(v)}
+                </span>
+              ))}
+            </span>
           )}
           <span className="diagram-version-summary" aria-live="polite">
             {coverage

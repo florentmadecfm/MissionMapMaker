@@ -12,8 +12,12 @@ import {
   nextVersionName,
   removeVersion,
   renameVersion,
+  versionColor,
+  versionColorOf,
   versionState,
+  versionTint,
   versionUsage,
+  VERSION_PALETTE,
 } from './productVersions'
 
 const versions = [
@@ -101,3 +105,26 @@ describe('gestion des versions', () => {
     expect(clearVersionFromProject(other, 'v1')).toBe(other)
   })
 })
+
+describe('code couleur par numéro de version', () => {
+  it('suit le rang de la version, en boucle au-delà de la palette', () => {
+    expect(versionColor(0)).toBe(VERSION_PALETTE[0])
+    expect(versionColor(1)).toBe(VERSION_PALETTE[1])
+    expect(versionColor(VERSION_PALETTE.length)).toBe(VERSION_PALETTE[0])
+    expect(new Set(VERSION_PALETTE).size).toBe(VERSION_PALETTE.length)
+  })
+
+  it('couleur d’une activité : celle de sa version, rien hors produit ou non précisée ; réordonner change la couleur', () => {
+    expect(versionColorOf(act('a', 'v2'), versions)).toBe(VERSION_PALETTE[1])
+    expect(versionColorOf(act('a', OUT_OF_PRODUCT), versions)).toBeNull()
+    expect(versionColorOf(act('a'), versions)).toBeNull()
+    expect(versionColorOf(act('a', 'v2'), [versions[1], versions[0]])).toBe(VERSION_PALETTE[0])
+  })
+
+  it('teinte claire pour un fond de cellule', () => {
+    expect(versionTint('#2563eb', 0)).toBe('#2563eb')
+    expect(versionTint('#2563eb', 1)).toBe('#ffffff')
+    expect(versionTint('#000000', 0.5)).toBe('#808080')
+  })
+})
+

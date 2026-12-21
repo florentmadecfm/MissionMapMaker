@@ -43,6 +43,38 @@ export function versionLabel(version: ProductVersion): string {
 
 export const OUT_OF_PRODUCT_LABEL = 'Hors produit'
 
+// Code couleur par numéro de version (demande utilisateur) : la couleur
+// suit le RANG de la version dans l'ordre de livraison — V1 = 1re couleur,
+// V2 = 2e… —, en boucle au-delà de la palette. Dérivée, jamais stockée :
+// réordonner les versions réattribue les couleurs par numéro, sans rien
+// réécrire. Teintes franches, distinctes entre elles et du jaune de
+// marque (réservé à la sélection) ; texte lisible sur leur version claire.
+export const VERSION_PALETTE = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#b91c1c', '#4d7c0f']
+
+export function versionColor(index: number): string {
+  const n = VERSION_PALETTE.length
+  return VERSION_PALETTE[((index % n) + n) % n]
+}
+
+// Couleur de la version d'une activité — null si non précisée ou hors
+// produit (pas de numéro de version).
+export function versionColorOf(activity: Pick<Activity, 'productVersionId'>, versions: ProductVersion[]): string | null {
+  const state = versionState(activity, versions)
+  return state.kind === 'version' ? versionColor(state.index) : null
+}
+
+// Version claire d'une couleur (fond de cellule Excel), en #rrggbb :
+// `ratio` de blanc mélangé.
+export function versionTint(color: string, ratio = 0.8): string {
+  const channel = (i: number) => {
+    const value = parseInt(color.slice(1 + i * 2, 3 + i * 2), 16)
+    return Math.round(value + (255 - value) * ratio)
+      .toString(16)
+      .padStart(2, '0')
+  }
+  return `#${channel(0)}${channel(1)}${channel(2)}`
+}
+
 // Étiquette de version d'une activité, la même partout où elle apparaît
 // (cartes du diagramme et leurs exports PNG, exports Excel) : nom de la
 // version, « Hors produit », ou null (non précisée, ou version disparue).

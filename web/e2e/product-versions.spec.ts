@@ -207,6 +207,11 @@ test('onglet Édition : colonne Version des activités (Cible), cohérente avec 
     await expect(tag('accueil')).toHaveText('Hors produit')
     await expect(tag('payer')).toHaveText('V2')
     await expect(tag('avis')).toHaveCount(0)
+    // Code couleur par numéro de version : V1 = 1re couleur, V2 = 2e,
+    // légende dans la barre du filtre.
+    await expect(tag('scan')).toHaveCSS('border-top-color', 'rgb(37, 99, 235)')
+    await expect(tag('payer')).toHaveCSS('border-top-color', 'rgb(5, 150, 105)')
+    await expect(page.locator('.diagram-version-legend .version-chip')).toHaveText(['V1', 'V2'])
     await page.getByLabel('Version du produit affichée').selectOption({ label: 'V2' })
     await expect(page.locator('.diagram-version-summary')).toHaveText(
       'En V2 : 2/4 activités prises en charge par le produit · 2 interfaces · 1 hors produit · 1 non précisée',

@@ -1,5 +1,5 @@
 import type { Product, ProductVersion, Project } from '../../api/types'
-import { versionTagOf } from '../products/productVersions'
+import { versionColorOf, versionTagOf } from '../products/productVersions'
 import { traceForSpecIds } from '../products/traceability'
 
 export const LANE_LABEL_WIDTH = 190
@@ -570,6 +570,8 @@ export function computeLayout(
         // carte elle-même, donc présente dans tout rendu du diagramme et
         // ses exports PNG — absente si non précisée.
         versionTag: versionTagOf(activity, product?.versions ?? []) ?? undefined,
+        // Code couleur par numéro de version (productVersions.ts).
+        versionColor: versionColorOf(activity, product?.versions ?? []) ?? undefined,
       },
       draggable: true,
       selectable: true,

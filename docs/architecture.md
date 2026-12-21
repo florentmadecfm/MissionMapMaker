@@ -136,3 +136,8 @@ affichée ou rendue hors écran), dans l'export Excel des spécifications
 (« … [V1] » sur chaque activité tracée, colonne « Versions » par SSS) et
 dans l'export Robot Framework (documentation des activités tracées, tags
 `version:<nom>` sur les tests de la suite : `robot --include "version:V1"`).
+Code couleur par numéro de version : la couleur suit le rang de la version
+dans l'ordre de livraison (`VERSION_PALETTE`, en boucle), dérivée et jamais
+stockée — étiquettes et liserés des cartes, légende du filtre, numéros de
+l'éditeur de versions, sélecteurs, cellule « Version » de l'export Excel de
+la mission.

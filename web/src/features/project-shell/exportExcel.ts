@@ -1,7 +1,7 @@
 import type { Product, Project } from '../../api/types'
 import { formatUserStoryGherkin } from '../products/gherkin'
 import { buildKpiTree } from '../products/kpiTree'
-import { versionTagOf } from '../products/productVersions'
+import { versionColorOf, versionTagOf, versionTint } from '../products/productVersions'
 
 // exceljs pèse plusieurs centaines de Ko à lui seul : importé
 // dynamiquement ici plutôt qu'en haut de fichier, pour que ce coût ne
@@ -204,6 +204,18 @@ export function buildProjectWorkbook(
       decalageY: act.offsetY,
     })),
   )
+  // Code couleur par numéro de version (le même que le diagramme) : fond
+  // de la cellule « Version », en teinte claire pour rester lisible.
+  const activitySheet = wb.getWorksheet('Activités')
+  project.activities.forEach((act, i) => {
+    const color = versionColorOf(act, product?.versions ?? [])
+    if (!color || !activitySheet) return
+    activitySheet.getRow(i + 2).getCell('version').fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: `FF${versionTint(color).slice(1).toUpperCase()}` },
+    }
+  })
 
   addSheet(
     'User stories',

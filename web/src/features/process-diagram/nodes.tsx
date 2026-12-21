@@ -291,10 +291,19 @@ export function ActivityNode({ data }: NodeProps) {
   // Étiquette de version hors filtre (layout.ts) : toujours sur la carte,
   // donc dans les exports PNG.
   const versionTag = data.versionTag as string | undefined
+  // Code couleur par numéro de version (layout.ts) : porté par la carte
+  // (--version-color), repris par son badge et, sous filtre, par son liseré.
+  const versionColor = data.versionColor as string | undefined
+  const colored = versionColor ? ' activity-card-version-badge-colored' : ''
   return (
     <div
       className={`activity-card${diffStatus ? ` activity-card-diff-${diffStatus}` : ''}${diffSelectionClass(diffSelection)}${versionStatus ? ` activity-card-version-${versionStatus}` : ''}`}
-      style={{ borderTopColor: color, borderLeftColor: color, ['--card-color' as string]: color }}
+      style={{
+        borderTopColor: color,
+        borderLeftColor: color,
+        ['--card-color' as string]: color,
+        ...(versionColor ? { ['--version-color' as string]: versionColor } : {}),
+      }}
     >
 
       {/* Étiquette de comparaison (voir DIFF_LABELS ci-dessus) — chevauche
@@ -367,13 +376,16 @@ export function ActivityNode({ data }: NodeProps) {
       {/* Dans la carte plutôt que sur un bord : les bords portent les
           points d'accroche des liens, qui traverseraient le libellé. */}
       {versionStatus ? (
-        <span className={`activity-card-version-badge activity-card-version-badge-${versionStatus}`} title={VERSION_TITLES[versionStatus]}>
+        <span
+          className={`activity-card-version-badge activity-card-version-badge-${versionStatus}${versionStatus === 'covered' || versionStatus === 'later' ? colored : ''}`}
+          title={VERSION_TITLES[versionStatus]}
+        >
           {versionStatus === 'out' ? OUT_OF_PRODUCT_LABEL : versionStatus === 'unset' ? 'Version ?' : versionName}
         </span>
       ) : (
         versionTag && (
           <span
-            className={`activity-card-version-badge activity-card-version-badge-tag${versionTag === OUT_OF_PRODUCT_LABEL ? ' activity-card-version-badge-out' : ''}`}
+            className={`activity-card-version-badge activity-card-version-badge-tag${versionTag === OUT_OF_PRODUCT_LABEL ? ' activity-card-version-badge-out' : colored}`}
             title="Version du produit à partir de laquelle il prend en charge cette activité"
           >
             {versionTag}
