@@ -1,4 +1,18 @@
-import type { Activity, Actor, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
+import type {
+  Activity,
+  Actor,
+  ConopsDecisionShare,
+  ConopsScenario,
+  ConopsScenarioContext,
+  ConopsScenarioKind,
+  ConopsScenarioStep,
+  DraftConopsScenario,
+  Product,
+  ProductConops,
+  Project,
+  ProjectVariant,
+} from '../../api/types'
+import { nextCode } from './codes'
 import { computeMissionDiff, summarizeMissionDiff } from '../project-shell/missionDiff'
 import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionState, versionTagOf } from './productVersions'
 
@@ -14,7 +28,7 @@ import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionSta
 //   que les missions ne disent pas est saisi (Product.conops) ;
 // - un seul modèle (ConopsDocument) pour l'onglet et l'export Word.
 
-export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'risks' | 'decisions'>
+export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'risks' | 'decisions' | 'scenarios'>
 
 export type ConopsBlock =
   | { kind: 'heading'; text: string }
@@ -27,6 +41,8 @@ export type ConopsBlock =
   | { kind: 'field'; field: ConopsTextField; label: string; placeholder: string; inputType?: 'date' }
   | { kind: 'listField'; field: 'assumptions' | 'risks'; label: string; placeholder: string }
   | { kind: 'decisions' }
+  // Scénarios opérationnels (§6) : vue lisible pour l'export, éditeur à l'écran.
+  | { kind: 'scenarios'; items: ScenarioView[] }
 
 export interface ConopsSection {
   id: string
@@ -208,6 +224,11 @@ function actorsSection(product: Product, missions: Project[]): ConopsSection {
           `${r.name} (${r.system ? 'système' : 'personne'}) : ${r.total} activité(s) dans les missions, dont ${r.inProduct} prise(s) en charge par le produit et ${r.outOfProduct} hors produit.`,
       ),
     })
+    const shares = decisionShares(product, missions)
+    if (shares.length > 0) {
+      blocks.push({ kind: 'heading', text: 'Qui décide quoi (d’après les scénarios)' })
+      blocks.push({ kind: 'list', items: shares })
+    }
     blocks.push({
       kind: 'paragraph',
       text: 'Le partage précis des décisions entre l’humain et le produit est décrit étape par étape dans les scénarios opérationnels (§6).',
@@ -306,13 +327,17 @@ function conceptSection(product: Product, missions: Project[]): ConopsSection {
   }
 }
 
-function scenariosSection(): ConopsSection {
+function scenariosSection(product: Product, missions: Project[]): ConopsSection {
+  const items = scenarioViews(product, missions)
   return {
     id: 'scenarios',
     number: '6',
     title: 'Scénarios opérationnels',
     purpose: '5 à 10 scénarios fréquents, critiques et dégradés, en récit : déclencheur, acteurs, étapes, décisions, résultat.',
-    blocks: [{ kind: 'missing', text: 'Aucun scénario opérationnel pour l’instant.' }],
+    blocks: [
+      ...(items.length === 0 ? [{ kind: 'missing', text: 'Aucun scénario opérationnel pour l’instant.' } as ConopsBlock] : []),
+      { kind: 'scenarios', items },
+    ],
   }
 }
 
@@ -411,7 +436,7 @@ export function buildConops(product: Product, missions: Project[]): ConopsDocume
       actorsSection(product, missions),
       environmentSection(product, missions),
       conceptSection(product, missions),
-      scenariosSection(),
+      scenariosSection(product, missions),
       supportSection(product, missions),
       impactsSection(missions),
       moeSection(product, missions),
@@ -460,6 +485,8 @@ export function estimatePages(doc: ConopsDocument, conops: ProductConops): numbe
       else if (b.kind === 'field') count(conops[b.field] ?? '')
       else if (b.kind === 'listField') conops[b.field].forEach(count)
       else if (b.kind === 'decisions') conops.decisions.forEach((d) => [d.subject, d.decision, d.reason].forEach((x) => count(x ?? '')))
+      else if (b.kind === 'scenarios')
+        b.items.forEach((v) => [v.title, v.trigger, v.outcome, ...v.steps.map((st) => `${st.actor} ${st.action}`)].forEach(count))
     }
   }
   return Math.max(1, Math.ceil(words / 300))
@@ -517,6 +544,20 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       ok: filled(c.training) && filled(c.maintenance) && filled(c.retirement),
       hint: '§7.',
     },
+    {
+      id: 'scenarios',
+      label: `5 à 10 scénarios opérationnels (${c.scenarios.length})`,
+      ok: c.scenarios.length >= 5 && c.scenarios.length <= 10,
+      hint: '§6 — fréquents, critiques et dégradés ; au-delà de 10, personne ne les relit.',
+    },
+    {
+      id: 'degraded',
+      label: 'Au moins un scénario dégradé par mission',
+      ok:
+        missions.some((m) => m.target) &&
+        missions.filter((m) => m.target).every((m) => c.scenarios.some((sc) => sc.missionId === m.id && (sc.kind === 'degraded' || sc.kind === 'exceptional'))),
+      hint: '§6 — panne, information manquante, acteur absent, surcharge…',
+    },
     { id: 'risks', label: 'Hypothèses et risques listés', ok: c.assumptions.length > 0 && c.risks.length > 0, hint: '§8.' },
     {
       id: 'moe',
@@ -527,4 +568,224 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe B — puis révisé aux grands jalons.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
+}
+
+// --- Scénarios opérationnels (§6) ---
+
+export const SCENARIO_KIND_LABEL: Record<ConopsScenarioKind, string> = {
+  nominal: 'Nominal',
+  degraded: 'Dégradé',
+  exceptional: 'Exceptionnel',
+}
+
+export const DECISION_LABEL: Record<ConopsDecisionShare, string> = {
+  human: 'une personne décide',
+  system: 'le système décide',
+  shared: 'le système propose, une personne valide',
+}
+
+const DECISIONS: ConopsDecisionShare[] = ['human', 'system', 'shared']
+const KINDS: ConopsScenarioKind[] = ['nominal', 'degraded', 'exceptional']
+
+export interface ScenarioStepView {
+  activityId?: string
+  activityName?: string
+  actor: string
+  action: string
+  decision: ConopsDecisionShare
+}
+
+export interface ScenarioView {
+  id: string
+  code: string
+  title: string
+  kind: ConopsScenarioKind
+  missionName?: string
+  trigger: string
+  steps: ScenarioStepView[]
+  outcome: string
+  // Codes des SSS liées et des tests qui les vérifient (liens morts ignorés).
+  specs: string[]
+  tests: string[]
+}
+
+const scenarioMission = (sc: ConopsScenario, missions: Project[]) => missions.find((m) => m.id === sc.missionId)
+
+// Qui décide à cette étape : la valeur saisie, sinon le type de l'acteur
+// (un système décide seul, une personne décide) — décision validée :
+// partage saisi par étape, avec le type d'acteur pour défaut.
+export function effectiveDecision(step: ConopsScenarioStep, mission: Project | undefined): ConopsDecisionShare {
+  if (step.decision && DECISIONS.includes(step.decision)) return step.decision
+  const variant = mission?.target ?? mission
+  const name = (step.actor ?? '').trim().toLowerCase()
+  const actor = variant?.actors.find((a) => a.name.trim().toLowerCase() === name)
+  return actor?.kind === 'system' ? 'system' : 'human'
+}
+
+export function scenarioViews(product: Product, missions: Project[]): ScenarioView[] {
+  return product.conops.scenarios.map((sc) => {
+    const mission = scenarioMission(sc, missions)
+    const target = mission?.target
+    const specs = product.specifications.filter((sp) => sc.specificationIds.includes(sp.id))
+    const specIds = new Set(specs.map((sp) => sp.id))
+    return {
+      id: sc.id,
+      code: sc.code,
+      title: sc.title?.trim() || '(sans titre)',
+      kind: sc.kind ?? 'nominal',
+      missionName: mission?.name,
+      trigger: sc.trigger?.trim() ?? '',
+      steps: sc.steps.map((st) => ({
+        activityId: st.activityId,
+        activityName: target?.activities.find((a) => a.id === st.activityId)?.name,
+        actor: st.actor?.trim() || '?',
+        action: st.action?.trim() ?? '',
+        decision: effectiveDecision(st, mission),
+      })),
+      outcome: sc.outcome?.trim() ?? '',
+      specs: specs.map((sp) => sp.code),
+      tests: product.testScenarios.filter((t) => specIds.has(t.specificationId)).map((t) => t.code),
+    }
+  })
+}
+
+// Synthèse « qui décide quoi » par acteur, sur toutes les étapes des scénarios.
+function decisionShares(product: Product, missions: Project[]): string[] {
+  const byActor = new Map<string, Record<ConopsDecisionShare, number>>()
+  for (const v of scenarioViews(product, missions)) {
+    for (const st of v.steps) {
+      const row = byActor.get(st.actor) ?? { human: 0, system: 0, shared: 0 }
+      row[st.decision]++
+      byActor.set(st.actor, row)
+    }
+  }
+  return [...byActor.entries()].map(([actor, r]) => {
+    const parts = DECISIONS.filter((d) => r[d] > 0).map((d) => `${r[d]} étape(s) où ${DECISION_LABEL[d]}`)
+    return `${actor} : ${parts.join(', ')}`
+  })
+}
+
+export const nextScenarioCode = (scenarios: ConopsScenario[]) => nextCode('SCN', scenarios.map((s) => s.code))
+const newScenarioId = () => `scn_${crypto.randomUUID().slice(0, 8)}`
+export const newStepId = () => `stp_${crypto.randomUUID().slice(0, 8)}`
+
+// Chemin principal de la Cible : les activités dans l'ordre des phases,
+// sans celles qu'on n'atteint QUE par une alternative conditionnelle
+// (elles relèvent d'un scénario dégradé, pas du nominal).
+export function mainPath(target: ProjectVariant): Activity[] {
+  const incoming = new Map<string, { conditional: number; plain: number }>()
+  for (const i of target.interactions) {
+    const c = incoming.get(i.toActivityId) ?? { conditional: 0, plain: 0 }
+    if (i.condition?.trim()) c.conditional++
+    else c.plain++
+    incoming.set(i.toActivityId, c)
+  }
+  return sortedActivities(target).filter((a) => {
+    const c = incoming.get(a.id)
+    return !c || c.plain > 0 || c.conditional === 0
+  })
+}
+
+// Scénario nominal pré-rempli depuis le chemin de la mission — un point
+// de départ à raconter, pas un scénario fini (déclencheur et résultat à
+// écrire par l'équipe avec l'exploitant).
+export function scenarioFromPath(mission: Project, existing: ConopsScenario[]): ConopsScenario {
+  const target = mission.target
+  const steps: ConopsScenarioStep[] = target
+    ? mainPath(target).map((a) => {
+        const actor = actorOf(target, a)
+        return { id: newStepId(), activityId: a.id, actor: actor?.name ?? '', action: a.name, decision: actor?.kind === 'system' ? 'system' : 'human' }
+      })
+    : []
+  return {
+    id: newScenarioId(),
+    code: nextScenarioCode(existing),
+    title: `${mission.name} — déroulé nominal`,
+    kind: 'nominal',
+    missionId: mission.id,
+    steps,
+    specificationIds: [],
+  }
+}
+
+export function emptyScenario(existing: ConopsScenario[], missionId?: string): ConopsScenario {
+  return { id: newScenarioId(), code: nextScenarioCode(existing), kind: 'degraded', missionId, steps: [], specificationIds: [] }
+}
+
+// SSS tracées par les activités des étapes (Activity.traceLinks) : la
+// proposition de liens « depuis le chemin » du scénario.
+export function suggestedSpecIds(sc: ConopsScenario, mission: Project | undefined, product: Product): string[] {
+  const activityIds = new Set(sc.steps.map((st) => st.activityId).filter(Boolean))
+  const ids = new Set((mission?.target?.activities ?? []).filter((a) => activityIds.has(a.id)).flatMap((a) => a.traceLinks))
+  return product.specifications.filter((sp) => ids.has(sp.id)).map((sp) => sp.id)
+}
+
+// Contexte envoyé à l'IA : la Cible de chaque mission (activités dans
+// l'ordre avec leur ref = id, acteur, version), ses alternatives, les
+// irritants de l'Actuel, et les scénarios déjà rédigés.
+export function conopsScenarioContext(product: Product, missions: Project[]): ConopsScenarioContext {
+  return {
+    productName: product.name,
+    vision: product.visionStatement?.trim() || undefined,
+    problem: product.conops.problem?.trim() || undefined,
+    missions: missions
+      .filter((m) => m.target)
+      .map((m) => {
+        const t = m.target!
+        return {
+          name: m.name,
+          activities: sortedActivities(t).map((a) => {
+            const actor = actorOf(t, a)
+            const state = versionState(a, product.versions)
+            return {
+              ref: a.id,
+              phase: t.phases.find((p) => p.id === a.phaseId)?.name ?? '',
+              name: a.name,
+              actor: actor?.name ?? '',
+              ...(actor?.kind === 'system' ? { actorIsSystem: true } : {}),
+              ...(state.kind === 'version' ? { version: versionLabel(state.version) } : state.kind === 'out' ? { version: 'hors produit' } : {}),
+            }
+          }),
+          alternatives: t.interactions
+            .filter((i) => i.condition?.trim())
+            .map((i) => {
+              const from = t.activities.find((a) => a.id === i.fromActivityId)
+              const to = t.activities.find((a) => a.id === i.toActivityId)
+              return `Si ${i.condition!.trim()} : ${from?.name ?? '?'} → ${to?.name ?? '?'}`
+            }),
+          painPoints: sortedActivities(m).flatMap((a) => a.painPoints.map((pp) => `${a.name} : ${pp.text}`)),
+        }
+      }),
+    existingScenarios: product.conops.scenarios.map((sc) => `${sc.code} — ${sc.title ?? ''}`),
+  }
+}
+
+// Brouillons de l'IA → scénarios : mission retrouvée par son nom, étapes
+// rattachées à l'activité de la Cible par sa ref (ignorée si inconnue),
+// codes SCN à la suite des existants.
+export function scenariosFromDrafts(drafts: DraftConopsScenario[], missions: Project[], existing: ConopsScenario[]): ConopsScenario[] {
+  const out: ConopsScenario[] = []
+  const norm = (x: string) => x.trim().toLowerCase()
+  for (const d of drafts) {
+    const mission = missions.find((m) => m.name === d.mission) ?? missions.find((m) => norm(m.name) === norm(d.mission ?? ''))
+    const activities = new Set((mission?.target?.activities ?? []).map((a) => a.id))
+    out.push({
+      id: newScenarioId(),
+      code: nextScenarioCode([...existing, ...out]),
+      title: d.title,
+      kind: KINDS.includes(d.kind as ConopsScenarioKind) ? (d.kind as ConopsScenarioKind) : 'nominal',
+      missionId: mission?.id,
+      trigger: d.trigger,
+      steps: (d.steps ?? []).map((st) => ({
+        id: newStepId(),
+        activityId: st.activityRef && activities.has(st.activityRef) ? st.activityRef : undefined,
+        actor: st.actor,
+        action: st.action,
+        decision: DECISIONS.includes(st.decision as ConopsDecisionShare) ? (st.decision as ConopsDecisionShare) : undefined,
+      })),
+      outcome: d.outcome,
+      specificationIds: [],
+    })
+  }
+  return out
 }

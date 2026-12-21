@@ -74,6 +74,8 @@ func setupGenerateService() *service.GenerateService {
 		KpiSuggestionsContext:     cfg.Prompts.KpiSuggestionsContext,
 		UserStory:                 cfg.Prompts.UserStory,
 		UserStoryContext:          cfg.Prompts.UserStoryContext,
+		ConopsScenarios:           cfg.Prompts.ConopsScenarios,
+		ConopsScenariosContext:    cfg.Prompts.ConopsScenariosContext,
 	})
 	return gs
 }

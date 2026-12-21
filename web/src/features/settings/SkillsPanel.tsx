@@ -31,6 +31,12 @@ const SKILL_FIELDS: PromptFieldDef[] = [
       'Traduit chaque SSS en une ou plusieurs User Stories (En tant que / Je veux / Afin de) avec scénarios Gherkin en français — un nominal et des cas limites — et critères d’acceptation.',
   },
   {
+    key: 'conopsScenarios',
+    title: 'Construire les scénarios opérationnels (CONOPS)',
+    description:
+      'Propose 5 à 10 scénarios (nominaux, dégradés, exceptionnels) à partir des missions du produit, sans solution technique.',
+  },
+  {
     key: 'testScenario',
     title: 'Construire les scénarios de test',
     description:

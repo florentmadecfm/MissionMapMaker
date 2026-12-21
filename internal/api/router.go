@@ -62,6 +62,7 @@ func NewRouter(projects *service.ProjectService, generate *service.GenerateServi
 	mux.HandleFunc("POST /api/generate-diagram-sketch", h.generateDiagramSketch)
 	mux.HandleFunc("POST /api/generate-vision", h.generateVisionRefinement)
 	mux.HandleFunc("POST /api/generate-kpi-suggestions", h.generateKpiSuggestions)
+	mux.HandleFunc("POST /api/generate-conops-scenarios", h.generateConopsScenarios)
 	mux.HandleFunc("GET /api/settings", h.getSettings)
 	mux.HandleFunc("PUT /api/settings", h.saveSettings)
 	mux.HandleFunc("DELETE /api/settings", h.deleteSettings)
@@ -477,6 +478,23 @@ func (h *Handler) generateKpiSuggestions(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, suggestions)
 }
 
+// generateConopsScenarios propose les scénarios opérationnels du CONOPS
+// d'un produit (contexte assemblé côté frontend depuis ses missions).
+func (h *Handler) generateConopsScenarios(w http.ResponseWriter, r *http.Request) {
+	var body llm.ConopsScenarioContext
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	scenarios, err := h.generate.GenerateConopsScenarios(r.Context(), body)
+	if err != nil {
+		writeGenerateError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, scenarios)
+}
+
 func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"configured":                h.generate.Configured(),
@@ -672,6 +690,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		KpiSuggestionsContext     string `json:"kpiSuggestionsContext"`
 		UserStory                 string `json:"userStory"`
 		UserStoryContext          string `json:"userStoryContext"`
+		ConopsScenarios           string `json:"conopsScenarios"`
+		ConopsScenariosContext    string `json:"conopsScenariosContext"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -693,6 +713,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		KpiSuggestionsContext:     normalizePromptOverride(body.KpiSuggestionsContext, llm.DefaultKpiSuggestionsContextPrompt),
 		UserStory:                 normalizePromptOverride(body.UserStory, llm.DefaultUserStoryPrompt),
 		UserStoryContext:          normalizePromptOverride(body.UserStoryContext, llm.DefaultUserStoryContextPrompt),
+		ConopsScenarios:           normalizePromptOverride(body.ConopsScenarios, llm.DefaultConopsScenariosPrompt),
+		ConopsScenariosContext:    normalizePromptOverride(body.ConopsScenariosContext, llm.DefaultConopsScenariosContextPrompt),
 	}
 	h.generate.SetPrompts(overrides)
 
@@ -724,6 +746,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		KpiSuggestionsContext:     overrides.KpiSuggestionsContext,
 		UserStory:                 overrides.UserStory,
 		UserStoryContext:          overrides.UserStoryContext,
+		ConopsScenarios:           overrides.ConopsScenarios,
+		ConopsScenariosContext:    overrides.ConopsScenariosContext,
 	}
 	if err := config.Save(cfg); err != nil {
 		log.Printf("sauvegarde de la configuration : %v", err)
@@ -761,6 +785,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 		"kpiSuggestionsContext":     p.KpiSuggestionsContext.Value,
 		"userStory":                 p.UserStory.Value,
 		"userStoryContext":          p.UserStoryContext.Value,
+		"conopsScenarios":           p.ConopsScenarios.Value,
+		"conopsScenariosContext":    p.ConopsScenariosContext.Value,
 		"customized": map[string]bool{
 			"process":                   p.Process.Customized,
 			"processContext":            p.ProcessContext.Customized,
@@ -778,6 +804,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 			"kpiSuggestionsContext":     p.KpiSuggestionsContext.Customized,
 			"userStory":                 p.UserStory.Customized,
 			"userStoryContext":          p.UserStoryContext.Customized,
+			"conopsScenarios":           p.ConopsScenarios.Customized,
+			"conopsScenariosContext":    p.ConopsScenariosContext.Customized,
 		},
 		"defaults": map[string]string{
 			"process":                   llm.DefaultProcessPrompt,
@@ -796,6 +824,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 			"kpiSuggestionsContext":     llm.DefaultKpiSuggestionsContextPrompt,
 			"userStory":                 llm.DefaultUserStoryPrompt,
 			"userStoryContext":          llm.DefaultUserStoryContextPrompt,
+			"conopsScenarios":           llm.DefaultConopsScenariosPrompt,
+			"conopsScenariosContext":    llm.DefaultConopsScenariosContextPrompt,
 		},
 	})
 }

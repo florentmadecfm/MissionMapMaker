@@ -3,6 +3,7 @@ import type { ConopsDecision, Product, ProductConops, Project } from '../../api/
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
 import { buildConops, conopsChecklist, type ConopsBlock } from './conops'
+import { ConopsScenarios } from './ConopsScenarios'
 import { exportConopsToWord } from './exportConops'
 
 interface Props {
@@ -103,6 +104,8 @@ export function ConopsPanel({ product, onChange, missions, missionsError, readOn
             <LinesTextarea value={conops[b.field]} onChange={(next) => update({ [b.field]: next })} placeholder={b.placeholder} aria-label={b.label} />
           </div>
         )
+      case 'scenarios':
+        return <ConopsScenarios key={key} product={product} missions={missions ?? []} onChange={onChange} readOnly={readOnly} />
       case 'decisions':
         return (
           <div key={key} className="conops-decisions">

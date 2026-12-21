@@ -97,6 +97,49 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
       }, { timeout: 5000 })
       .toEqual(['Le client attend 10 minutes pour commander.', 'Hors produit en V1'])
 
+    // Scénario nominal depuis le chemin de la mission, puis lecture pas à pas.
+    const scenarios = conops.locator('[data-section="scenarios"]')
+    await scenarios.getByRole('button', { name: `+ Nominal depuis « ${missionName} »` }).click()
+    const scn1 = scenarios.locator('[data-scenario="SCN-001"]')
+    await expect(scn1.locator('.conops-step')).toHaveCount(2)
+    await expect(scn1.getByLabel('Qui décide').nth(1)).toHaveValue('system')
+    await scn1.getByRole('button', { name: '▶ Lire pas à pas' }).click()
+    const player = scn1.locator('.conops-player')
+    await expect(player.locator('.conops-player-activity.current')).toContainText('Scanner le QR code')
+    await player.getByRole('button', { name: 'Suivant ▶' }).click()
+    await expect(player.locator('.conops-player-activity.current')).toContainText('Encaisser')
+    await expect(player.locator('.conops-player-activity.visited')).toContainText('Scanner le QR code')
+    await expect(player.locator('.conops-player-caption')).toContainText('le système décide')
+
+    // Proposition par l'IA (réponse simulée : pas de fournisseur en e2e).
+    await page.route('**/api/generate-conops-scenarios', (route) =>
+      route.fulfill({
+        json: [
+          {
+            title: 'Paiement refusé',
+            kind: 'degraded',
+            mission: missionName,
+            trigger: 'La carte du client est refusée.',
+            steps: [{ activityRef: 't2', actor: 'Caisse', action: 'Refuse le paiement', decision: 'system' }],
+            outcome: 'Le client paie autrement.',
+          },
+        ],
+      }),
+    )
+    const degradedCheck = checklist.locator('li', { hasText: 'Au moins un scénario dégradé par mission' })
+    await expect(degradedCheck).toHaveClass(/todo/)
+    await scenarios.getByRole('button', { name: 'Proposer des scénarios (IA)' }).click()
+    const scn2 = scenarios.locator('[data-scenario="SCN-002"]')
+    await expect(scn2.getByLabel('Titre du scénario')).toHaveValue('Paiement refusé')
+    await expect(scn2.getByLabel('Type de scénario')).toHaveValue('degraded')
+    await expect(scn2.getByLabel("Activité de l'étape")).toHaveValue('t2')
+    await expect(degradedCheck).toHaveClass(/ok/)
+    await expect
+      .poll(async () => (await apiGetProduct(product.id)).conops.scenarios.map((s: { code: string; steps: unknown[] }) => `${s.code}:${s.steps.length}`), {
+        timeout: 5000,
+      })
+      .toEqual(['SCN-001:2', 'SCN-002:1'])
+
     // Export Word.
     const download = page.waitForEvent('download')
     await conops.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()

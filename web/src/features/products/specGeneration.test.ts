@@ -18,7 +18,7 @@ function product(overrides: Partial<Product> = {}): Product {
     pendingImpactReviewMissionIds: [],
     pendingScopeReviewMissionIds: [],
     versions: [],
-    conops: { assumptions: [], risks: [], decisions: [] },
+    conops: { assumptions: [], risks: [], decisions: [], scenarios: [] },
     ...overrides,
   }
 }

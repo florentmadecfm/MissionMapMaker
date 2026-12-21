@@ -366,6 +366,26 @@ func (c *mistralClient) GenerateKpiSuggestions(ctx context.Context, productConte
 	return result.Kpis, nil
 }
 
+func (c *mistralClient) GenerateConopsScenarios(ctx context.Context, conopsContext ConopsScenarioContext, systemPrompt string) ([]DraftConopsScenario, error) {
+	input, err := json.Marshal(conopsContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation du contexte CONOPS : %w", err)
+	}
+
+	spec := proposeConopsScenariosToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Scenarios []DraftConopsScenario `json:"scenarios"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeConopsScenarios(result.Scenarios), nil
+}
+
 func (c *mistralClient) GenerateUserStories(ctx context.Context, specifications []UserStorySpecRef, systemPrompt string) ([]DraftUserStory, error) {
 	input, err := json.Marshal(userStoriesRequest{Specifications: specifications})
 	if err != nil {

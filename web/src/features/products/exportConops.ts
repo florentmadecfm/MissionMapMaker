@@ -1,6 +1,6 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx'
 import type { ProductConops } from '../../api/types'
-import type { ConopsBlock, ConopsDocument } from './conops'
+import { DECISION_LABEL, SCENARIO_KIND_LABEL, type ConopsBlock, type ConopsDocument } from './conops'
 
 type Docx = typeof import('docx')
 
@@ -69,6 +69,43 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops): (DocxParagrap
             ),
           ]
         : missing(docx, 'aucune décision tracée')
+    case 'scenarios':
+      // Récit par scénario : en-tête, déclencheur, étapes numérotées avec
+      // le partage de la décision, résultat, puis la traçabilité SSS/tests.
+      return b.items.flatMap((v) => {
+        const label = (text: string, value: string) =>
+          value
+            ? new docx.Paragraph({ children: [new docx.TextRun({ text: `${text} : `, bold: true }), new docx.TextRun({ text: value })] })
+            : missing(docx, text.toLowerCase())[0]
+        return [
+          new docx.Paragraph({
+            text: `${v.code} — ${v.title} (${SCENARIO_KIND_LABEL[v.kind]}${v.missionName ? `, mission ${v.missionName}` : ''})`,
+            heading: docx.HeadingLevel.HEADING_2,
+          }),
+          label('Déclencheur', v.trigger),
+          ...(v.steps.length > 0
+            ? v.steps.map(
+                (st, i) =>
+                  new docx.Paragraph({
+                    children: [
+                      new docx.TextRun({ text: `${i + 1}. ${st.actor} : `, bold: true }),
+                      new docx.TextRun({ text: st.action || '…' }),
+                      new docx.TextRun({ text: ` — ${DECISION_LABEL[st.decision]}`, italics: true, color: '64748B' }),
+                    ],
+                  }),
+              )
+            : missing(docx, 'aucune étape')),
+          label('Résultat attendu', v.outcome),
+          new docx.Paragraph({
+            children: [
+              new docx.TextRun({
+                text: `Exigences : ${v.specs.join(', ') || 'aucune'} ; tests : ${v.tests.join(', ') || 'aucun'}`,
+                color: '64748B',
+              }),
+            ],
+          }),
+        ]
+      })
   }
 }
 

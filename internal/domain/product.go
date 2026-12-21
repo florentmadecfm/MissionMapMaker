@@ -134,6 +134,10 @@ type ProductConops struct {
 	Assumptions []string         `json:"assumptions"`
 	Risks       []string         `json:"risks"`
 	Decisions   []ConopsDecision `json:"decisions"`
+	// Scenarios : scénarios opérationnels (§6) — récits courts, chacun
+	// rattaché à une mission et dont les étapes pointent les activités de
+	// sa Cible. Codes SCN-001… stables (repris en tag dans l'export Robot).
+	Scenarios   []ConopsScenario `json:"scenarios"`
 	ValidatedBy string           `json:"validatedBy,omitempty"`
 	ValidatedAt string           `json:"validatedAt,omitempty"`
 }
@@ -146,6 +150,33 @@ type ConopsDecision struct {
 	Subject  string `json:"subject,omitempty"`
 	Decision string `json:"decision,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+}
+
+// ConopsScenario est un scénario opérationnel du CONOPS. Les liens
+// (MissionID, ActivityID des étapes, SpecificationIDs) sont tolérants :
+// une mission déliée, une activité ou une SSS supprimée laissent un lien
+// mort que l'affichage ignore, plutôt que de faire échouer la sauvegarde
+// automatique (contrairement aux références SSS ↔ US ↔ tests, validées).
+type ConopsScenario struct {
+	ID               string               `json:"id"`
+	Code             string               `json:"code"`
+	Title            string               `json:"title,omitempty"`
+	Kind             string               `json:"kind,omitempty"` // nominal | degraded | exceptional
+	MissionID        string               `json:"missionId,omitempty"`
+	Trigger          string               `json:"trigger,omitempty"`
+	Steps            []ConopsScenarioStep `json:"steps"`
+	Outcome          string               `json:"outcome,omitempty"`
+	SpecificationIDs []string             `json:"specificationIds"`
+}
+
+// ConopsScenarioStep : une étape du récit. Decision vide = déduite du type
+// de l'acteur (système → le système décide, sinon l'humain).
+type ConopsScenarioStep struct {
+	ID         string `json:"id"`
+	ActivityID string `json:"activityId,omitempty"`
+	Actor      string `json:"actor,omitempty"`
+	Action     string `json:"action,omitempty"`
+	Decision   string `json:"decision,omitempty"` // human | system | shared
 }
 
 // ProductVersion est une version (incrément) du produit.
@@ -219,6 +250,18 @@ func (p *Product) Normalize() {
 	}
 	if p.Conops.Decisions == nil {
 		p.Conops.Decisions = []ConopsDecision{}
+	}
+	if p.Conops.Scenarios == nil {
+		p.Conops.Scenarios = []ConopsScenario{}
+	}
+	for i := range p.Conops.Scenarios {
+		sc := &p.Conops.Scenarios[i]
+		if sc.Steps == nil {
+			sc.Steps = []ConopsScenarioStep{}
+		}
+		if sc.SpecificationIDs == nil {
+			sc.SpecificationIDs = []string{}
+		}
 	}
 	for i := range p.TestScenarios {
 		if p.TestScenarios[i].Steps == nil {

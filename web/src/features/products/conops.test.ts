@@ -1,7 +1,16 @@
 import * as docx from 'docx'
 import { describe, expect, it } from 'vitest'
 import type { Activity, Actor, Product, Project } from '../../api/types'
-import { buildConops, conopsChecklist, type ConopsBlock } from './conops'
+import {
+  buildConops,
+  conopsChecklist,
+  conopsScenarioContext,
+  effectiveDecision,
+  scenarioFromPath,
+  scenariosFromDrafts,
+  suggestedSpecIds,
+  type ConopsBlock,
+} from './conops'
 import { buildConopsDocx } from './exportConops'
 
 const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
@@ -48,7 +57,9 @@ const product = {
     { id: 'v1', name: 'V1' },
     { id: 'v2', name: 'V2' },
   ],
-  conops: { assumptions: [], risks: [], decisions: [] },
+  specifications: [{ id: 's1', code: 'SSS-001', text: 'Le client doit pouvoir commander depuis sa table.' }],
+  testScenarios: [{ id: 'tc1', code: 'TC-001', specificationId: 's1' }],
+  conops: { assumptions: [], risks: [], decisions: [], scenarios: [] },
 } as unknown as Product
 
 const section = (id: string) => buildConops(product, [mission]).sections.find((s) => s.id === id)!
@@ -126,5 +137,94 @@ describe('export Word', () => {
     // Le XML du document est compressé : on vérifie le contenu via le
     // modèle passé au générateur (pas d'exception, sections rendues).
     expect(buffer.length).toBeGreaterThan(5000)
+  })
+})
+
+describe('scénarios opérationnels', () => {
+  it('nominal depuis le chemin : activités Cible dans l’ordre, sans les branches seulement conditionnelles', () => {
+    const branched = {
+      ...mission,
+      target: {
+        ...mission.target!,
+        interactions: [
+          { id: 'i1', fromActivityId: 't1', toActivityId: 't2', information: 'Commande' },
+          { id: 'i2', fromActivityId: 't1', toActivityId: 't3', information: 'Refus', condition: 'paiement refusé' },
+        ],
+      },
+    } as Project
+    const sc = scenarioFromPath(branched, [{ id: 'old', code: 'SCN-004', steps: [], specificationIds: [] }])
+    expect(sc.code).toBe('SCN-005')
+    expect(sc.kind).toBe('nominal')
+    expect(sc.missionId).toBe('m1')
+    expect(sc.steps.map((st) => [st.activityId, st.actor, st.decision])).toEqual([
+      ['t1', 'Client', 'human'],
+      ['t2', 'Caisse', 'system'],
+    ])
+  })
+
+  it('qui décide : la saisie, sinon le type de l’acteur', () => {
+    expect(effectiveDecision({ id: 's', actor: 'caisse ' }, mission)).toBe('system')
+    expect(effectiveDecision({ id: 's', actor: 'Client' }, mission)).toBe('human')
+    expect(effectiveDecision({ id: 's', actor: 'Caisse', decision: 'shared' }, mission)).toBe('shared')
+  })
+
+  it('brouillons IA : mission par nom, activité par ref, codes à la suite, valeurs inconnues neutralisées', () => {
+    const existing = [{ id: 'e', code: 'SCN-001', steps: [], specificationIds: [] }]
+    const [sc] = scenariosFromDrafts(
+      [
+        {
+          title: 'Paiement refusé',
+          kind: 'bizarre',
+          mission: 'service EN salle',
+          steps: [
+            { activityRef: 't3', actor: 'Client', action: 'Paie à table', decision: 'human' },
+            { activityRef: 'inconnue', actor: 'Caisse', action: 'Refuse', decision: 'peut-être' },
+          ],
+        },
+      ],
+      [mission],
+      existing,
+    )
+    expect(sc).toMatchObject({ code: 'SCN-002', kind: 'nominal', missionId: 'm1', title: 'Paiement refusé' })
+    expect(sc.steps.map((st) => [st.activityId, st.decision])).toEqual([
+      ['t3', 'human'],
+      [undefined, undefined],
+    ])
+  })
+
+  it('§6, §3 et vérification : récit, traçabilité SSS → tests, qui décide quoi, dégradé par mission', () => {
+    const scenario = scenarioFromPath(mission, [])
+    const withLinks = { ...scenario, specificationIds: ['s1', 'supprimée'], steps: scenario.steps }
+    const p = { ...product, conops: { ...product.conops, scenarios: [withLinks] } } as Product
+    const doc = buildConops(p, [mission])
+    const block = doc.sections.find((s) => s.id === 'scenarios')!.blocks.find((b) => b.kind === 'scenarios')
+    expect(block?.kind === 'scenarios' && block.items[0]).toMatchObject({ code: 'SCN-001', missionName: 'Service en salle', specs: ['SSS-001'], tests: ['TC-001'] })
+    expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toContain('Caisse : 1 étape(s) où le système décide')
+    const checks = Object.fromEntries(conopsChecklist(p, [mission], doc).map((c) => [c.id, c.ok]))
+    expect(checks).toMatchObject({ scenarios: false, degraded: false })
+    const degraded = { ...p, conops: { ...p.conops, scenarios: [withLinks, { ...withLinks, id: 'd', code: 'SCN-002', kind: 'degraded' as const }] } } as Product
+    expect(conopsChecklist(degraded, [mission], doc).find((c) => c.id === 'degraded')?.ok).toBe(true)
+  })
+
+  it('SSS proposées : celles tracées par les activités des étapes', () => {
+    const traced = { ...mission, target: { ...mission.target!, activities: mission.target!.activities.map((a) => (a.id === 't1' ? { ...a, traceLinks: ['s1'] } : a)) } } as Project
+    expect(suggestedSpecIds(scenarioFromPath(traced, []), traced, product)).toEqual(['s1'])
+  })
+
+  it('contexte IA : Cible ordonnée avec refs, versions, systèmes, alternatives et irritants', () => {
+    const ctx = conopsScenarioContext(product, [mission])
+    expect(ctx.missions[0].activities.map((a) => [a.ref, a.phase, a.actor, a.version, a.actorIsSystem ?? false])).toEqual([
+      ['t1', 'Commande', 'Client', 'V1', false],
+      ['t2', 'Paiement', 'Caisse', 'hors produit', true],
+      ['t3', 'Paiement', 'Client', 'V2', false],
+    ])
+    expect(ctx.missions[0].alternatives).toEqual(['Si paiement refusé : Payer à table → Encaisser'])
+    expect(ctx.missions[0].painPoints).toEqual(['Commander au comptoir : Attente de 10 minutes'])
+  })
+
+  it('export Word avec scénarios', async () => {
+    const p = { ...product, conops: { ...product.conops, scenarios: [scenarioFromPath(mission, [])] } } as Product
+    const buffer = await docx.Packer.toBuffer(buildConopsDocx(docx, buildConops(p, [mission]), p.conops))
+    expect(buffer.subarray(0, 2).toString()).toBe('PK')
   })
 })

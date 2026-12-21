@@ -161,3 +161,17 @@ validation par l'exploitant). Une liste de vérification reprend les
 bonnes pratiques ; le même modèle est exporté en Word (.docx, `docx`
 chargé à la demande).
 
+Scénarios opérationnels (§6, `ConopsScenarios.tsx`) : 5 à 10 récits
+codés SCN-001…, chacun rattaché à une mission (déclencheur, étapes,
+résultat). Chaque étape pointe une activité de la Cible, un acteur, une
+action et qui décide (une personne, le système, ou le système propose et
+une personne valide ; par défaut selon le type de l'acteur). Création
+depuis le chemin principal de la Cible (sans les branches atteintes
+seulement par une alternative conditionnelle), ou proposition par l'IA
+(`POST /api/generate-conops-scenarios`, 9e paire prompt/skill
+personnalisable « Scénarios opérationnels »). Les SSS se lient au
+scénario (proposées d'après les `traceLinks` des activités des étapes) et
+les tests en découlent. « Lire pas à pas » parcourt la carte de la
+mission étape par étape. Les liens sont tolérants : une mission, une
+activité ou une SSS supprimée laisse un lien mort ignoré à l'affichage.
+

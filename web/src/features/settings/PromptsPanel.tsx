@@ -22,6 +22,11 @@ const PROMPT_FIELDS: PromptFieldDef[] = [
     description: 'Situe la traduction de chaque SSS en User Stories au format Gherkin (scénario nominal + cas limites).',
   },
   {
+    key: 'conopsScenariosContext',
+    title: 'Scénarios opérationnels (CONOPS) — contexte & objectif',
+    description: 'Situe la rédaction des scénarios opérationnels du CONOPS du produit à partir de ses missions.',
+  },
+  {
     key: 'testScenarioContext',
     title: 'Scénarios de test — contexte & objectif',
     description: 'Situe la tâche de rédaction des scénarios de test V&V.',

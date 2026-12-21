@@ -442,6 +442,8 @@ export interface ProductConops {
   assumptions: string[]
   risks: string[]
   decisions: ConopsDecision[]
+  // Scénarios opérationnels (§6) — codes SCN-001… stables.
+  scenarios: ConopsScenario[]
   validatedBy?: string
   validatedAt?: string
 }
@@ -452,6 +454,56 @@ export interface ConopsDecision {
   subject?: string
   decision?: string
   reason?: string
+}
+
+export type ConopsScenarioKind = 'nominal' | 'degraded' | 'exceptional'
+// Qui décide à cette étape : une personne, le système seul, ou le système
+// propose et une personne valide. Vide = déduit du type de l'acteur.
+export type ConopsDecisionShare = 'human' | 'system' | 'shared'
+
+// Liens tolérants (voir domain.ConopsScenario) : une mission, activité ou
+// SSS disparue laisse un lien mort que l'affichage ignore.
+export interface ConopsScenario {
+  id: string
+  code: string
+  title?: string
+  kind?: ConopsScenarioKind
+  missionId?: string
+  trigger?: string
+  steps: ConopsScenarioStep[]
+  outcome?: string
+  specificationIds: string[]
+}
+
+export interface ConopsScenarioStep {
+  id: string
+  activityId?: string
+  actor?: string
+  action?: string
+  decision?: ConopsDecisionShare
+}
+
+// Contexte envoyé à l'IA pour proposer des scénarios (llm.ConopsScenarioContext).
+export interface ConopsScenarioContext {
+  productName: string
+  vision?: string
+  problem?: string
+  missions: {
+    name: string
+    activities: { ref: string; phase: string; name: string; actor: string; actorIsSystem?: boolean; version?: string }[]
+    alternatives: string[]
+    painPoints: string[]
+  }[]
+  existingScenarios: string[]
+}
+
+export interface DraftConopsScenario {
+  title: string
+  kind: string
+  mission: string
+  trigger?: string
+  steps: { activityRef?: string; actor?: string; action: string; decision?: string }[]
+  outcome?: string
 }
 
 export interface ProductVersion {
@@ -610,6 +662,9 @@ export interface PromptSettings {
   // userStory : 8e paire — traduction des SSS en User Stories Gherkin.
   userStory: string
   userStoryContext: string
+  // conopsScenarios : 9e paire — scénarios opérationnels du CONOPS.
+  conopsScenarios: string
+  conopsScenariosContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -630,6 +685,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     kpiSuggestionsContext: boolean
     userStory: boolean
     userStoryContext: boolean
+    conopsScenarios: boolean
+    conopsScenariosContext: boolean
   }
   defaults: PromptSettings
 }

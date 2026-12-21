@@ -324,3 +324,37 @@ func proposeUserStoriesToolSpec() ToolSpec {
 		Required: []string{"userStories"},
 	}
 }
+
+func proposeConopsScenariosToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	stepSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"activityRef": stringProp,
+			"actor":       stringProp,
+			"action":      stringProp,
+			"decision":    map[string]any{"type": "string", "enum": []string{"human", "system", "shared"}},
+		},
+		"required": []string{"actor", "action", "decision"},
+	}
+	scenarioSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"title":   stringProp,
+			"kind":    map[string]any{"type": "string", "enum": []string{"nominal", "degraded", "exceptional"}},
+			"mission": stringProp,
+			"trigger": stringProp,
+			"steps":   map[string]any{"type": "array", "items": stepSchema},
+			"outcome": stringProp,
+		},
+		"required": []string{"title", "kind", "mission", "trigger", "steps", "outcome"},
+	}
+	return ToolSpec{
+		Name:        "propose_conops_scenarios",
+		Description: "Enregistre les scénarios opérationnels proposés pour le CONOPS du produit.",
+		Properties: map[string]any{
+			"scenarios": map[string]any{"type": "array", "items": scenarioSchema},
+		},
+		Required: []string{"scenarios"},
+	}
+}
