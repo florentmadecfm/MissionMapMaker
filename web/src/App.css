@@ -4043,3 +4043,21 @@ button.us-chip.chip-link:hover:not(:disabled) {
   border: 2px solid var(--color-primary-border);
   font-weight: 600;
 }
+
+.conops-snapshots {
+  margin-top: 0.8rem;
+}
+
+.conops-snapshot-freeze,
+.conops-snapshot-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.conops-snapshot-list {
+  padding-left: 0;
+  list-style: none;
+}

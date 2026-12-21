@@ -140,6 +140,25 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
       })
       .toEqual(['SCN-001:2', 'SCN-002:1'])
 
+    // Validation par l'exploitant, figée pour la version V1.
+    await conops.getByLabel('Validé par').fill('Chef de salle')
+    await conops.getByLabel('Le', { exact: true }).fill('2026-12-21')
+    await conops.getByLabel('Version du produit validée').selectOption({ label: 'V1' })
+    await conops.getByRole('button', { name: 'Figer la version validée' }).click()
+    const status = conops.getByTestId('conops-snapshot-status')
+    await expect(status).toContainText('Identique à la dernière version validée (V1)')
+    await expect
+      .poll(async () => (await apiGetProduct(product.id)).conops.snapshots.map((s: { versionName: string; validatedBy: string }) => `${s.versionName}:${s.validatedBy}`), {
+        timeout: 5000,
+      })
+      .toEqual(['V1:Chef de salle'])
+    // Le document vivant évolue : la version figée, elle, ne bouge pas.
+    await conops.getByLabel('Problème à résoudre').fill('Le client attend 12 minutes pour commander.')
+    await expect(status).toContainText('Modifié depuis la dernière version validée (V1)')
+    const frozenDownload = page.waitForEvent('download')
+    await conops.locator('.conops-snapshot-list').getByRole('button', { name: 'Exporter (Word)' }).click()
+    expect((await frozenDownload).suggestedFilename()).toBe(`CONOPS - ${productName} - V1 - validation du 2026-12-21.docx`)
+
     // Export Word.
     const download = page.waitForEvent('download')
     await conops.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()

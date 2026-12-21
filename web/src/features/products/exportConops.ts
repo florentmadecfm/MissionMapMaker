@@ -1,6 +1,6 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx'
 import type { ProductConops } from '../../api/types'
-import { DECISION_LABEL, SCENARIO_KIND_LABEL, type ConopsBlock, type ConopsDocument } from './conops'
+import { DECISION_LABEL, SCENARIO_KIND_LABEL, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
 
 type Docx = typeof import('docx')
 
@@ -69,6 +69,13 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops): (DocxParagrap
             ),
           ]
         : missing(docx, 'aucune décision tracée')
+    case 'snapshots':
+      return (conops.snapshots ?? []).length > 0
+        ? [
+            new docx.Paragraph({ children: [new docx.TextRun({ text: 'Versions validées', bold: true })] }),
+            ...conops.snapshots.map((s) => new docx.Paragraph({ text: snapshotLabel(s), bullet: { level: 0 } })),
+          ]
+        : []
     case 'scenarios':
       // Récit par scénario : en-tête, déclencheur, étapes numérotées avec
       // le partage de la décision, résultat, puis la traçabilité SSS/tests.
@@ -135,7 +142,10 @@ export function buildConopsDocx(docx: Docx, doc: ConopsDocument, conops: Product
   })
 }
 
-export async function exportConopsToWord(doc: ConopsDocument, conops: ProductConops): Promise<void> {
+// suffix : « V1 - validation du 2026-12-21 » pour l'export d'une version
+// figée — sans accent : la partie ajoutée par l'outil reste ASCII (un
+// Chromium headless ignore un nom de téléchargement non ASCII).
+export async function exportConopsToWord(doc: ConopsDocument, conops: ProductConops, suffix = ''): Promise<void> {
   // docx importé à la demande (comme exceljs) : ne pèse pas sur le
   // chargement de l'application.
   const docx = await import('docx')
@@ -144,7 +154,7 @@ export async function exportConopsToWord(doc: ConopsDocument, conops: ProductCon
   try {
     const link = document.createElement('a')
     link.href = url
-    link.download = `CONOPS - ${doc.productName}.docx`.replace(/[/\\?%*:|"<>]/g, '_')
+    link.download = `CONOPS - ${doc.productName}${suffix ? ` - ${suffix}` : ''}.docx`.replace(/[/\\?%*:|"<>]/g, '_')
     link.click()
   } finally {
     URL.revokeObjectURL(url)

@@ -4,8 +4,11 @@ import type { Activity, Actor, Product, Project } from '../../api/types'
 import {
   buildConops,
   conopsChecklist,
+  conopsFingerprint,
   conopsScenarioContext,
   effectiveDecision,
+  freezeConops,
+  snapshotContext,
   scenarioFromPath,
   scenariosFromDrafts,
   suggestedSpecIds,
@@ -59,7 +62,7 @@ const product = {
   ],
   specifications: [{ id: 's1', code: 'SSS-001', text: 'Le client doit pouvoir commander depuis sa table.' }],
   testScenarios: [{ id: 'tc1', code: 'TC-001', specificationId: 's1' }],
-  conops: { assumptions: [], risks: [], decisions: [], scenarios: [] },
+  conops: { assumptions: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
 } as unknown as Product
 
 const section = (id: string) => buildConops(product, [mission]).sections.find((s) => s.id === id)!
@@ -226,5 +229,23 @@ describe('scénarios opérationnels', () => {
     const p = { ...product, conops: { ...product.conops, scenarios: [scenarioFromPath(mission, [])] } } as Product
     const buffer = await docx.Packer.toBuffer(buildConopsDocx(docx, buildConops(p, [mission]), p.conops))
     expect(buffer.subarray(0, 2).toString()).toBe('PK')
+  })
+})
+
+describe('versions validées', () => {
+  it('fige le document et le contexte pour une version, sans les versions déjà figées', () => {
+    const p = { ...product, conops: { ...product.conops, validatedBy: 'Chef de salle', validatedAt: '2026-12-21' } } as Product
+    const doc = buildConops(p, [mission])
+    const snap = freezeConops(p, doc, 'v1', new Date('2026-12-21T10:00:00Z'))
+    expect(snap).toMatchObject({ versionId: 'v1', versionName: 'V1', validatedBy: 'Chef de salle', frozenAt: '2026-12-21T10:00:00.000Z', document: doc })
+    expect('snapshots' in snap.context).toBe(false)
+  })
+
+  it('empreinte : insensible à l’ordre des clés et aux champs vides, sensible au contenu', () => {
+    const doc = buildConops(product, [mission])
+    const base = conopsFingerprint(doc, snapshotContext(product.conops))
+    const reordered = { problem: '', ...product.conops, scenarios: [], assumptions: [] }
+    expect(conopsFingerprint(JSON.parse(JSON.stringify(doc)), snapshotContext(reordered))).toBe(base)
+    expect(conopsFingerprint(doc, snapshotContext({ ...product.conops, problem: 'Attente' }))).not.toBe(base)
   })
 })

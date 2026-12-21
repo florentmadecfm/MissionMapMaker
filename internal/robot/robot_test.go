@@ -20,6 +20,10 @@ func sampleProduct() domain.Product {
 		ID:       "prod1",
 		Name:     "Restaurant connecté",
 		Versions: []domain.ProductVersion{{ID: "ver_1", Name: "V1"}, {ID: "ver_2", Name: "V2 paiement"}},
+		Conops: domain.ProductConops{Scenarios: []domain.ConopsScenario{
+			{ID: "sc1", Code: "SCN-001", Title: "Commande en terrasse", SpecificationIDs: []string{"s1", "supprimée"}},
+			{ID: "sc2", Code: "SCN-002", Title: "Paiement refusé", SpecificationIDs: []string{"s2"}},
+		}},
 		Specifications: []domain.Specification{
 			{ID: "s1", Code: "SSS-001", Type: "StakeholderNeed", Text: "Le système doit permettre de commander depuis la table en moins de 30 secondes.", Rationale: "Réduit l'attente.", Status: "approved"},
 			{ID: "s2", Code: "SSS-002", Type: "StakeholderNeed", Text: "Le système doit permettre de payer à table.", Status: "draft"},
@@ -116,7 +120,9 @@ func TestGenerateOneSuitePerSpecWithVVKeywordsAndFrenchBDD(t *testing.T) {
 		"Resource    ${CURDIR}/resources/restaurant-connecte.resource",
 		// Tags de version dans l'ordre de livraison (V1 avant V2), pas
 		// « Hors produit ».
-		"Test Tags    SSS-001    version:V1    version:V2 paiement\n",
+		// + un tag par scénario opérationnel du CONOPS lié (lien mort ignoré).
+		"Test Tags    SSS-001    version:V1    version:V2 paiement    scenario:SCN-001\n",
+		"...    Scénario opérationnel (CONOPS) : SCN-001 — Commande en terrasse",
 		// V&V : action, résultat attendu, critère.
 		"TC-001 Vérifier la commande\n    [Documentation]    Préconditions : Une table libre",
 		"    [Tags]    vv    brouillon\n    Scanner le QR code de la table\n    Vérifier que le menu s'affiche\n",

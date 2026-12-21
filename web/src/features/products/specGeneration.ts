@@ -84,7 +84,7 @@ export async function executeSpecJob(job: SpecJob, deps: SpecJobDeps): Promise<S
       if (rows.length === 0) {
         return { kind: 'info', summary: 'toutes les activités Cible ont déjà une spécification : aucune SSS à générer.', links }
       }
-      const result = await runSpecPipeline({ product: collections(baseline), rows, generators: deps.generators, onProgress: deps.onProgress })
+      const result = await runSpecPipeline({ product: collections(baseline), scenarios: baseline.conops?.scenarios, rows, generators: deps.generators, onProgress: deps.onProgress })
       newTraceLinks(rows, result.activityRows).forEach((byActivity, missionId) => links.set(missionId, byActivity))
       computed = result
       summary = describePipelineResult(result)

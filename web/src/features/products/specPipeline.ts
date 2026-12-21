@@ -1,8 +1,10 @@
 import { api } from '../../api/client'
 import { awaitsSpecification } from './productVersions'
+import { DECISION_LABEL, SCENARIO_KIND_LABEL } from './conops'
 import { classifyGenerationError } from '../../api/generationErrors'
 import type {
   ActivityRef,
+  ConopsScenario,
   DraftSpecification,
   DraftTestScenario,
   DraftUserStory,
@@ -260,6 +262,9 @@ export async function generateStoriesAndTests(input: StoriesAndTestsInput): Prom
 
 export interface SpecPipelineInput {
   product: ProductCollections
+  // Scénarios opérationnels du CONOPS (Product.conops.scenarios) : passés
+  // au LLM avec chaque activité qu'ils parcourent (boucle CONOPS → SSS).
+  scenarios?: ConopsScenario[]
   // Activités (Cible) à spécifier — en pratique celles sans traceLinks.
   rows: ActivityRow[]
   generators?: SpecPipelineGenerators
@@ -280,17 +285,36 @@ export interface SpecPipelineResult extends ProductCollections {
   stoppedBy: PipelineStop
 }
 
+// Scénarios du CONOPS dont une étape parcourt l'activité : une ligne par
+// étape, « SCN-002 (Dégradé) « Paiement refusé » — Caisse : refuse le
+// paiement (le système décide) ».
+export function scenarioHints(scenarios: ConopsScenario[], activityId: string): string[] {
+  return scenarios.flatMap((sc) =>
+    sc.steps
+      .filter((st) => st.activityId === activityId)
+      .map(
+        (st) =>
+          `${sc.code} (${SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']}) « ${sc.title?.trim() || 'sans titre'} » — ${st.actor?.trim() || '?'} : ${st.action?.trim() || '…'}${
+            st.decision ? ` (${DECISION_LABEL[st.decision]})` : ''
+          }`,
+      ),
+  )
+}
+
 // Chaîne complète. L'étape 1 (SSS) LÈVE en cas d'échec — rien n'a encore
 // été produit, l'appelant affiche l'erreur comme avant ce lot ; les
 // étapes 2-3 n'interrompent jamais la chaîne (voir
 // generateStoriesAndTests).
 export async function runSpecPipeline(input: SpecPipelineInput): Promise<SpecPipelineResult> {
   const generators = input.generators ?? apiGenerators
-  const { product, rows, onProgress } = input
+  const { product, rows, onProgress, scenarios = [] } = input
 
   onProgress?.(`SSS (référentiel INCOSE) pour ${rows.length} activité${rows.length > 1 ? 's' : ''}…`)
   const drafts = await generators.generateSpecifications(
-    rows.map((r) => ({ name: r.activity.name, actorName: r.actorName })),
+    rows.map((r) => {
+      const hints = scenarioHints(scenarios, r.activity.id)
+      return { name: r.activity.name, actorName: r.actorName, ...(hints.length > 0 ? { scenarios: hints } : {}) }
+    }),
     product.specifications.map((s) => ({ code: s.code, text: s.text })),
   )
   const specResult = mergeSpecDraftsAcrossMissions(product.specifications, rows, drafts)

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -137,7 +138,11 @@ type ProductConops struct {
 	// Scenarios : scénarios opérationnels (§6) — récits courts, chacun
 	// rattaché à une mission et dont les étapes pointent les activités de
 	// sa Cible. Codes SCN-001… stables (repris en tag dans l'export Robot).
-	Scenarios   []ConopsScenario `json:"scenarios"`
+	Scenarios []ConopsScenario `json:"scenarios"`
+	// Snapshots : le CONOPS figé à sa validation par l'exploitant, pour une
+	// version du produit — le document vivant continue d'évoluer, la
+	// version validée reste consultable et exportable telle quelle.
+	Snapshots   []ConopsSnapshot `json:"snapshots"`
 	ValidatedBy string           `json:"validatedBy,omitempty"`
 	ValidatedAt string           `json:"validatedAt,omitempty"`
 }
@@ -150,6 +155,21 @@ type ConopsDecision struct {
 	Subject  string `json:"subject,omitempty"`
 	Decision string `json:"decision,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+}
+
+// ConopsSnapshot : Document (le ConopsDocument assemblé, sections
+// résolues) et Context (le contexte saisi à ce moment, sans les versions
+// figées) sont opaques pour le serveur — stockés et rendus tels quels,
+// pour que la version validée ne dépende plus des missions qui changent.
+type ConopsSnapshot struct {
+	ID          string          `json:"id"`
+	VersionID   string          `json:"versionId,omitempty"`
+	VersionName string          `json:"versionName,omitempty"`
+	ValidatedBy string          `json:"validatedBy,omitempty"`
+	ValidatedAt string          `json:"validatedAt,omitempty"`
+	FrozenAt    string          `json:"frozenAt"`
+	Document    json.RawMessage `json:"document,omitempty"`
+	Context     json.RawMessage `json:"context,omitempty"`
 }
 
 // ConopsScenario est un scénario opérationnel du CONOPS. Les liens
@@ -253,6 +273,9 @@ func (p *Product) Normalize() {
 	}
 	if p.Conops.Scenarios == nil {
 		p.Conops.Scenarios = []ConopsScenario{}
+	}
+	if p.Conops.Snapshots == nil {
+		p.Conops.Snapshots = []ConopsSnapshot{}
 	}
 	for i := range p.Conops.Scenarios {
 		sc := &p.Conops.Scenarios[i]

@@ -12,6 +12,7 @@ import type {
   Project,
   ProjectVariant,
 } from '../../api/types'
+import type { ConopsSnapshot } from '../../api/types'
 import { nextCode } from './codes'
 import { computeMissionDiff, summarizeMissionDiff } from '../project-shell/missionDiff'
 import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionState, versionTagOf } from './productVersions'
@@ -28,7 +29,7 @@ import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionSta
 //   que les missions ne disent pas est saisi (Product.conops) ;
 // - un seul modèle (ConopsDocument) pour l'onglet et l'export Word.
 
-export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'risks' | 'decisions' | 'scenarios'>
+export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'risks' | 'decisions' | 'scenarios' | 'snapshots'>
 
 export type ConopsBlock =
   | { kind: 'heading'; text: string }
@@ -43,6 +44,8 @@ export type ConopsBlock =
   | { kind: 'decisions' }
   // Scénarios opérationnels (§6) : vue lisible pour l'export, éditeur à l'écran.
   | { kind: 'scenarios'; items: ScenarioView[] }
+  // Versions validées (figées) du CONOPS.
+  | { kind: 'snapshots' }
 
 export interface ConopsSection {
   id: string
@@ -451,10 +454,11 @@ export function buildConops(product: Product, missions: Project[]): ConopsDocume
         id: 'validation',
         number: 'B',
         title: 'Validation par l’exploitant',
-        purpose: 'Validé par l’exploitant, puis révisé aux grands jalons (versions).',
+        purpose: 'Validé par l’exploitant, puis figé pour chaque version du produit : le document vivant continue d’évoluer, la version validée reste telle quelle.',
         blocks: [
           { kind: 'field', field: 'validatedBy', label: 'Validé par', placeholder: 'Nom et rôle côté exploitant' },
           { kind: 'field', field: 'validatedAt', label: 'Le', placeholder: '', inputType: 'date' },
+          { kind: 'snapshots' },
         ],
       },
     ],
@@ -565,7 +569,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       ok: product.kpis.length > 0 && product.kpis.every((k) => filled(k.baseline) && filled(k.target)),
       hint: '§9 — KPI du produit.',
     },
-    { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe B — puis révisé aux grands jalons.' },
+    { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe B — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
 }
@@ -789,3 +793,49 @@ export function scenariosFromDrafts(drafts: DraftConopsScenario[], missions: Pro
   }
   return out
 }
+
+// --- Versions validées (Annexe B) ---
+
+// Contexte saisi tel qu'il est figé : sans les versions figées elles-mêmes.
+export function snapshotContext(conops: ProductConops): Omit<ProductConops, 'snapshots'> {
+  const { snapshots: _snapshots, ...context } = conops
+  void _snapshots
+  return context
+}
+
+export function freezeConops(product: Product, doc: ConopsDocument, versionId: string, now = new Date()): ConopsSnapshot {
+  const version = product.versions.find((v) => v.id === versionId)
+  return {
+    id: `cnp_${crypto.randomUUID().slice(0, 8)}`,
+    ...(version ? { versionId: version.id, versionName: versionLabel(version) } : {}),
+    validatedBy: product.conops.validatedBy?.trim(),
+    validatedAt: product.conops.validatedAt,
+    frozenAt: now.toISOString(),
+    document: doc,
+    context: snapshotContext(product.conops),
+  }
+}
+
+// Empreinte indépendante de l'ordre des clés et des champs vides (le
+// serveur omet les chaînes vides, le navigateur les garde) : sert à dire
+// si le CONOPS a changé depuis sa dernière version validée.
+function stable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stable)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined && v !== '')
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, stable(v)]),
+    )
+  }
+  return value
+}
+
+export function conopsFingerprint(doc: unknown, context: Omit<ProductConops, 'snapshots'>): string {
+  const sections = (doc as Partial<ConopsDocument> | null)?.sections ?? []
+  return JSON.stringify(stable({ sections, context: snapshotContext({ ...context, snapshots: [] }) }))
+}
+
+export const snapshotLabel = (s: ConopsSnapshot) =>
+  `${s.versionName ?? 'Sans version'} — validé par ${s.validatedBy || '?'}${s.validatedAt ? ` le ${new Date(s.validatedAt).toLocaleDateString('fr-FR')}` : ''}, figé le ${new Date(s.frozenAt).toLocaleDateString('fr-FR')}`

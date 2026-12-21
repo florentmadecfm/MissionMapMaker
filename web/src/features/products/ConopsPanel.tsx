@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { ConopsDecision, Product, ProductConops, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
-import { buildConops, conopsChecklist, type ConopsBlock } from './conops'
+import { buildConops, conopsChecklist, conopsFingerprint, freezeConops, snapshotContext, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
 import { ConopsScenarios } from './ConopsScenarios'
 import { exportConopsToWord } from './exportConops'
 
@@ -104,6 +104,8 @@ export function ConopsPanel({ product, onChange, missions, missionsError, readOn
             <LinesTextarea value={conops[b.field]} onChange={(next) => update({ [b.field]: next })} placeholder={b.placeholder} aria-label={b.label} />
           </div>
         )
+      case 'snapshots':
+        return <ConopsSnapshots key={key} product={product} doc={doc!} onChange={onChange} readOnly={readOnly} />
       case 'scenarios':
         return <ConopsScenarios key={key} product={product} missions={missions ?? []} onChange={onChange} readOnly={readOnly} />
       case 'decisions':
@@ -184,6 +186,82 @@ export function ConopsPanel({ product, onChange, missions, missionsError, readOn
           {section.blocks.map((b, i) => renderBlock(b, `${section.id}-${i}`))}
         </section>
       ))}
+    </div>
+  )
+}
+
+// Annexe B : figer le CONOPS validé pour une version du produit, voir si
+// le document vivant a changé depuis, réexporter une version figée.
+function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Product; doc: ConopsDocument; onChange: (p: Product) => void; readOnly: boolean }) {
+  const conops = product.conops
+  const frozenVersionIds = new Set(conops.snapshots.map((s) => s.versionId))
+  const [versionId, setVersionId] = useState(() => product.versions.find((v) => !frozenVersionIds.has(v.id))?.id ?? product.versions[0]?.id ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const validated = Boolean(conops.validatedBy?.trim() && conops.validatedAt)
+  const latest = conops.snapshots[conops.snapshots.length - 1]
+  const unchanged = latest ? conopsFingerprint(latest.document, latest.context) === conopsFingerprint(doc, snapshotContext(conops)) : false
+  const setSnapshots = (snapshots: Product['conops']['snapshots']) => onChange({ ...product, conops: { ...conops, snapshots } })
+
+  return (
+    <div className="conops-snapshots">
+      <h4>Versions validées</h4>
+      {latest && (
+        <p className={unchanged ? 'conops-hint' : 'conops-missing'} data-testid="conops-snapshot-status">
+          {unchanged
+            ? `✓ Identique à la dernière version validée (${latest.versionName ?? 'sans version'}).`
+            : `Modifié depuis la dernière version validée (${latest.versionName ?? 'sans version'}) : à faire revalider par l’exploitant.`}
+        </p>
+      )}
+      {!readOnly && (
+        <div className="conops-snapshot-freeze">
+          <select aria-label="Version du produit validée" value={versionId} onChange={(e) => setVersionId(e.target.value)}>
+            <option value="">(sans version)</option>
+            {product.versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name || '(sans nom)'}
+              </option>
+            ))}
+          </select>
+          <button type="button" disabled={!validated} onClick={() => setSnapshots([...conops.snapshots, freezeConops(product, doc, versionId)])}>
+            Figer la version validée
+          </button>
+          {!validated && <span className="conops-hint">Renseignez « Validé par » et « Le » pour figer.</span>}
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+      {conops.snapshots.length === 0 ? (
+        <p className="placeholder">Aucune version figée pour l’instant.</p>
+      ) : (
+        <ul className="conops-snapshot-list">
+          {[...conops.snapshots].reverse().map((s) => (
+            <li key={s.id}>
+              <span>{snapshotLabel(s)}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null)
+                  exportConopsToWord(s.document as ConopsDocument, { ...s.context, snapshots: [] }, [s.versionName, s.validatedAt ? `validation du ${s.validatedAt}` : 'validation'].filter(Boolean).join(' - ')).catch((e) =>
+                    setError(String(e)),
+                  )
+                }}
+              >
+                Exporter (Word)
+              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    if (window.confirm(`Supprimer la version figée « ${snapshotLabel(s)} » ?`)) setSnapshots(conops.snapshots.filter((x) => x.id !== s.id))
+                  }}
+                >
+                  supprimer
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

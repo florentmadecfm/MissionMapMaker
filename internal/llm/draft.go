@@ -111,6 +111,11 @@ type DraftInteraction struct {
 type ActivityRef struct {
 	Name      string `json:"name"`
 	ActorName string `json:"actorName"`
+	// Scenarios : scénarios opérationnels du CONOPS où l'activité intervient
+	// (code, type, titre, étape, qui décide) — contexte pour la génération
+	// des SSS, qui fait remonter les besoins des modes dégradés et du
+	// partage des décisions. Vide pour les autres usages d'ActivityRef.
+	Scenarios []string `json:"scenarios,omitempty"`
 }
 
 // specificationsRequest est le message utilisateur envoyé au LLM par

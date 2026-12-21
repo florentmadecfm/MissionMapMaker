@@ -175,3 +175,14 @@ les tests en découlent. « Lire pas à pas » parcourt la carte de la
 mission étape par étape. Les liens sont tolérants : une mission, une
 activité ou une SSS supprimée laisse un lien mort ignoré à l'affichage.
 
+Boucle CONOPS → exigences → tests : chaque suite Robot Framework porte un
+tag `scenario:SCN-xxx` par scénario lié à sa SSS (`robot --include
+"scenario:SCN-001"`) ; la génération des SSS reçoit, pour chaque activité,
+les étapes des scénarios qui la parcourent (`ActivityRef.scenarios`), pour
+faire remonter les besoins des modes dégradés et du partage des décisions.
+Annexe B : une fois validé par l'exploitant, le CONOPS se fige pour une
+version du produit (`ProductConops.snapshots` : document et contexte
+stockés tels quels, JSON opaque côté serveur) ; l'onglet signale quand le
+document vivant a changé depuis la dernière version validée, et chaque
+version figée se réexporte en Word.
+

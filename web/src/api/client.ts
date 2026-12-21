@@ -105,6 +105,7 @@ function normalizeProduct(product: Product): Product {
       assumptions: product.conops?.assumptions ?? [],
       risks: product.conops?.risks ?? [],
       decisions: product.conops?.decisions ?? [],
+      snapshots: product.conops?.snapshots ?? [],
       scenarios: (product.conops?.scenarios ?? []).map((sc) => ({ ...sc, steps: sc.steps ?? [], specificationIds: sc.specificationIds ?? [] })),
     },
   }

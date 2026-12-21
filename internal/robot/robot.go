@@ -58,6 +58,35 @@ func versionTag(versions []domain.ProductVersion, id string) string {
 	return ""
 }
 
+// linkedScenarios : scénarios opérationnels du CONOPS liés à la
+// spécification (ConopsScenario.SpecificationIDs), dans l'ordre du CONOPS.
+func linkedScenarios(p domain.Product, specID string) []domain.ConopsScenario {
+	var out []domain.ConopsScenario
+	for _, sc := range p.Conops.Scenarios {
+		if strings.TrimSpace(sc.Code) == "" {
+			continue
+		}
+		for _, id := range sc.SpecificationIDs {
+			if id == specID {
+				out = append(out, sc)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// scenarioTestTags : un tag « scenario:<code> » par scénario opérationnel
+// lié — « robot --include "scenario:SCN-001" » joue les tests de ce que le
+// scénario exige (boucle CONOPS → exigences → tests).
+func scenarioTestTags(scenarios []domain.ConopsScenario) []string {
+	tags := make([]string, 0, len(scenarios))
+	for _, sc := range scenarios {
+		tags = append(tags, Cell("scenario:"+sc.Code))
+	}
+	return tags
+}
+
 // versionTestTags : un tag « version:<nom> » par version du produit des
 // activités qui tracent la spécification, dans l'ordre de livraison —
 // « robot --include "version:V1" » joue les tests de ce que couvre V1.
@@ -396,13 +425,17 @@ func renderSuite(p domain.Product, spec domain.Specification, tests []domain.Tes
 		}
 		doc = append(doc, entry)
 	}
+	scenarios := linkedScenarios(p, spec.ID)
+	for _, sc := range scenarios {
+		doc = append(doc, fmt.Sprintf("Scénario opérationnel (CONOPS) : %s — %s", sc.Code, sc.Title))
+	}
 	out = append(out, docLines("", "Documentation", doc)...)
 	out = append(out,
 		line("Metadata", "Produit", Cell(p.Name)),
 		line("Metadata", "Spécification", Cell(spec.Code)),
 		line("Metadata", "Statut", statusTag(spec.Status)),
 		line("Resource", "${CURDIR}/"+resourcePath),
-		line(append([]string{"Test Tags", Cell(spec.Code)}, versionTestTags(p.Versions, traces)...)...),
+		line(append(append([]string{"Test Tags", Cell(spec.Code)}, versionTestTags(p.Versions, traces)...), scenarioTestTags(scenarios)...)...),
 		"",
 		"*** Test Cases ***",
 	)
@@ -564,6 +597,7 @@ func renderInit(p domain.Product, e Export) string {
 	}
 	doc = append(doc, "Tag « vv » : tests de vérification/validation ; tag « bdd » : scénarios Gherkin des User Stories.")
 	doc = append(doc, "Tag « version:<nom> » : versions du produit des activités tracées par la spécification (robot --include \"version:V1\").")
+	doc = append(doc, "Tag « scenario:<code> » : scénarios opérationnels du CONOPS liés à la spécification (robot --include \"scenario:SCN-001\").")
 	doc = append(doc, "Mots-clés à implémenter : "+e.ResourcePath+" (non implémentés, ils marquent le test SKIP).")
 	out = append(out, docLines("", "Documentation", doc)...)
 	out = append(out, line("Metadata", "Généré par", "Pulse.MissionMap"), "")

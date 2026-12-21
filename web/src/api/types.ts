@@ -444,6 +444,8 @@ export interface ProductConops {
   decisions: ConopsDecision[]
   // Scénarios opérationnels (§6) — codes SCN-001… stables.
   scenarios: ConopsScenario[]
+  // CONOPS figé à chaque validation, pour une version du produit.
+  snapshots: ConopsSnapshot[]
   validatedBy?: string
   validatedAt?: string
 }
@@ -454,6 +456,20 @@ export interface ConopsDecision {
   subject?: string
   decision?: string
   reason?: string
+}
+
+// Version validée du CONOPS : le document assemblé (ConopsDocument de
+// conops.ts, opaque pour le serveur) et le contexte saisi, figés tels
+// qu'ils étaient au moment de la validation.
+export interface ConopsSnapshot {
+  id: string
+  versionId?: string
+  versionName?: string
+  validatedBy?: string
+  validatedAt?: string
+  frozenAt: string
+  document: unknown
+  context: Omit<ProductConops, 'snapshots'>
 }
 
 export type ConopsScenarioKind = 'nominal' | 'degraded' | 'exceptional'
@@ -717,6 +733,9 @@ export interface DraftProcess {
 export interface ActivityRef {
   name: string
   actorName: string
+  // Scénarios opérationnels du CONOPS où l'activité intervient (contexte
+  // de la génération des SSS, voir scenarioHints).
+  scenarios?: string[]
 }
 
 export interface DraftSpecification {
