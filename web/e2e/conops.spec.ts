@@ -174,6 +174,33 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(conops.locator('[data-section="concept"]')).toContainText('Encaisser la note')
     await expect(conops.locator('[data-scenario="SCN-001"]').getByLabel("Action de l'étape").nth(1)).toHaveAttribute('placeholder', 'Encaisser la note')
 
+    // Scénario sur la carte : « Voir sur la carte » ouvre le diagramme Cible
+    // de la mission avec SCN-001 surligné, lecture pas à pas, fiche
+    // d'activité, puis retour au CONOPS sur ce scénario.
+    await conops.locator('[data-scenario="SCN-001"]').getByRole('button', { name: 'Voir sur la carte' }).click()
+    const scenarioSelect = page.getByLabel('Scénario opérationnel affiché')
+    await expect(scenarioSelect.locator('option:checked')).toContainText('SCN-001')
+    const card = (id: string) => page.locator(`.react-flow__node-activity[data-id="${id}"]`)
+    await expect(card('t1').locator('.activity-card-scenario-steps')).toHaveText('1')
+    await expect(card('t2').locator('.activity-card-scenario-steps')).toHaveText('2')
+    await expect(card('t1').locator('.activity-card')).toHaveClass(/activity-card-scenario-current/)
+    await page.getByRole('button', { name: 'Étape suivante' }).click()
+    await expect(page.locator('.diagram-scenario-position')).toHaveText('Étape 2 / 2')
+    await expect(card('t2').locator('.activity-card')).toHaveClass(/activity-card-scenario-current/)
+    await expect(page.locator('.diagram-scenario-caption')).toContainText('Encaisser la note')
+    await expect(page.locator('.diagram-scenario-caption')).toContainText('le système décide')
+    // Hors scénario : repère « SCN ×n » sur les cartes, et fiche d'activité.
+    await scenarioSelect.selectOption('')
+    await expect(card('t2').locator('.activity-card-scenarios')).toHaveText(/SCN ×2/)
+    await card('t2').click()
+    const modal = page.locator('.activity-detail-modal')
+    await expect(modal).toContainText('SCN-001')
+    await expect(modal).toContainText('SCN-002')
+    await modal.locator('li', { hasText: 'SCN-002' }).getByRole('button', { name: 'Voir sur la carte' }).click()
+    await expect(scenarioSelect.locator('option:checked')).toContainText('SCN-002')
+    await page.getByRole('button', { name: 'Ouvrir dans le CONOPS' }).click()
+    await expect(page.locator('[data-scenario="SCN-002"]')).toHaveClass(/conops-scenario-focus/)
+
     // Export Word.
     const download = page.waitForEvent('download')
     await conops.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()

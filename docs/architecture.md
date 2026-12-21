@@ -219,3 +219,18 @@ produit », d'après les échanges de la Cible. Mise en page : styles de
 titres espacés (filet sous les sections), page de garde séparée,
 listes et tableaux aérés, interligne explicite.
 
+Scénarios sur la carte (diagramme Cible, `scenarioOverlay.ts`) : un
+sélecteur « Scénario » à côté du filtre Version (exclusif de celui-ci)
+affiche le parcours d'un scénario du CONOPS — numéro d'étape et icône
+« qui décide » sur chaque carte parcourue, étape courante renforcée,
+échanges empruntés épaissis, reste estompé ; deux étapes consécutives
+sans échange dessiné sont reliées en pointillé orangé (ce que la carte ne
+dit pas encore), les étapes hors carte sont listées. Lecture ◀ ▶ avec
+recadrage sur l'étape. Hors scénario, chaque carte porte un repère
+« SCN ×n » ; la fiche d'activité liste les scénarios qui la parcourent
+(« Voir sur la carte », « Ouvrir dans le CONOPS »). Depuis le CONOPS,
+« Voir sur la carte » ouvre la Cible de la mission sur le scénario. Aucune
+donnée nouvelle : tout est lu dans `Product.conops.scenarios`. Le même
+rendu (diagramme en lecture seule) fournit au Word l'image du parcours de
+chaque scénario (§6).
+

@@ -1124,3 +1124,113 @@
   border-radius: 50%;
   background: var(--version-ink);
 }
+
+/* Scénario opérationnel du CONOPS affiché sur la Cible (scenarioOverlay.ts) :
+   les activités du parcours restent nettes avec un liseré orangé et leur
+   numéro d'étape (+ qui décide) en pastille au-dessus de la carte ;
+   l'étape courante de la lecture est renforcée ; le reste s'estompe. */
+.diagram-scenario-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+}
+
+.diagram-scenario-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.diagram-scenario-bar select {
+  max-width: 28rem;
+}
+
+.diagram-scenario-position {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.diagram-scenario-caption {
+  flex: 1 1 16rem;
+}
+
+.diagram-scenario-summary {
+  flex: 1;
+  color: var(--color-text-muted);
+}
+
+.diagram-scenario-offmap,
+.diagram-scenario-notes {
+  color: #92400e;
+}
+
+.diagram-scenario-notes {
+  margin: -0.3rem 0 0.6rem;
+  font-size: 0.82rem;
+}
+
+.activity-card.activity-card-scenario-out {
+  opacity: 0.28;
+}
+
+.activity-card.activity-card-scenario-in {
+  box-shadow: 0 0 0 3px #f59e0b;
+}
+
+.activity-card.activity-card-scenario-current {
+  box-shadow: 0 0 0 4px #d97706, 0 6px 18px rgba(217, 119, 6, 0.35);
+  transform: scale(1.04);
+}
+
+.activity-card-scenario-steps {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.45rem;
+  height: 20px;
+  border-radius: 999px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.activity-card-scenarios {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-top: 0.2rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.diagram-edge-scenario-outside {
+  opacity: 0.2;
+}
+
+.scenario-trace-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.scenario-trace-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}

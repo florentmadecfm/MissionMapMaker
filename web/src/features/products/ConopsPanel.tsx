@@ -16,6 +16,10 @@ interface Props {
   missionsError: string | null
   // Rechargement des missions en cours (le contenu précédent reste affiché).
   refreshing?: boolean
+  // Scénario à mettre en évidence à l'ouverture, et ouverture d'un
+  // scénario sur le diagramme Cible de sa mission (« Voir sur la carte »).
+  focusScenarioId?: string
+  onShowScenarioOnMap?: (missionId: string, scenarioId: string) => void
   readOnly?: boolean
 }
 
@@ -24,7 +28,16 @@ const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 // Onglet « CONOPS » du produit : le document assemblé depuis les missions
 // liées (conops.ts), avec en place les champs que les missions ne disent
 // pas, une liste de vérification des bonnes pratiques et l'export Word.
-export function ConopsPanel({ product, onChange, missions, missionsError, refreshing = false, readOnly = false }: Props) {
+export function ConopsPanel({
+  product,
+  onChange,
+  missions,
+  missionsError,
+  refreshing = false,
+  focusScenarioId,
+  onShowScenarioOnMap,
+  readOnly = false,
+}: Props) {
   const [exportError, setExportError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const doc = useMemo(() => (missions ? buildConops(product, missions) : null), [product, missions])
@@ -121,7 +134,17 @@ export function ConopsPanel({ product, onChange, missions, missionsError, refres
       case 'snapshots':
         return <ConopsSnapshots key={key} product={product} doc={doc!} onChange={onChange} readOnly={readOnly} />
       case 'scenarios':
-        return <ConopsScenarios key={key} product={product} missions={missions ?? []} onChange={onChange} readOnly={readOnly} />
+        return (
+          <ConopsScenarios
+            key={key}
+            product={product}
+            missions={missions ?? []}
+            onChange={onChange}
+            readOnly={readOnly}
+            focusScenarioId={focusScenarioId}
+            onShowOnMap={onShowScenarioOnMap}
+          />
+        )
       case 'decisions':
         return (
           <div key={key} className="conops-decisions">

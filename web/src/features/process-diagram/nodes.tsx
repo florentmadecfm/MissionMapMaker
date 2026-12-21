@@ -1,5 +1,7 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
-import { ChartNoAxesColumn, GitBranch, TriangleAlert } from 'lucide-react'
+import { ChartNoAxesColumn, Cpu, GitBranch, Handshake, Route, TriangleAlert, User } from 'lucide-react'
+import type { ConopsDecisionShare } from '../../api/types'
+import type { ScenarioCardData } from './scenarioOverlay'
 import { OUT_OF_PRODUCT_LABEL, versionColorStyle, type CoverageStatus, type VersionColor } from '../products/productVersions'
 import type { DiffSelection, DiffStatus } from '../project-shell/missionDiff'
 import {
@@ -270,6 +272,13 @@ export function AddActivityNode({ data }: NodeProps) {
   )
 }
 
+// Qui décide à une étape de scénario (CONOPS) : icône et libellé.
+const DECISION_ICONS: Record<ConopsDecisionShare, { Icon: typeof User; title: string }> = {
+  human: { Icon: User, title: 'une personne décide' },
+  system: { Icon: Cpu, title: 'le système décide' },
+  shared: { Icon: Handshake, title: 'le système propose, une personne valide' },
+}
+
 export function ActivityNode({ data }: NodeProps) {
   const storyCount = data.storyCount as number
   const specCount = data.specCount as number
@@ -296,9 +305,15 @@ export function ActivityNode({ data }: NodeProps) {
   // filtre, par son halo.
   const versionColor = data.versionColor as VersionColor | undefined
   const colored = versionColor ? ' activity-card-version-badge-colored' : ''
+  // Scénario opérationnel affiché (scenarioOverlay.ts) : numéros d'étape,
+  // qui décide, carte courante/parcourue/estompée. scenarioCodes : codes
+  // des scénarios qui passent par cette activité (repère « SCN ×n »).
+  const scenario = data.scenario as ScenarioCardData | undefined
+  const scenarioCodes = (data.scenarioCodes as string[] | undefined) ?? []
+  const decision = scenario?.decision ? DECISION_ICONS[scenario.decision] : undefined
   return (
     <div
-      className={`activity-card${diffStatus ? ` activity-card-diff-${diffStatus}` : ''}${diffSelectionClass(diffSelection)}${versionStatus ? ` activity-card-version-${versionStatus}` : ''}`}
+      className={`activity-card${diffStatus ? ` activity-card-diff-${diffStatus}` : ''}${diffSelectionClass(diffSelection)}${versionStatus ? ` activity-card-version-${versionStatus}` : ''}${scenario ? ` activity-card-scenario-${scenario.state}` : ''}`}
       style={{
         borderTopColor: color,
         borderLeftColor: color,
@@ -313,6 +328,12 @@ export function ActivityNode({ data }: NodeProps) {
           ci-dessous). */}
       {diffStatus && (
         <span className={`activity-card-diff-badge activity-card-diff-badge-${diffStatus}`}>{DIFF_LABELS[diffStatus]}</span>
+      )}
+      {scenario && scenario.steps.length > 0 && (
+        <span className="activity-card-scenario-steps" title={`Étape${scenario.steps.length > 1 ? 's' : ''} ${scenario.steps.join(', ')} du scénario${decision ? ` — ${decision.title}` : ''}`}>
+          {scenario.steps.join(' · ')}
+          {decision && <decision.Icon size={12} aria-label={decision.title} />}
+        </span>
       )}
       {/* Signale, sans avoir à ouvrir la carte, qu'au moins un point de
           friction a été noté (voir ActivityDetailModal.tsx, ADR-053). */}
@@ -374,6 +395,11 @@ export function ActivityNode({ data }: NodeProps) {
         <Handle key={`bottom-out-h${i}`} id={`bottom-out-h${i}`} type="source" position={Position.Bottom} style={{ left }} />
       ))}
       <div className="activity-card-title">{data.label as string}</div>
+      {scenarioCodes.length > 0 && !scenario && (
+        <span className="activity-card-scenarios" title={`Scénarios opérationnels qui passent par cette activité : ${scenarioCodes.join(', ')}`}>
+          <Route size={11} aria-hidden="true" /> SCN ×{scenarioCodes.length}
+        </span>
+      )}
       {/* Dans la carte plutôt que sur un bord : les bords portent les
           points d'accroche des liens, qui traverseraient le libellé. */}
       {versionStatus ? (

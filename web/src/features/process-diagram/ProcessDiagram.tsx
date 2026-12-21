@@ -33,7 +33,9 @@ import { toWorkingProject } from '../project-shell/activeVariant'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 import type { DiffFocusTarget, DiffSelection, MissionDiff } from '../project-shell/missionDiff'
 import { ActivityDetailModal } from './ActivityDetailModal'
-import { dotMarkerId, gradientId, toFlowEdge } from './edgeRendering'
+import { dotMarkerId, gradientId, scenarioLinkEdge, toFlowEdge } from './edgeRendering'
+import { computeScenarioOverlay, missionScenarios, scenarioCardData } from './scenarioOverlay'
+import { DECISION_LABEL, SCENARIO_KIND_LABEL } from '../products/conops'
 import { InteractionDetailModal } from './InteractionDetailModal'
 import {
   CARD_HEIGHT_ESTIMATE,
@@ -103,6 +105,13 @@ interface Props {
   // Crée une version du produit depuis la fiche d'activité (champ
   // « Version ») — voir ProjectShell.createProductVersion.
   onCreateProductVersion?: (name: string) => Promise<ProductVersion>
+  // Scénario opérationnel (CONOPS) à afficher dès l'ouverture — « Voir sur
+  // la carte » depuis l'onglet CONOPS du produit. Un nouvel objet relance
+  // l'affichage même pour le même scénario.
+  initialScenario?: { id: string } | null
+  // Ouvre un scénario dans l'onglet CONOPS du produit — absent (pas de
+  // bouton) hors de l'onglet Diagramme d'une mission ouverte.
+  onOpenConops?: (scenarioId: string) => void
 }
 
 // Retrouve le statut de comparaison (ajouté/supprimé/modifié) d'un nœud du
@@ -449,6 +458,8 @@ export function ProcessDiagram({
   traceHint,
   onManageVersions,
   onCreateProductVersion,
+  initialScenario = null,
+  onOpenConops,
 }: Props) {
   // Ensemble des ids de KPI réellement connus du produit lié — computeLayout
   // filtre Activity/Phase.kpiLinks contre cet ensemble pour le compte du
@@ -474,6 +485,46 @@ export function ProcessDiagram({
     () => (versionsAvailable && product ? computeCoverage(project, product.versions, versionFilter) : null),
     [versionsAvailable, product, project, versionFilter],
   )
+  // Scénario opérationnel du CONOPS affiché sur la Cible (scenarioOverlay.ts) :
+  // ses activités numérotées dans l'ordre des étapes, avec qui décide, les
+  // échanges empruntés renforcés, le reste estompé ; lecture pas à pas.
+  // Exclusif du filtre Version : les deux estompent le reste du processus,
+  // superposés on ne saurait plus lequel parle.
+  const missionId = (rootProject ?? project).id
+  const scenarios = useMemo(() => (versionsAvailable ? missionScenarios(product, missionId) : []), [versionsAvailable, product, missionId])
+  const [scenarioId, setScenarioId] = useState(initialScenario?.id ?? '')
+  const [scenarioStep, setScenarioStep] = useState<number | null>(initialScenario ? 0 : null)
+  useEffect(() => {
+    if (!initialScenario) return
+    setScenarioId(initialScenario.id)
+    setScenarioStep(0)
+    setVersionFilter('')
+  }, [initialScenario])
+  const activeScenario = scenarios.find((sc) => sc.id === scenarioId)
+  const overlay = useMemo(
+    () => (activeScenario ? computeScenarioOverlay(activeScenario, rootProject ?? project, project) : null),
+    [activeScenario, rootProject, project],
+  )
+  function showScenario(id: string, step: number | null = id ? 0 : null) {
+    setScenarioId(id)
+    setScenarioStep(step)
+    if (id) setVersionFilter('')
+  }
+  // Repère « SCN ×n » des cartes : codes des scénarios qui passent par
+  // chaque activité de la Cible (hors scénario affiché).
+  const scenarioCodesByActivity = useMemo(() => {
+    const byActivity = new Map<string, string[]>()
+    for (const sc of scenarios)
+      for (const st of sc.steps)
+        if (st.activityId && !(byActivity.get(st.activityId) ?? []).includes(sc.code))
+          byActivity.set(st.activityId, [...(byActivity.get(st.activityId) ?? []), sc.code])
+    return byActivity
+  }, [scenarios])
+  const scenarioFocusIds = useMemo(() => {
+    if (!overlay) return null
+    const current = scenarioStep !== null ? overlay.steps[scenarioStep]?.activityId : undefined
+    return current ? [current] : [...overlay.stepsByActivity.keys()]
+  }, [overlay, scenarioStep])
   // Nœuds effectivement passés à <ReactFlow> ci-dessous : identiques à
   // `nodes` hors comparaison (diff absent) et hors sélection (focusNodeIds
   // absent), sinon chaque nœud concerné reçoit son statut dans
@@ -485,7 +536,16 @@ export function ProcessDiagram({
   // phase) participent à l'effet d'estompage — la grille de repère, la
   // ligne de synthèse des points de friction... restent des éléments de
   // fond, sans rapport avec la comparaison.
-  const displayNodes = useMemo(() => {
+  // Repère « SCN ×n » posé sur les cartes (hors scénario affiché).
+  const nodesWithCodes = useMemo(
+    () =>
+      scenarioCodesByActivity.size > 0
+        ? nodes.map((n) => (n.type === 'activity' && scenarioCodesByActivity.has(n.id) ? { ...n, data: { ...n.data, scenarioCodes: scenarioCodesByActivity.get(n.id) } } : n))
+        : nodes,
+    [nodes, scenarioCodesByActivity],
+  )
+  const decoratedNodes = useMemo(() => {
+    const nodes = nodesWithCodes
     if (coverage) {
       return nodes.map((n) =>
         n.type === 'activity'
@@ -515,7 +575,13 @@ export function ProcessDiagram({
         data: { ...n.data, ...(status ? { diffStatus: status } : {}), ...(selection ? { diffSelection: selection } : {}) },
       }
     })
-  }, [nodes, diff, focusNodeIds, focusedDiff, coverage])
+  }, [nodesWithCodes, diff, focusNodeIds, focusedDiff, coverage])
+  // Scénario affiché : chaque carte reçoit ses numéros d'étape, qui décide
+  // et son état (courante, parcourue, estompée).
+  const displayNodes = useMemo(
+    () => (overlay ? nodes.map((n) => (n.type === 'activity' ? { ...n, data: { ...n.data, scenario: scenarioCardData(overlay, n.id, scenarioStep) } } : n)) : decoratedNodes),
+    [overlay, nodes, scenarioStep, decoratedNodes],
+  )
   // `<ReactFlow nodes={...}>` DOIT être accompagné d'un onNodesChange dès
   // que le glisser-déposer de nœud est activé (nodesConnectable/draggable
   // ci-dessous) : React Flow suit en interne des informations que ce
@@ -1035,7 +1101,10 @@ export function ProcessDiagram({
             <select
               aria-label="Version du produit affichée"
               value={coverage ? versionFilter : ''}
-              onChange={(e) => setVersionFilter(e.target.value)}
+              onChange={(e) => {
+                setVersionFilter(e.target.value)
+                if (e.target.value) showScenario('')
+              }}
             >
               <option value="">— (tout le processus)</option>
               {product.versions.map((v) => (
@@ -1068,6 +1137,74 @@ export function ProcessDiagram({
                 : 'Choisissez une version pour voir ce que le produit prend en charge du processus.'}
           </span>
         </div>
+      )}
+      {versionsAvailable && product && (
+        <div className="diagram-scenario-bar">
+          <label>
+            Scénario
+            <select aria-label="Scénario opérationnel affiché" value={activeScenario?.id ?? ''} onChange={(e) => showScenario(e.target.value)}>
+              <option value="">— aucun</option>
+              {scenarios.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.code} — {sc.title?.trim() || '(sans titre)'} ({SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']})
+                </option>
+              ))}
+            </select>
+          </label>
+          {overlay && overlay.steps.length > 0 ? (
+            <>
+              <button
+                type="button"
+                aria-label="Étape précédente"
+                disabled={(scenarioStep ?? 0) <= 0}
+                onClick={() => setScenarioStep((i) => Math.max(0, (i ?? 0) - 1))}
+              >
+                ◀
+              </button>
+              <span className="diagram-scenario-position">
+                Étape {(scenarioStep ?? 0) + 1} / {overlay.steps.length}
+              </span>
+              <button
+                type="button"
+                aria-label="Étape suivante"
+                disabled={(scenarioStep ?? 0) >= overlay.steps.length - 1}
+                onClick={() => setScenarioStep((i) => Math.min(overlay.steps.length - 1, (i ?? 0) + 1))}
+              >
+                ▶
+              </button>
+              {(() => {
+                const st = overlay.steps[scenarioStep ?? 0]
+                return (
+                  <span className="diagram-scenario-caption" aria-live="polite">
+                    <strong>{st.actor}</strong> : {st.action} — <em>{DECISION_LABEL[st.decision]}</em>
+                    {!st.activityId && <span className="diagram-scenario-offmap"> (étape hors carte)</span>}
+                  </span>
+                )
+              })()}
+              {onOpenConops && activeScenario && (
+                <button type="button" onClick={() => onOpenConops(activeScenario.id)}>
+                  Ouvrir dans le CONOPS
+                </button>
+              )}
+            </>
+          ) : (
+            <span className="diagram-scenario-summary">
+              {overlay
+                ? 'Ce scénario n’a pas encore d’étape : complétez-le dans Produit › CONOPS.'
+                : scenarios.length > 0
+                  ? 'Choisissez un scénario pour suivre son parcours sur la carte, étape par étape.'
+                  : 'Aucun scénario opérationnel pour cette mission : créez-en dans Produit › CONOPS.'}
+            </span>
+          )}
+        </div>
+      )}
+      {overlay && (overlay.offMap.length > 0 || overlay.virtualLinks.length > 0) && (
+        <p className="diagram-scenario-notes">
+          {overlay.virtualLinks.length > 0 &&
+            `${overlay.virtualLinks.length} enchaînement(s) sans échange dessiné sur la carte (en pointillé orangé). `}
+          {overlay.offMap.length > 0 &&
+            `Hors carte : ${overlay.offMap.map((st) => `étape ${st.number} — ${st.actor} : ${st.action}`).join(' ; ')}.`}
+        </p>
       )}
       <div className="process-diagram">
         {/* Défini une fois, référencé par les styles/markers des flèches
@@ -1107,14 +1244,18 @@ export function ProcessDiagram({
         <ReactFlow
           nodes={flowNodes}
           onNodesChange={onNodesChange}
-          edges={edges.map((e) =>
-            toFlowEdge(
-              e,
-              diff?.interactions.get(e.id),
-              focusNodeIds ? (focusedDiff?.kind === 'interaction' && e.id === focusedDiff.id ? 'focused' : 'dimmed') : undefined,
-              coverage ? interactionRole(coverage, { id: e.id, fromActivityId: e.source, toActivityId: e.target }) : undefined,
+          edges={[
+            ...edges.map((e) =>
+              toFlowEdge(
+                e,
+                diff?.interactions.get(e.id),
+                focusNodeIds ? (focusedDiff?.kind === 'interaction' && e.id === focusedDiff.id ? 'focused' : 'dimmed') : undefined,
+                coverage ? interactionRole(coverage, { id: e.id, fromActivityId: e.source, toActivityId: e.target }) : undefined,
+                overlay ? (overlay.pathEdgeIds.has(e.id) ? 'path' : 'outside') : undefined,
+              ),
             ),
-          )}
+            ...(overlay ? overlay.virtualLinks.map(scenarioLinkEdge) : []),
+          ]}
           nodeTypes={nodeTypes}
           fitView
           nodesConnectable
@@ -1139,7 +1280,7 @@ export function ProcessDiagram({
           <Controls showInteractive={false} />
           <DropTargetPreview cellPosition={dragTargetPosition} />
           <AutoFitOnChange nodeCount={nodes.length} />
-          <FocusOnDiffSelection nodeIds={focusNodeIds} />
+          <FocusOnDiffSelection nodeIds={focusNodeIds ?? scenarioFocusIds} />
           <DownloadPngButton
             project={project}
             product={product}
@@ -1165,6 +1306,13 @@ export function ProcessDiagram({
           onOpenProductItem={onOpenProductItem}
           traceHint={traceHint}
           onCreateProductVersion={onCreateProductVersion}
+          scenarios={scenarios}
+          missionForScenarios={rootProject ?? project}
+          onShowScenario={(id, step) => {
+            setSelectedActivityId(null)
+            showScenario(id, step)
+          }}
+          onOpenConops={onOpenConops}
         />
       )}
       {selectedPhaseId && (

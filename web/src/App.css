@@ -4061,3 +4061,8 @@ button.us-chip.chip-link:hover:not(:disabled) {
   padding-left: 0;
   list-style: none;
 }
+
+.conops-scenario-focus {
+  box-shadow: 0 0 0 3px #f59e0b;
+  transition: box-shadow 0.3s;
+}
