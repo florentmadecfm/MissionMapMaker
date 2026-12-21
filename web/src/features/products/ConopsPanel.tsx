@@ -41,6 +41,9 @@ export function ConopsPanel({
   const [exportError, setExportError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const doc = useMemo(() => (missions ? buildConops(product, missions) : null), [product, missions])
+  // Le Word (et la version validée figée) : même contenu rédigé en texte,
+  // sans les éléments hors produit (mode document, conops.ts).
+  const documentDoc = useMemo(() => (missions ? buildConops(product, missions, { document: true }) : null), [product, missions])
   const checks = useMemo(() => (doc && missions ? conopsChecklist(product, missions, doc) : []), [product, missions, doc])
   const conops = product.conops
 
@@ -132,7 +135,7 @@ export function ConopsPanel({
           </div>
         )
       case 'snapshots':
-        return <ConopsSnapshots key={key} product={product} doc={doc!} onChange={onChange} readOnly={readOnly} />
+        return <ConopsSnapshots key={key} product={product} doc={documentDoc ?? doc!} onChange={onChange} readOnly={readOnly} />
       case 'scenarios':
         return (
           <ConopsScenarios
@@ -193,7 +196,7 @@ export function ConopsPanel({
           onClick={() => {
             setExporting(true)
             setExportError(null)
-            exportConopsToWord(doc, conops, '', missions ? { product, missions } : undefined)
+            exportConopsToWord(documentDoc ?? doc, conops, '', missions ? { product, missions } : undefined)
               .catch((e) => setExportError(String(e)))
               .finally(() => setExporting(false))
           }}

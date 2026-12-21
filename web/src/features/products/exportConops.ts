@@ -1,6 +1,7 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx'
 import type { Product, ProductConops, Project } from '../../api/types'
 import { DECISION_LABEL, SCENARIO_KIND_LABEL, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
+import { versionState } from './productVersions'
 
 type Docx = typeof import('docx')
 
@@ -81,7 +82,8 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
     case 'paragraph':
       return lines(docx, b.text)
     case 'list':
-      return b.items.map((item) => new docx.Paragraph({ text: item, bullet: { level: 0 }, spacing: { after: 60 } }))
+      // Pas de puces dans le document : chaque élément est un paragraphe.
+      return b.items.map((item) => new docx.Paragraph({ text: item, spacing: { after: 80 } }))
     case 'table':
       return [table(docx, b.headers, b.rows), new docx.Paragraph({ text: '', spacing: { after: 120 } })]
     case 'missionMap': {
@@ -100,11 +102,20 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       ]
     }
     case 'listField': {
-      const items = conops[b.field]
+      const items = conops[b.field].filter((x) => x.trim())
       if (items.length === 0) return missing(docx, b.label)
+      // Numérotées (H1, H2… / R1, R2…) plutôt qu'à puces : on peut s'y
+      // référer en revue.
+      const prefix = b.field === 'assumptions' ? 'H' : 'R'
       return [
-        new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true })] }),
-        ...items.map((item) => new docx.Paragraph({ text: item, bullet: { level: 0 } })),
+        new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true })], spacing: { before: 160 } }),
+        ...items.map(
+          (item, i) =>
+            new docx.Paragraph({
+              spacing: { after: 60 },
+              children: [new docx.TextRun({ text: `${prefix}${i + 1} — `, bold: true }), new docx.TextRun({ text: item.trim() })],
+            }),
+        ),
       ]
     }
     case 'decisions':
@@ -121,7 +132,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       return (conops.snapshots ?? []).length > 0
         ? [
             new docx.Paragraph({ children: [new docx.TextRun({ text: 'Versions validées', bold: true })] }),
-            ...conops.snapshots.map((s) => new docx.Paragraph({ text: snapshotLabel(s), bullet: { level: 0 } })),
+            ...conops.snapshots.map((s) => new docx.Paragraph({ text: snapshotLabel(s), spacing: { after: 60 } })),
           ]
         : []
     case 'scenarios':
@@ -234,6 +245,22 @@ export function buildConopsDocx(
   })
 }
 
+// Carte du produit : la Cible sans ses activités « Hors produit » (ni les
+// échanges qui y mènent, ni les acteurs qui n'y gardent aucune activité)
+// — le document ne présente que le produit (demande utilisateur).
+function productOnly(working: Project, product: Product): Project {
+  const kept = working.activities.filter((a) => versionState(a, product.versions).kind !== 'out')
+  const ids = new Set(kept.map((a) => a.id))
+  const busyActors = new Set(working.activities.map((a) => a.actorId))
+  const keptActors = new Set(kept.map((a) => a.actorId))
+  return {
+    ...working,
+    activities: kept,
+    interactions: working.interactions.filter((i) => ids.has(i.fromActivityId) && ids.has(i.toActivityId)),
+    actors: working.actors.filter((a) => !busyActors.has(a.id) || keptActors.has(a.id)),
+  }
+}
+
 // Cartes des missions : chaque variante citée par le document est rendue
 // hors écran (même rendu que l'export PNG du diagramme, étiquettes de
 // version comprises) à une résolution adaptée à une page Word.
@@ -269,13 +296,20 @@ async function renderMissionMaps(doc: ConopsDocument, product: Product, missions
   }
   for (const [key, { missionId, variant }] of wanted) {
     const mission = missions.find((m) => m.id === missionId)
-    if (mission) await render(key, () => exportOffscreenProjectToPng(toWorkingProject(mission, variant), product, 2400))
+    if (mission)
+      await render(key, () =>
+        exportOffscreenProjectToPng(
+          variant === 'target' ? productOnly(toWorkingProject(mission, 'target'), product) : toWorkingProject(mission, variant),
+          product,
+          2400,
+        ),
+      )
   }
   for (const id of wantedScenarios) {
     const scenario = product.conops.scenarios.find((sc) => sc.id === id)
     const mission = missions.find((m) => m.id === scenario?.missionId && m.target)
     if (scenario && mission)
-      await render(scenarioMapKey(id), () => exportOffscreenProjectToPng(toWorkingProject(mission, 'target'), product, 2400, scenario))
+      await render(scenarioMapKey(id), () => exportOffscreenProjectToPng(productOnly(toWorkingProject(mission, 'target'), product), product, 2400, scenario))
   }
   return images
 }

@@ -168,10 +168,19 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await page.getByRole('button', { name: 'Édition' }).click()
     await page.locator('.variant-toggle-target').click()
     await page.locator('.editor input[value="Encaisser"]').fill('Encaisser la note')
+    // Les scénarios de la mission sont éditables depuis l'Édition (Cible),
+    // enregistrés avec le produit — partagés avec le CONOPS.
+    const editionScenarios = page.locator('.mission-scenarios')
+    await expect(editionScenarios.locator('[data-scenario]')).toHaveCount(2)
+    await editionScenarios.locator('[data-scenario="SCN-001"]').getByLabel('Titre du scénario').fill('Commande à table')
+    await expect
+      .poll(async () => (await apiGetProduct(product.id)).conops.scenarios.find((s: { code: string }) => s.code === 'SCN-001')?.title, { timeout: 5000 })
+      .toBe('Commande à table')
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
     await page.locator('.tabs button', { hasText: 'CONOPS' }).click()
     await expect(conops.locator('[data-section="concept"]')).toContainText('Encaisser la note')
+    await expect(conops.locator('[data-scenario="SCN-001"]').getByLabel('Titre du scénario')).toHaveValue('Commande à table')
     await expect(conops.locator('[data-scenario="SCN-001"]').getByLabel("Action de l'étape").nth(1)).toHaveAttribute('placeholder', 'Encaisser la note')
 
     // Scénario sur la carte : « Voir sur la carte » ouvre le diagramme Cible

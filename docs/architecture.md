@@ -234,3 +234,18 @@ donnée nouvelle : tout est lu dans `Product.conops.scenarios`. Le même
 rendu (diagramme en lecture seule) fournit au Word l'image du parcours de
 chaque scénario (§6).
 
+Les scénarios d'une mission sont aussi éditables dans son onglet Édition
+(Cible) : section « Scénarios opérationnels (CONOPS) »
+(`MissionScenariosSection.tsx`), même éditeur limité à la mission, mêmes
+données que le CONOPS, enregistrées avec le produit (`useProductAutosave`).
+
+Deux rendus du même modèle (`buildConops(product, missions, { document })`) :
+l'onglet, outil de travail, garde ses listes et montre les exclusions
+(activités « Hors produit ») pour vérifier le périmètre ; le Word et la
+version validée figée utilisent le mode document — texte rédigé sans
+puces (hypothèses et risques numérotés H1…/R1…), et rien de ce qui est
+hors produit : ni activité, ni acteur qui n'a que du hors produit, ni
+irritant, alternative ou étape de scénario qui s'y rattache ; cartes de
+la Cible sans ces activités. Les échanges à la frontière restent, vus
+côté produit (activité du produit, sens, échange, partenaire).
+

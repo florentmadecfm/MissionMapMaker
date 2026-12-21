@@ -4066,3 +4066,9 @@ button.us-chip.chip-link:hover:not(:disabled) {
   box-shadow: 0 0 0 3px #f59e0b;
   transition: box-shadow 0.3s;
 }
+
+.mission-scenarios {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}

@@ -14,6 +14,7 @@ import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
 import { MissionSpecsPanel } from '../products/MissionSpecsPanel'
+import { MissionScenariosSection } from '../products/MissionScenariosSection'
 import { ProductsScreen } from '../products/ProductsScreen'
 import type { OpenProductItem, SpecVVItemKind } from '../products/traceability'
 import {
@@ -1186,6 +1187,19 @@ export function ProjectShell() {
                 onCreateProductVersion={
                   tourOpen || !project.productId ? undefined : (name) => createProductVersion(project.productId!, name)
                 }
+              />
+            )}
+            {tab === 'edition' && activeVariant === 'target' && currentProduct && project.target && (
+              <MissionScenariosSection
+                key={`${project.id}-scenarios`}
+                project={project}
+                product={currentProduct}
+                onProductSaved={refreshProducts}
+                readOnly={tourOpen}
+                onShowOnMap={(scenarioId) => {
+                  setTab('diagramme')
+                  setDiagramScenario({ id: scenarioId })
+                }}
               />
             )}
             {tab === 'diagramme' && (
