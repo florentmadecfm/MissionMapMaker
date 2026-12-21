@@ -186,3 +186,17 @@ stockés tels quels, JSON opaque côté serveur) ; l'onglet signale quand le
 document vivant a changé depuis la dernière version validée, et chaque
 version figée se réexporte en Word.
 
+Toujours à jour : l'onglet relit les missions liées à chaque ouverture,
+après chaque enregistrement d'une mission (liste des missions rafraîchie)
+et au retour sur la fenêtre ; passer d'une mission à l'écran Produits
+envoie d'abord la modification de mission en attente et relit les
+produits (`ProjectShell.showProducts`). Pendant un rechargement, le
+contenu précédent reste affiché (« Mise à jour depuis les missions… »).
+Une étape de scénario liée à une activité ne recopie ni l'acteur, ni le
+libellé, ni la décision : ils sont relus dans la mission
+(`stepActorName`/`stepActionText`/`effectiveDecision`), seule une saisie
+explicite les remplace. Sont repris : différenciateurs et piliers (§1),
+frustrations des personas et acteurs en coulisses (§3), description,
+exigences (SSS tracées) et Cible chiffrée (§5), irritants encore présents
+dans la Cible (§8).
+

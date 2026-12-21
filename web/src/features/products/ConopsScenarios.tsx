@@ -11,6 +11,8 @@ import {
   SCENARIO_KIND_LABEL,
   scenarioFromPath,
   scenariosFromDrafts,
+  stepActionText,
+  stepActorName,
   suggestedSpecIds,
 } from './conops'
 
@@ -183,15 +185,10 @@ export function ConopsScenarios({ product, missions, onChange, readOnly }: Props
                     aria-label="Activité de l'étape"
                     value={st.activityId ?? ''}
                     disabled={readOnly}
-                    onChange={(e) => {
-                      const a = target?.activities.find((x) => x.id === e.target.value)
-                      const actor = a ? target?.actors.find((x) => x.id === a.actorId)?.name : undefined
-                      updateStep(sc, st.id, {
-                        activityId: a?.id,
-                        ...(actor && !st.actor?.trim() ? { actor } : {}),
-                        ...(a && !st.action?.trim() ? { action: a.name } : {}),
-                      })
-                    }}
+                    // L'acteur et le libellé de l'activité ne sont pas
+                    // recopiés : ils restent lus dans la mission (voir
+                    // stepActorName/stepActionText), à jour si elle change.
+                    onChange={(e) => updateStep(sc, st.id, { activityId: target?.activities.some((x) => x.id === e.target.value) ? e.target.value : undefined })}
                   >
                     <option value="">(hors carte)</option>
                     {activities.map(({ a, phase }) => (
@@ -202,7 +199,8 @@ export function ConopsScenarios({ product, missions, onChange, readOnly }: Props
                   </select>
                   <input
                     aria-label="Acteur de l'étape"
-                    placeholder="Acteur"
+                    placeholder={stepActorName({ ...st, actor: undefined }, mission) || 'Acteur'}
+                    title="Vide : l'acteur de l'activité, tel qu'il est dans la mission"
                     list={`actors-${sc.id}`}
                     value={st.actor ?? ''}
                     disabled={readOnly}
@@ -210,7 +208,8 @@ export function ConopsScenarios({ product, missions, onChange, readOnly }: Props
                   />
                   <input
                     aria-label="Action de l'étape"
-                    placeholder="Ce que l'acteur fait ou décide"
+                    placeholder={stepActionText({ ...st, action: undefined }, mission) || "Ce que l'acteur fait ou décide"}
+                    title="Vide : le nom de l'activité, tel qu'il est dans la mission"
                     value={st.action ?? ''}
                     disabled={readOnly}
                     onChange={(e) => updateStep(sc, st.id, { action: e.target.value })}
@@ -340,7 +339,7 @@ function ScenarioPlayer({ scenario, mission, onClose }: { scenario: ConopsScenar
         </button>
       </div>
       <p className="conops-player-caption" aria-live="polite">
-        <strong>{step.actor?.trim() || '?'}</strong> : {step.action?.trim() || '…'} — <em>{DECISION_LABEL[decision]}</em>
+        <strong>{stepActorName(step, mission) || '?'}</strong> : {stepActionText(step, mission) || '…'} — <em>{DECISION_LABEL[decision]}</em>
         {!step.activityId && <span className="conops-hint"> (étape hors carte)</span>}
       </p>
       {target ? (

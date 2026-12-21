@@ -14,6 +14,8 @@ interface Props {
   // document. null pendant le chargement.
   missions: Project[] | null
   missionsError: string | null
+  // Rechargement des missions en cours (le contenu précédent reste affiché).
+  refreshing?: boolean
   readOnly?: boolean
 }
 
@@ -22,7 +24,7 @@ const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 // Onglet « CONOPS » du produit : le document assemblé depuis les missions
 // liées (conops.ts), avec en place les champs que les missions ne disent
 // pas, une liste de vérification des bonnes pratiques et l'export Word.
-export function ConopsPanel({ product, onChange, missions, missionsError, readOnly = false }: Props) {
+export function ConopsPanel({ product, onChange, missions, missionsError, refreshing = false, readOnly = false }: Props) {
   const [exportError, setExportError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const doc = useMemo(() => (missions ? buildConops(product, missions) : null), [product, missions])
@@ -146,6 +148,9 @@ export function ConopsPanel({ product, onChange, missions, missionsError, readOn
         <div>
           <h3>{doc.title}</h3>
           <p className="conops-level">{doc.level}</p>
+          <p className="conops-hint" aria-live="polite">
+            {refreshing ? 'Mise à jour depuis les missions…' : 'À jour des missions et du produit : chaque modification s’y reflète.'}
+          </p>
         </div>
         <button
           type="button"

@@ -288,13 +288,15 @@ export interface SpecPipelineResult extends ProductCollections {
 // Scénarios du CONOPS dont une étape parcourt l'activité : une ligne par
 // étape, « SCN-002 (Dégradé) « Paiement refusé » — Caisse : refuse le
 // paiement (le système décide) ».
-export function scenarioHints(scenarios: ConopsScenario[], activityId: string): string[] {
+// Étape sans acteur ni action saisis : ceux de l'activité (row), comme à
+// l'écran (stepActorName/stepActionText).
+export function scenarioHints(scenarios: ConopsScenario[], activityId: string, actorName = '', activityName = ''): string[] {
   return scenarios.flatMap((sc) =>
     sc.steps
       .filter((st) => st.activityId === activityId)
       .map(
         (st) =>
-          `${sc.code} (${SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']}) « ${sc.title?.trim() || 'sans titre'} » — ${st.actor?.trim() || '?'} : ${st.action?.trim() || '…'}${
+          `${sc.code} (${SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']}) « ${sc.title?.trim() || 'sans titre'} » — ${st.actor?.trim() || actorName || '?'} : ${st.action?.trim() || activityName || '…'}${
             st.decision ? ` (${DECISION_LABEL[st.decision]})` : ''
           }`,
       ),
@@ -312,7 +314,7 @@ export async function runSpecPipeline(input: SpecPipelineInput): Promise<SpecPip
   onProgress?.(`SSS (référentiel INCOSE) pour ${rows.length} activité${rows.length > 1 ? 's' : ''}…`)
   const drafts = await generators.generateSpecifications(
     rows.map((r) => {
-      const hints = scenarioHints(scenarios, r.activity.id)
+      const hints = scenarioHints(scenarios, r.activity.id, r.actorName, r.activity.name)
       return { name: r.activity.name, actorName: r.actorName, ...(hints.length > 0 ? { scenarios: hints } : {}) }
     }),
     product.specifications.map((s) => ({ code: s.code, text: s.text })),

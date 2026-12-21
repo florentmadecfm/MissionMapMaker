@@ -7,6 +7,8 @@ import {
   conopsFingerprint,
   conopsScenarioContext,
   effectiveDecision,
+  stepActionText,
+  stepActorName,
   freezeConops,
   snapshotContext,
   scenarioFromPath,
@@ -107,6 +109,35 @@ describe('buildConops', () => {
   })
 })
 
+describe('informations reprises des missions et du produit', () => {
+  it('§1 différenciateurs et piliers, §3 frustrations, §5 description, exigences et Cible chiffrée, §8 irritants restants', () => {
+    const p = {
+      ...product,
+      differentiators: ['Sans application à installer'],
+      pillars: ['Rapidité'],
+    } as Product
+    const m = {
+      ...mission,
+      target: {
+        ...mission.target!,
+        actors: mission.target!.actors.map((a) => (a.id === 'a1' ? { ...a, painPoints: [{ id: 'f', text: 'Ne trouve pas le serveur' }] } : a)),
+        phases: mission.target!.phases.map((ph) => (ph.id === 'p1' ? { ...ph, duration: '2 min' } : ph)),
+        activities: mission.target!.activities.map((a) =>
+          a.id === 't1'
+            ? { ...a, description: 'Depuis la table', traceLinks: ['s1'], painPoints: [{ id: 'r', text: 'Réseau faible en terrasse', resolvedBySpecId: 's1' }] }
+            : a,
+        ),
+      },
+    } as Project
+    const doc = buildConops(p, [m])
+    const t = (id: string) => texts(doc.sections.find((s) => s.id === id)!.blocks)
+    expect(t('mission')).toEqual(expect.arrayContaining(['Sans application à installer', 'Rapidité']))
+    expect(t('actors')).toContain('Ne trouve pas le serveur')
+    expect(t('concept')).toEqual(expect.arrayContaining(['Depuis la table', 'SSS-001', '2 min']))
+    expect(t('impacts')).toContain('Scanner le QR code (Client, Service en salle) : Réseau faible en terrasse — traité par SSS-001')
+  })
+})
+
 describe('conopsChecklist', () => {
   it('signale ce qui manque, coche ce qui est déjà là', () => {
     const doc = buildConops(product, [mission])
@@ -159,10 +190,31 @@ describe('scénarios opérationnels', () => {
     expect(sc.code).toBe('SCN-005')
     expect(sc.kind).toBe('nominal')
     expect(sc.missionId).toBe('m1')
-    expect(sc.steps.map((st) => [st.activityId, st.actor, st.decision])).toEqual([
-      ['t1', 'Client', 'human'],
-      ['t2', 'Caisse', 'system'],
+    // Rien n'est recopié : acteur, libellé et décision se lisent dans la mission.
+    expect(sc.steps.map((st) => [st.activityId, st.actor, st.action, st.decision])).toEqual([
+      ['t1', undefined, undefined, undefined],
+      ['t2', undefined, undefined, undefined],
     ])
+    expect(sc.steps.map((st) => [stepActorName(st, branched), stepActionText(st, branched), effectiveDecision(st, branched)])).toEqual([
+      ['Client', 'Scanner le QR code', 'human'],
+      ['Caisse', 'Encaisser', 'system'],
+    ])
+  })
+
+  it('une étape liée suit la mission : acteur ou activité renommés, acteur devenu système', () => {
+    const p = { ...product, conops: { ...product.conops, scenarios: [scenarioFromPath(mission, [])] } } as Product
+    const renamed = {
+      ...mission,
+      target: {
+        ...mission.target!,
+        actors: mission.target!.actors.map((a) => (a.id === 'a1' ? { ...a, name: 'Convive', kind: 'system' as const } : a)),
+        activities: mission.target!.activities.map((a) => (a.id === 't1' ? { ...a, name: 'Flasher le QR code' } : a)),
+      },
+    } as Project
+    const steps = (buildConops(p, [renamed]).sections.find((s) => s.id === 'scenarios')!.blocks.find((b) => b.kind === 'scenarios') as Extract<ConopsBlock, { kind: 'scenarios' }>).items[0].steps
+    expect(steps[0]).toMatchObject({ actor: 'Convive', action: 'Flasher le QR code', decision: 'system' })
+    // Une saisie explicite reste prioritaire.
+    expect(stepActorName({ id: 's', activityId: 't1', actor: 'Serveur' }, renamed)).toBe('Serveur')
   })
 
   it('qui décide : la saisie, sinon le type de l’acteur', () => {
