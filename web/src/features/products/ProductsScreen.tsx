@@ -14,7 +14,8 @@ import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
 import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
-import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
+import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type MissionWorkspace, type MissionWorkspaceMode } from './ProductJourney'
+import type { SpecVVItemKind } from './traceability'
 import { EprouverStep } from './EprouverStep'
 import { RevealedNeeds } from './RevealedNeeds'
 import { CadragePanel } from './CadragePanel'
@@ -61,6 +62,9 @@ interface Props {
   // Scénario opérationnel à mettre en évidence dans l'onglet CONOPS
   // (« Ouvrir dans le CONOPS » depuis le diagramme d'une mission).
   initialConopsScenarioId?: string
+  // Diagramme et Édition d'une mission rendus dans l'étape Cartographier
+  // (fournis par ProjectShell) ; absent pendant la visite guidée.
+  missionWorkspace?: MissionWorkspace
   // Missions à afficher directement dans ProductSpecVVPanel sans passer
   // par l'API (visite guidée, ProjectShell.tsx) — voir le commentaire sur
   // ce même nom de prop dans ProductSpecVVPanel.tsx. undefined en usage
@@ -103,6 +107,7 @@ export function ProductsScreen({
   focusProductId,
   initialSpecFocusId,
   initialConopsScenarioId,
+  missionWorkspace,
   demoMissionProjects,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -112,6 +117,14 @@ export function ProductsScreen({
   // depuis l'onglet Spécifications d'une mission, ProductSpecVVPanel.tsx)
   // — 'strategie' par défaut, le cas d'usage le plus courant.
   const [productTab, setProductTab] = useState<ProductTab>('cadrer')
+  // Sous-menu de l'étape Cartographier : vue d'ensemble des missions, ou
+  // diagramme / édition d'une mission sans quitter le parcours.
+  const [cartoMode, setCartoMode] = useState<'overview' | MissionWorkspaceMode>('overview')
+  const [cartoMissionId, setCartoMissionId] = useState<string | null>(null)
+  // Retours du diagramme vers le parcours (« Ouvrir dans le CONOPS »,
+  // puce SSS) : changement d'étape et élément à montrer, ici même.
+  const [localScenarioFocus, setLocalScenarioFocus] = useState<string | undefined>(undefined)
+  const [localSpecFocus, setLocalSpecFocus] = useState<{ subTab: SpecVVItemKind; itemId: string } | null>(null)
   const [newName, setNewName] = useState('')
   const [creatingOpen, setCreatingOpen] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -189,6 +202,28 @@ export function ProductsScreen({
     if (initialTab) setProductTab(initialTab)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTab])
+
+  // Cartographier : la mission éditée (celle choisie, sinon la première du
+  // produit) est chargée dans l'espace de travail du shell à l'ouverture
+  // du sous-menu Diagramme ou Édition.
+  const productMissionIds = missions.filter((m) => m.productId === selectedId).map((m) => m.id)
+  const cartoTargetId = cartoMissionId && productMissionIds.includes(cartoMissionId) ? cartoMissionId : (productMissionIds[0] ?? null)
+  const workspaceLoadedId = missionWorkspace?.loadedId ?? null
+  useEffect(() => {
+    if (!missionWorkspace || productTab !== 'cartographier' || cartoMode === 'overview' || !cartoTargetId) return
+    if (workspaceLoadedId !== cartoTargetId) void missionWorkspace.load(cartoTargetId)
+    // missionWorkspace : nouvel objet à chaque rendu du shell ; seuls la
+    // mission visée et le mode comptent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceLoadedId, cartoTargetId, cartoMode, productTab])
+  useEffect(() => {
+    setCartoMode('overview')
+    setCartoMissionId(null)
+  }, [selectedId])
+  useEffect(() => {
+    if (productTab !== 'scenariser') setLocalScenarioFocus(undefined)
+    if (productTab !== 'exiger') setLocalSpecFocus(null)
+  }, [productTab])
 
   // Le brouillon local se resynchronise avec le produit sélectionné à
   // chaque rafraîchissement de `products` (ex. juste après la création
@@ -759,15 +794,70 @@ export function ProductsScreen({
           )}
           {missionsError && <p className="error">Missions liées illisibles : {missionsError}</p>}
 
-          {productTab === 'cartographier' && (
+          {productTab === 'cartographier' && missionWorkspace && linkedMissions.length > 0 && (
+            <div className="journey-subnav" role="tablist" aria-label="Cartographier">
+              {(['overview', 'diagram', 'edition'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={cartoMode === m}
+                  className={cartoMode === m ? 'active' : ''}
+                  onClick={() => setCartoMode(m)}
+                >
+                  {m === 'overview' ? 'Vue d’ensemble' : m === 'diagram' ? 'Diagramme' : 'Édition'}
+                </button>
+              ))}
+              {cartoMode !== 'overview' &&
+                (linkedMissions.length > 1 ? (
+                  <label className="journey-subnav-mission">
+                    Mission
+                    <select aria-label="Mission à cartographier" value={cartoTargetId ?? ''} onChange={(e) => setCartoMissionId(e.target.value)}>
+                      {linkedMissions.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <span className="journey-subnav-mission">Mission « {linkedMissions[0].name} »</span>
+                ))}
+            </div>
+          )}
+          {productTab === 'cartographier' && (cartoMode === 'overview' || !missionWorkspace) && (
             <CartographierStep
               product={draft}
               missions={missionList}
               doc={conopsDoc}
-              onOpenMission={demoMissionProjects ? undefined : (missionId, target) => onOpenMission(missionId, { target })}
+              onEditMission={
+                missionWorkspace
+                  ? (missionId, mode) => {
+                      setCartoMissionId(missionId)
+                      setCartoMode(mode)
+                    }
+                  : undefined
+              }
               linking={missionsLinkSection}
             />
           )}
+          {productTab === 'cartographier' &&
+            cartoMode !== 'overview' &&
+            missionWorkspace &&
+            (cartoTargetId && missionWorkspace.loadedId === cartoTargetId ? (
+              missionWorkspace.render(cartoMode, {
+                onOpenScenario: (scenarioId) => {
+                  setLocalScenarioFocus(scenarioId)
+                  setProductTab('scenariser')
+                },
+                onOpenProductItem: (subTab, itemId) => {
+                  setLocalSpecFocus({ subTab, itemId })
+                  setProductTab('exiger')
+                },
+              })
+            ) : (
+              <p className="placeholder">Chargement de la mission…</p>
+            ))}
 
           {productTab === 'scenariser' && (
             <div className="journey-step-body conops">
@@ -777,8 +867,7 @@ export function ProductsScreen({
                   missions={missionList}
                   onChange={setDraftDirty}
                   readOnly={demoMissionProjects !== undefined}
-                  focusScenarioId={initialConopsScenarioId}
-                  onShowOnMap={demoMissionProjects ? undefined : (missionId, scenarioId) => onOpenMission(missionId, { target: true, scenarioId })}
+                  focusScenarioId={localScenarioFocus ?? initialConopsScenarioId}
                 />
               ) : (
                 <p className="placeholder">Chargement des missions liées…</p>
@@ -792,7 +881,6 @@ export function ProductsScreen({
               missions={missionList}
               onChange={setDraftDirty}
               readOnly={demoMissionProjects !== undefined}
-              onShowScenarioOnMap={demoMissionProjects ? undefined : (missionId, scenarioId) => onOpenMission(missionId, { target: true, scenarioId })}
             />
           )}
 
@@ -817,8 +905,8 @@ export function ProductsScreen({
               onChange={setDraftDirty}
               linkedMissions={linkedMissions}
               onMissionsChanged={onMissionsChanged}
-              forcedSubTab={initialSpecSubTab}
-              forcedFocusId={initialSpecFocusId}
+              forcedSubTab={localSpecFocus?.subTab ?? initialSpecSubTab}
+              forcedFocusId={localSpecFocus?.itemId ?? initialSpecFocusId}
               onOpenMission={demoMissionProjects ? undefined : (missionId) => onOpenMission(missionId, { target: true })}
               demoMissionProjects={demoMissionProjects}
             />

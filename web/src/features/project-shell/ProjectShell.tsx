@@ -803,6 +803,115 @@ export function ProjectShell() {
         : "Spécifications, User Stories et tests sont tracés sur la variante Cible, que cette mission n'a pas encore : « + Créer la cible » lance leur génération."
       : undefined
 
+  // Barre Actuel/Cible + état de la sauvegarde automatique : écran Mission
+  // et espace de travail d'une mission dans le parcours CONOPS.
+  function variantRow() {
+    if (!project) return null
+    return (
+      <div className="variant-toggle-row">
+        <VariantToggle
+          project={project}
+          active={activeVariant}
+          onSwitch={setActiveVariant}
+          onCreateTarget={handleCreateTarget}
+          onDeleteTarget={handleDeleteTarget}
+          onCompare={() => setView('compare')}
+          creating={creatingTarget}
+        />
+        {/* Sauvegarde automatique (voir runSave ci-dessus) — un seul
+            indicateur pour tous les onglets, plus de bouton
+            "Sauvegarder" ni de message par onglet. */}
+        <span className="autosave-status" aria-live="polite">
+          {saveStatus === 'saving' && 'Sauvegarde…'}
+          {saveStatus === 'saved' && savedAt && `Sauvegardé à ${savedAt}`}
+          {saveStatus === 'error' && (
+            <span className="autosave-status-error">
+              Échec de la sauvegarde : {saveErrorMsg}
+              <button
+                type="button"
+                onClick={() => {
+                  dirtyRef.current = true
+                  void runSave()
+                }}
+              >
+                Réessayer
+              </button>
+            </span>
+          )}
+        </span>
+      </div>
+    )
+  }
+
+  // Espace de travail d'une mission DANS le parcours CONOPS (étape
+  // Cartographier, sous-menus Diagramme et Édition) — demande utilisateur :
+  // éditer la carte sans quitter le parcours. Même état que l'écran
+  // Mission (projet ouvert, variante, sauvegarde automatique) : chaque
+  // enregistrement rafraîchit la liste des missions, donc le parcours.
+  async function loadMissionInJourney(id: string) {
+    if (projectRef.current?.id === id) return
+    await flushPendingMissionSave()
+    try {
+      const opened = await api.getProject(id)
+      setProject(opened)
+      setInitialActorId(undefined)
+      setActiveVariant(opened.target ? 'target' : 'current')
+      setDiagramScenario(null)
+      resetAutosaveState()
+    } catch (e) {
+      setError(String(e))
+    }
+  }
+
+  function renderMissionWorkspace(
+    mode: 'diagram' | 'edition',
+    opts: { onOpenScenario: (scenarioId: string) => void; onOpenProductItem: OpenProductItem },
+  ) {
+    if (!project || !workingProject) return null
+    const productId = project.productId
+    return (
+      <div className="journey-workspace" data-mission={project.id}>
+        {variantRow()}
+        {mode === 'edition' ? (
+          <ProjectEditor
+            key={project.id}
+            project={workingProject}
+            onChange={handleWorkingChange}
+            product={currentProduct}
+            showProductVersion={activeVariant === 'target'}
+            onCreateProductVersion={productId ? (name) => createProductVersion(productId, name) : undefined}
+          />
+        ) : (
+          <DiagramErrorBoundary key={project.id}>
+            <ProcessDiagram
+              project={workingProject}
+              onChange={handleWorkingChange}
+              isTargetActive={activeVariant === 'target'}
+              rootProject={project}
+              product={currentProduct ?? undefined}
+              onProductChange={handleProductChange}
+              onOpenProductItem={productId ? opts.onOpenProductItem : undefined}
+              traceHint={traceHint}
+              onManageVersions={() => setVersionsOpen(true)}
+              onCreateProductVersion={productId ? (name) => createProductVersion(productId, name) : undefined}
+              initialScenario={null}
+              onOpenConops={productId ? opts.onOpenScenario : undefined}
+            />
+          </DiagramErrorBoundary>
+        )}
+        {versionsOpen && currentProduct && (
+          <ProductVersionsModal
+            product={currentProduct}
+            onSaved={refreshProducts}
+            getUsage={(versionId) => linkedMissionsVersionUsage(currentProduct.id, versionId)}
+            clearMissions={(versionId) => clearVersionInLinkedMissions(currentProduct.id, versionId)}
+            onClose={() => setVersionsOpen(false)}
+          />
+        )}
+      </div>
+    )
+  }
+
   // Spécification supprimée depuis l'onglet "Spécifications et VV" de la
   // mission ouverte : ses liens disparaissent aussi des AUTRES missions du
   // produit (Cible), comme depuis l'écran Produits — sinon elles
@@ -935,19 +1044,33 @@ export function ProjectShell() {
                   sans produit restent en fin de liste. */}
               {missionGroups.map((g) => (
                 <Fragment key={g.productId ?? 'none'}>
+                  {/* Catégories mises en valeur (demande utilisateur) : un
+                      en-tête par produit — icône, nom, nombre de missions —
+                      qui ouvre son parcours, et ses missions en retrait
+                      dessous, reliées par un filet. */}
                   {missionGroups.length > 1 || g.productId ? (
-                    <li className="project-group">
+                    <li className={`project-group${g.productId ? '' : ' project-group-loose'}${view === 'products' && productEntry?.productId === g.productId ? ' active' : ''}`}>
                       {g.productId ? (
                         <button type="button" className="project-group-title" onClick={() => openProductJourney(g.productId!, 'cartographier')} title="Ouvrir le parcours CONOPS du produit">
-                          <Package size={13} aria-hidden="true" /> {g.name}
+                          <Package size={15} aria-hidden="true" />
+                          <span className="project-group-name">{g.name}</span>
+                          <span className="project-group-count" aria-label={`${g.missions.length} mission(s)`}>
+                            {g.missions.length}
+                          </span>
                         </button>
                       ) : (
-                        <span className="project-group-title">{g.name}</span>
+                        <span className="project-group-title">
+                          <span className="project-group-name">{g.name}</span>
+                          <span className="project-group-count">{g.missions.length}</span>
+                        </span>
                       )}
                     </li>
                   ) : null}
                   {g.missions.map((s) => (
-                    <li key={s.id} className={view === 'project' && s.id === project?.id ? 'active' : ''}>
+                    <li
+                      key={s.id}
+                      className={`${missionGroups.length > 1 || g.productId ? 'in-group' : ''}${view === 'project' && s.id === project?.id ? ' active' : ''}`.trim()}
+                    >
                       <button type="button" onClick={() => handleOpen(s.id)}>
                         <span className="project-name-text">{s.name}</span>
                       </button>
@@ -1129,6 +1252,9 @@ export function ProjectShell() {
             initialConopsScenarioId={tourOpen ? undefined : conopsFocus?.scenarioId}
             initialSpecFocusId={tourOpen ? undefined : productFocus?.itemId}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
+            missionWorkspace={
+              tourOpen ? undefined : { loadedId: project?.id ?? null, load: loadMissionInJourney, render: renderMissionWorkspace }
+            }
           />
         ) : view === 'compare' && project ? (
           <VariantComparisonScreen project={project} onChange={handleComparisonChange} onClose={() => setView('project')} />
@@ -1173,38 +1299,7 @@ export function ProjectShell() {
                 onShowHistory={() => setHistoryOpen(true)}
               />
             </div>
-            <div className="variant-toggle-row">
-              <VariantToggle
-                project={project}
-                active={activeVariant}
-                onSwitch={setActiveVariant}
-                onCreateTarget={handleCreateTarget}
-                onDeleteTarget={handleDeleteTarget}
-                onCompare={() => setView('compare')}
-                creating={creatingTarget}
-              />
-              {/* Sauvegarde automatique (voir runSave ci-dessus) — un seul
-                  indicateur pour tous les onglets, plus de bouton
-                  "Sauvegarder" ni de message par onglet. */}
-              <span className="autosave-status" aria-live="polite">
-                {saveStatus === 'saving' && 'Sauvegarde…'}
-                {saveStatus === 'saved' && savedAt && `Sauvegardé à ${savedAt}`}
-                {saveStatus === 'error' && (
-                  <span className="autosave-status-error">
-                    Échec de la sauvegarde : {saveErrorMsg}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        dirtyRef.current = true
-                        void runSave()
-                      }}
-                    >
-                      Réessayer
-                    </button>
-                  </span>
-                )}
-              </span>
-            </div>
+            {variantRow()}
             {/* key={project.id} sur chaque onglet (PAS sur activeVariant :
                 basculer Actuel/Cible ne fait que changer les données
                 affichées par les mêmes composants contrôlés, aucune raison

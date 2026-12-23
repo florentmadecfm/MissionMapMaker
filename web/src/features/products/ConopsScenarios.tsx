@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { ConopsDecisionPoint, ConopsDecisionShare, ConopsNeed, ConopsScenario, ConopsScenarioKind, ConopsScenarioStep, Product, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
+import { ReadOnlyProcessDiagram } from '../process-diagram/ReadOnlyProcessDiagram'
+import { toWorkingProject } from '../project-shell/activeVariant'
 import {
   conopsScenarioContext,
   DECISION_LABEL,
@@ -28,8 +30,10 @@ interface Props {
   missions: Project[]
   onChange: (product: Product) => void
   readOnly: boolean
-  // Scénario à mettre en évidence (venu du diagramme) et ouverture d'un
-  // scénario sur le diagramme Cible de sa mission.
+  // Scénario à mettre en évidence (venu du diagramme). onShowOnMap :
+  // ouvrir le scénario sur le diagramme Cible (onglet Édition d'une
+  // mission) ; sans lui (parcours du produit), la carte s'affiche sur
+  // place, sous le scénario — on reste dans l'étape.
   focusScenarioId?: string
   onShowOnMap?: (missionId: string, scenarioId: string) => void
   // Onglet Édition d'une mission : seuls ses scénarios sont montrés, et
@@ -49,6 +53,7 @@ const byOrder = <T extends { order: number }>(list: T[]) => [...list].sort((a, b
 // écartées gardées avec leur raison.
 export function ConopsScenarios({ product, missions, onChange, readOnly, focusScenarioId, onShowOnMap, missionId }: Props) {
   const [playingId, setPlayingId] = useState<string | null>(null)
+  const [mapId, setMapId] = useState<string | null>(null)
   // Génération en cours : 'all' (toutes missions) ou la case de la grille.
   const [generating, setGenerating] = useState<string | null>(null)
   const [genError, setGenError] = useState<string | null>(null)
@@ -270,16 +275,25 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
               <button type="button" onClick={() => setPlayingId(playingId === sc.id ? null : sc.id)} disabled={sc.steps.length === 0}>
                 {playingId === sc.id ? 'Arrêter la lecture' : '▶ Lire pas à pas'}
               </button>
-              {onShowOnMap && (
-                <button
-                  type="button"
-                  disabled={!mission?.target}
-                  title={mission?.target ? 'Ouvrir le diagramme Cible de la mission avec ce scénario affiché' : 'La mission du scénario n’a pas de Cible'}
-                  onClick={() => mission && onShowOnMap(mission.id, sc.id)}
-                >
-                  Voir sur la carte
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={!mission?.target}
+                aria-expanded={onShowOnMap ? undefined : mapId === sc.id}
+                title={
+                  !mission?.target
+                    ? 'La mission du scénario n’a pas de Cible'
+                    : onShowOnMap
+                      ? 'Ouvrir le diagramme Cible de la mission avec ce scénario affiché'
+                      : 'Afficher le parcours du scénario sur la carte Cible, ici même'
+                }
+                onClick={() => {
+                  if (!mission) return
+                  if (onShowOnMap) onShowOnMap(mission.id, sc.id)
+                  else setMapId(mapId === sc.id ? null : sc.id)
+                }}
+              >
+                {!onShowOnMap && mapId === sc.id ? 'Masquer la carte' : 'Voir sur la carte'}
+              </button>
               {!readOnly && (
                 <button
                   type="button"
@@ -318,6 +332,7 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
             </label>
 
             {playingId === sc.id && <ScenarioPlayer scenario={sc} mission={mission} onClose={() => setPlayingId(null)} />}
+            {!onShowOnMap && mapId === sc.id && mission && <ScenarioMapFigure scenario={sc} mission={mission} product={product} />}
 
             <label className="conops-field">
               <span>Déclencheur et contexte</span>
@@ -603,6 +618,24 @@ function NeedsField({
         </button>
       )}
     </div>
+  )
+}
+
+// Parcours d'un scénario sur la carte Cible de sa mission, en lecture
+// seule, dans l'étape même (Scénariser, Éprouver) : étapes numérotées,
+// liens virtuels en pointillé — la carte se modifie à l'étape 2
+// (Cartographier › Diagramme).
+export function ScenarioMapFigure({ scenario, mission, product }: { scenario: ConopsScenario; mission: Project; product: Product }) {
+  if (!mission.target) return null
+  return (
+    <figure className="conops-diagram conops-scenario-map" data-scenario-map={scenario.code}>
+      <div className="conops-diagram-canvas">
+        <ReadOnlyProcessDiagram project={toWorkingProject(mission, 'target')} product={product} scenario={scenario} embedded />
+      </div>
+      <figcaption className="conops-hint">
+        Parcours de {scenario.code} sur la carte Cible de « {mission.name} » — la carte se modifie à l’étape 2 (Cartographier › Diagramme).
+      </figcaption>
+    </figure>
   )
 }
 

@@ -340,3 +340,14 @@ produits (« Ouvrir le parcours »), la barre latérale range les missions
 sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission
 liée affiche « ‹ Parcours CONOPS du produit » pour y revenir.
 
+**On reste dans le parcours** : l'étape Cartographier a un sous-menu
+« Vue d'ensemble / Diagramme / Édition ». Diagramme et Édition sont
+l'espace de travail de la mission, fourni par le shell
+(`MissionWorkspace` : `loadMissionInJourney` + `renderMissionWorkspace`,
+même état que l'écran Mission — variante, sauvegarde automatique) et rendu
+dans l'étape ; ses renvois (« Ouvrir dans le CONOPS », puce SSS) changent
+d'étape dans le parcours même. En Scénariser et en Éprouver, « Voir sur la
+carte » affiche le parcours du scénario sur la carte Cible, sous le
+scénario (`ScenarioMapFigure`, lecture seule) ; dans l'onglet Édition
+d'une mission, il ouvre toujours le diagramme de la mission.
+
