@@ -369,3 +369,26 @@ func proposeConopsScenariosToolSpec() ToolSpec {
 		Required: []string{"scenarios"},
 	}
 }
+
+func reviewConopsToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	challengeSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"title":      stringProp,
+			"challenge":  stringProp,
+			"target":     stringProp,
+			"category":   map[string]any{"type": "string", "enum": []string{"failure", "gap", "assumption", "decision", "sync"}},
+			"suggestion": stringProp,
+		},
+		"required": []string{"title", "challenge", "category"},
+	}
+	return ToolSpec{
+		Name:        "challenge_conops",
+		Description: "Enregistre les objections de la revue contradictoire du CONOPS.",
+		Properties: map[string]any{
+			"challenges": map[string]any{"type": "array", "items": challengeSchema},
+		},
+		Required: []string{"challenges"},
+	}
+}

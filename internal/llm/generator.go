@@ -49,6 +49,9 @@ type Generator interface {
 	// GenerateConopsScenarios propose les scénarios opérationnels du CONOPS
 	// d'un produit (5 à 10, dont au moins un dégradé par mission).
 	GenerateConopsScenarios(ctx context.Context, conopsContext ConopsScenarioContext, systemPrompt string) ([]DraftConopsScenario, error)
+	// ReviewConops mène la revue contradictoire (équipe rouge) du CONOPS
+	// d'un produit : des objections à trancher par l'équipe.
+	ReviewConops(ctx context.Context, reviewContext ConopsReviewContext, systemPrompt string) ([]DraftConopsChallenge, error)
 }
 
 // Provider identifie un fournisseur LLM supporté. Ajouter un fournisseur

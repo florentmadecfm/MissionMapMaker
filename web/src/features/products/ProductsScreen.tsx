@@ -14,7 +14,8 @@ import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
 import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
-import { CartographierStep, EprouverStep, itemsOf, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
+import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
+import { EprouverStep } from './EprouverStep'
 import { CadragePanel } from './CadragePanel'
 import { versionUsage } from './productVersions'
 import { clearVersionInMissions, loadMissions } from './versionMissions'
@@ -788,6 +789,8 @@ export function ProductsScreen({
             <EprouverStep
               product={draft}
               missions={missionList}
+              onChange={setDraftDirty}
+              readOnly={demoMissionProjects !== undefined}
               onShowScenarioOnMap={demoMissionProjects ? undefined : (missionId, scenarioId) => onOpenMission(missionId, { target: true, scenarioId })}
             />
           )}

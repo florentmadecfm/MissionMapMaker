@@ -4475,6 +4475,110 @@ button.us-chip.chip-link:hover:not(:disabled) {
   color: var(--color-text-muted);
 }
 
+/* Étape 4 — revue contradictoire et matrice de synchronisation. */
+.conops-challenge {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.conops-challenge.status-retained {
+  border-left-color: var(--color-success);
+}
+
+.conops-challenge.status-risk {
+  border-left-color: var(--color-danger);
+}
+
+.conops-challenge.status-discarded {
+  border-left-color: var(--color-border-strong);
+  opacity: 0.8;
+}
+
+.conops-challenge-target {
+  width: 11rem;
+}
+
+.conops-challenge-title {
+  width: 100%;
+  margin-bottom: 0.3rem;
+  font-weight: 600;
+}
+
+.conops-challenge textarea {
+  width: 100%;
+}
+
+.conops-challenge-decision {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.conops-challenge-decision input {
+  flex: 1;
+}
+
+.sync-matrix-wrap {
+  overflow-x: auto;
+  margin-bottom: 1rem;
+}
+
+.sync-matrix {
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  min-width: 100%;
+}
+
+.sync-matrix th,
+.sync-matrix td {
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--color-border);
+  vertical-align: top;
+  min-width: 7rem;
+}
+
+.sync-matrix thead th {
+  background: var(--color-surface-muted);
+}
+
+.sync-matrix tbody th {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sync-matrix td.empty {
+  background: var(--color-surface-muted);
+}
+
+.sync-matrix td.uncovered {
+  background: var(--color-warning-bg);
+}
+
+.sync-activity {
+  display: block;
+}
+
+.sync-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin-top: 0.25rem;
+}
+
+.sync-decision {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.sync-irritant {
+  color: var(--color-warning);
+  font-weight: 700;
+}
+
 /* Étape 1 — hypothèses qualifiées. */
 .hypothesis-card {
   margin: 0.5rem 0;

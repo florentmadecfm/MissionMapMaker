@@ -509,3 +509,46 @@ func normalizeConopsScenarios(list []DraftConopsScenario) []DraftConopsScenario 
 	}
 	return list
 }
+
+// ConopsReviewContext : ce que l'IA reçoit pour la revue contradictoire
+// (« équipe rouge ») du CONOPS d'un produit — le cadrage (problème,
+// limitations, hypothèses), les missions (Cible) et les scénarios retenus,
+// plus les objections déjà relevées (à ne pas répéter).
+type ConopsReviewContext struct {
+	ProductName        string                     `json:"productName"`
+	Problem            string                     `json:"problem,omitempty"`
+	Limitations        string                     `json:"limitations,omitempty"`
+	Hypotheses         []ConopsScenarioHypothesis `json:"hypotheses,omitempty"`
+	Missions           []ConopsScenarioMission    `json:"missions"`
+	Scenarios          []ConopsReviewScenario     `json:"scenarios"`
+	ExistingChallenges []string                   `json:"existingChallenges"`
+}
+
+type ConopsReviewScenario struct {
+	Code             string   `json:"code"`
+	Title            string   `json:"title"`
+	Kind             string   `json:"kind"`
+	Mission          string   `json:"mission,omitempty"`
+	Trigger          string   `json:"trigger,omitempty"`
+	Steps            []string `json:"steps"`
+	DecisionPoint    string   `json:"decisionPoint,omitempty"`
+	Outcome          string   `json:"outcome,omitempty"`
+	SuccessCriterion string   `json:"successCriterion,omitempty"`
+}
+
+// DraftConopsChallenge : objection de la revue contradictoire, à trancher
+// par l'équipe (retenue, acceptée comme risque, écartée).
+type DraftConopsChallenge struct {
+	Title      string `json:"title"`
+	Challenge  string `json:"challenge"`
+	Target     string `json:"target,omitempty"`
+	Category   string `json:"category"`
+	Suggestion string `json:"suggestion,omitempty"`
+}
+
+func normalizeConopsChallenges(list []DraftConopsChallenge) []DraftConopsChallenge {
+	if list == nil {
+		return []DraftConopsChallenge{}
+	}
+	return list
+}

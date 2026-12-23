@@ -447,6 +447,8 @@ export interface ProductConops {
   assumptions: string[]
   // Hypothèses qualifiées (étape 1 — Cadrer).
   hypotheses: ConopsHypothesis[]
+  // Objections de la revue contradictoire (étape 4 — Éprouver).
+  challenges: ConopsChallenge[]
   // Ce que le concept subit ou s'interdit (réglementation, budget…).
   limitations?: string
   risks: string[]
@@ -473,6 +475,24 @@ export interface ConopsHypothesis {
   verification?: string
   status?: HypothesisStatus
   scenarioId?: string
+}
+
+// Objection de la revue contradictoire (« équipe rouge »), tranchée par
+// l'équipe : retenue (prise en compte), acceptée comme risque, écartée.
+export type ChallengeCategory = 'failure' | 'gap' | 'assumption' | 'decision' | 'sync'
+export type ChallengeStatus = 'open' | 'retained' | 'risk' | 'discarded'
+
+export interface ConopsChallenge {
+  id: string
+  code: string
+  title?: string
+  text?: string
+  // Code SCN-xxx ou HYP-xxx visé ; vide = le concept entier.
+  target?: string
+  category?: ChallengeCategory
+  suggestion?: string
+  status?: ChallengeStatus
+  reason?: string
 }
 
 export interface ConopsDecision {
@@ -564,6 +584,35 @@ export interface ConopsScenarioContext {
   hypotheses?: { code: string; text: string; risk?: string; status?: string }[]
   // Une case de la grille de couverture : mission (nom) × famille.
   focus?: { mission: string; kind: ConopsScenarioKind }
+}
+
+// Contexte de la revue contradictoire (llm.ConopsReviewContext).
+export interface ConopsReviewContext {
+  productName: string
+  problem?: string
+  limitations?: string
+  hypotheses?: { code: string; text: string; risk?: string; status?: string }[]
+  missions: ConopsScenarioContext['missions']
+  scenarios: {
+    code: string
+    title: string
+    kind: string
+    mission?: string
+    trigger?: string
+    steps: string[]
+    decisionPoint?: string
+    outcome?: string
+    successCriterion?: string
+  }[]
+  existingChallenges: string[]
+}
+
+export interface DraftConopsChallenge {
+  title: string
+  challenge: string
+  target?: string
+  category: string
+  suggestion?: string
 }
 
 export interface DraftConopsScenario {
@@ -738,6 +787,9 @@ export interface PromptSettings {
   // conopsScenarios : 9e paire — scénarios opérationnels du CONOPS.
   conopsScenarios: string
   conopsScenariosContext: string
+  // conopsReview : 10e paire — revue contradictoire du CONOPS.
+  conopsReview: string
+  conopsReviewContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -760,6 +812,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     userStoryContext: boolean
     conopsScenarios: boolean
     conopsScenariosContext: boolean
+    conopsReview: boolean
+    conopsReviewContext: boolean
   }
   defaults: PromptSettings
 }

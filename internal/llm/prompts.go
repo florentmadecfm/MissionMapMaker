@@ -239,3 +239,29 @@ Pour chaque scénario :
 Reste SANS SOLUTION TECHNIQUE : décris ce que les personnes font et décident, jamais un écran, un bouton, une technologie ou une architecture. N'invente ni acteur, ni activité, ni mission absents de l'entrée. Rédige tout en français.
 
 Réponds uniquement en appelant l'outil propose_conops_scenarios.`
+
+// DefaultConopsReviewContextPrompt/DefaultConopsReviewPrompt : 10e paire
+// personnalisable — revue contradictoire (« équipe rouge ») du CONOPS.
+const DefaultConopsReviewContextPrompt = `Contexte : l'équipe a rédigé le concept d'opérations (CONOPS) d'un produit — son cadrage (problème, limitations, hypothèses), les missions qu'il sert (mission maps Cible) et des scénarios opérationnels. Avant d'écrire le document et de le faire valider par l'exploitant, elle veut l'éprouver : un concept qui n'a pas été attaqué n'a pas été testé.
+
+Objectif : jouer l'équipe rouge — chercher ce qui peut mal tourner, ce qui n'est pas couvert et ce qui repose sur une hypothèse fragile, pour que l'équipe tranche chaque objection (retenue, acceptée comme risque, écartée).`
+
+const DefaultConopsReviewPrompt = `Tu mènes la revue contradictoire du CONOPS fourni en entrée (cadrage, hypothèses, missions Cible, scénarios retenus, objections déjà relevées).
+
+Propose entre 4 et 8 objections, les plus fortes d'abord, sans répéter une objection déjà relevée (existingChallenges). Cherche en priorité :
+- failure : ce qui casse — un système, un moyen ou un acteur fait défaut et aucun scénario ne dit comment l'opération continue ;
+- gap : une situation plausible qu'aucun scénario ne couvre (pic de charge, cas hors norme, maintenance, transition entre versions) ;
+- assumption : une hypothèse fragile, non vérifiée ou contredite par les missions ;
+- decision : un point de décision flou, tardif, sans l'information nécessaire, ou une surcharge de décisions sur un même acteur ;
+- sync : une désynchronisation entre acteurs ou phases (information qui n'arrive pas à temps, deux acteurs qui attendent l'un l'autre).
+
+Pour chaque objection :
+- title : court, formulé comme un problème (ex. « Aucun repli si la caisse est indisponible ») ;
+- challenge : l'objection argumentée en 1 à 3 phrases, appuyée sur les éléments fournis (cite les codes SCN-xxx et HYP-xxx) ;
+- target : le code du scénario ou de l'hypothèse visé (vide si l'objection porte sur le concept entier) ;
+- category : failure, gap, assumption, decision ou sync ;
+- suggestion : la piste pour y répondre (scénario à ajouter, hypothèse à vérifier, point de décision à préciser) — SANS SOLUTION TECHNIQUE.
+
+Sois exigeant mais juste : pas d'objection gratuite ni de généralité (« la sécurité doit être renforcée »). Rédige tout en français.
+
+Réponds uniquement en appelant l'outil challenge_conops.`

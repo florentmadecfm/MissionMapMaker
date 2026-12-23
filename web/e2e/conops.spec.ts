@@ -201,6 +201,32 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await scenarios.getByLabel('Raison de l’écart de SCN-003').fill('Pas de standard téléphonique')
     await expect(scenarios.locator('[data-cell$=":load"] .conops-chip')).toHaveCount(0)
 
+    // Étape 4 — Éprouver : revue contradictoire (réponse IA simulée), chaque
+    // objection tranchée ; matrice de synchronisation.
+    await page.route('**/api/review-conops', (route) =>
+      route.fulfill({
+        json: [
+          { title: 'Aucun repli si la caisse est indisponible', challenge: 'SCN-002 suppose la caisse en état.', category: 'failure', target: 'SCN-002', suggestion: 'Un scénario de panne de caisse' },
+          { title: 'Paiement à table trop lent', challenge: 'Le client attend sa note.', category: 'decision' },
+        ],
+      }),
+    )
+    await step('Éprouver')
+    const review = page.locator('.conops-review')
+    await review.getByRole('button', { name: 'Lancer la revue contradictoire (IA)' }).click()
+    await expect(review.locator('[data-challenge]')).toHaveCount(2)
+    const obj1 = review.locator('[data-challenge="OBJ-001"]')
+    await obj1.getByRole('button', { name: 'Traiter par un scénario' }).click()
+    await expect(obj1.getByLabel('Décision sur OBJ-001', { exact: true })).toHaveValue('retained')
+    await expect(obj1.getByLabel('Raison de la décision sur OBJ-001')).toHaveValue('Traitée par le scénario SCN-004 (étape 3).')
+    const obj2 = review.locator('[data-challenge="OBJ-002"]')
+    await obj2.getByLabel('Décision sur OBJ-002', { exact: true }).selectOption('risk')
+    await obj2.getByLabel('Raison de la décision sur OBJ-002').fill('Acceptable en V1')
+    await expect(page.locator('.sync-matrix').first()).toContainText('SCN-001')
+    await expect
+      .poll(async () => (await apiGetProduct(product.id)).conops.challenges.map((c: { code: string; status: string }) => `${c.code}:${c.status}`), { timeout: 5000 })
+      .toEqual(['OBJ-001:retained', 'OBJ-002:risk'])
+
     // Étape 5 : le scénario hors nominal coche la bonne pratique ; le
     // document montre les scénarios en lecture, modifiables à l'étape 3.
     await step('Rédiger')
@@ -208,6 +234,8 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(conops.locator('[data-section="scenarios"] [data-scenario="SCN-002"]')).toContainText('Refuse le paiement')
     await expect(conops.locator('[data-section="scenarios"] [data-scenario="SCN-002"]')).toContainText('Client décide, au refus, sur la base de : le motif affiché.')
     await expect(conops.locator('[data-section="scenarios"] .conops-table')).toContainText('Pas de standard téléphonique')
+    await expect(checklist.locator('li', { hasText: 'Revue contradictoire menée' })).toHaveClass(/ok/)
+    await expect(conops.locator('[data-section="impacts"]')).toContainText('Acceptable en V1')
 
     // Validation par l'exploitant, figée pour la version V1.
     await conops.getByLabel('Validé par').fill('Chef de salle')
@@ -242,7 +270,8 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     // Les scénarios de la mission sont éditables depuis l'Édition (Cible),
     // enregistrés avec le produit — partagés avec le CONOPS.
     const editionScenarios = page.locator('.mission-scenarios')
-    await expect(editionScenarios.locator('article[data-scenario]')).toHaveCount(2)
+    // SCN-001, SCN-002 et SCN-004 (né de l'objection OBJ-001) ; SCN-003 écarté.
+    await expect(editionScenarios.locator('article[data-scenario]')).toHaveCount(3)
     await expect(editionScenarios.locator('.conops-discarded')).toContainText('SCN-003')
     await editionScenarios.locator('[data-scenario="SCN-001"]').getByLabel('Titre du scénario').fill('Commande à table')
     await expect

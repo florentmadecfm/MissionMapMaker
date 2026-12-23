@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Product, Project } from '../../api/types'
 import { ConopsMapOrTable, ConopsTable } from './ConopsMapOrTable'
-import { retainedScenarios, type ConopsDocument } from './conops'
+import type { ConopsDocument } from './conops'
 import { JOURNEY_STEPS, stepDef, type JourneyStep, type StepStatus } from './journey'
 import { versionState } from './productVersions'
 
@@ -203,51 +203,6 @@ export function CartographierStep({
           </section>
         )
       })}
-    </div>
-  )
-}
-
-// Étape 4 — Éprouver : relire chaque scénario sur la carte de sa mission
-// avant d'écrire le document.
-export function EprouverStep({
-  product,
-  missions,
-  onShowScenarioOnMap,
-}: {
-  product: Product
-  missions: Project[] | null
-  onShowScenarioOnMap?: (missionId: string, scenarioId: string) => void
-}) {
-  const scenarios = retainedScenarios(product.conops)
-  return (
-    <div className="journey-step-body">
-      <section className="actor-mission-section">
-        <h3>Relire les scénarios sur la carte</h3>
-        {scenarios.length === 0 ? (
-          <p className="placeholder">Aucun scénario : créez-en à l’étape 3 (Scénariser).</p>
-        ) : (
-          <ul className="item-list">
-            {scenarios.map((sc) => {
-              const mission = missions?.find((m) => m.id === sc.missionId)
-              return (
-                <li key={sc.id}>
-                  <span>
-                    <strong>{sc.code}</strong> {sc.title?.trim() || '(sans titre)'}
-                    {mission ? ` — mission « ${mission.name} »` : ''}
-                  </span>
-                  {onShowScenarioOnMap && mission?.target && (
-                    <div className="item-list-actions">
-                      <button type="button" onClick={() => onShowScenarioOnMap(mission.id, sc.id)}>
-                        Voir sur la carte
-                      </button>
-                    </div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
     </div>
   )
 }

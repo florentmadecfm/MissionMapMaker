@@ -80,6 +80,9 @@ type PromptSettings struct {
 	// ConopsScenarios* : 9e paire — scénarios opérationnels du CONOPS.
 	ConopsScenarios        string `json:"conopsScenarios,omitempty"`
 	ConopsScenariosContext string `json:"conopsScenariosContext,omitempty"`
+	// ConopsReview* : 10e paire — revue contradictoire du CONOPS.
+	ConopsReview        string `json:"conopsReview,omitempty"`
+	ConopsReviewContext string `json:"conopsReviewContext,omitempty"`
 }
 
 type Config struct {

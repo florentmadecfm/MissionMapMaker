@@ -2,8 +2,10 @@ import type {
   ActivityRef,
   ActorSummary,
   ConopsHypothesis,
+  ConopsReviewContext,
   ConopsScenarioContext,
   ConopsScenarioKind,
+  DraftConopsChallenge,
   DraftConopsScenario,
   DraftKpiSuggestion,
   DraftPainPointSolution,
@@ -135,6 +137,7 @@ function normalizeProduct(product: Product): Product {
     conops: {
       ...product.conops,
       ...migrateHypotheses(product.conops?.hypotheses, product.conops?.assumptions),
+      challenges: product.conops?.challenges ?? [],
       risks: product.conops?.risks ?? [],
       decisions: product.conops?.decisions ?? [],
       snapshots: product.conops?.snapshots ?? [],
@@ -235,6 +238,8 @@ export const api = {
     request<DraftKpiSuggestion[]>('/generate-kpi-suggestions', { method: 'POST', body: JSON.stringify(context) }),
   generateConopsScenarios: (context: ConopsScenarioContext) =>
     request<DraftConopsScenario[]>('/generate-conops-scenarios', { method: 'POST', body: JSON.stringify(context) }),
+  reviewConops: (context: ConopsReviewContext) =>
+    request<DraftConopsChallenge[]>('/review-conops', { method: 'POST', body: JSON.stringify(context) }),
   getSettings: () => request<Settings>('/settings'),
   saveApiKey: (provider: Provider, apiKey: string, model?: string, baseUrl?: string) =>
     request<Settings>('/settings', { method: 'PUT', body: JSON.stringify({ provider, apiKey, model, baseUrl }) }),

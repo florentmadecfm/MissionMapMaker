@@ -139,6 +139,9 @@ type ProductConops struct {
 	// fausse, moyen de vérification, état, scénario de rechange) — « peu
 	// d'hypothèses, chacune liée à un risque et à une variante ».
 	Hypotheses []ConopsHypothesis `json:"hypotheses"`
+	// Challenges : objections de la revue contradictoire (étape 4 —
+	// Éprouver), chacune tranchée par l'équipe.
+	Challenges []ConopsChallenge `json:"challenges"`
 	// Limitations : ce que le CONOPS s'interdit (contraintes, cadre).
 	Limitations string           `json:"limitations,omitempty"`
 	Risks       []string         `json:"risks"`
@@ -176,6 +179,23 @@ type ConopsHypothesis struct {
 	Verification string `json:"verification,omitempty"`
 	Status       string `json:"status,omitempty"`
 	ScenarioID   string `json:"scenarioId,omitempty"`
+}
+
+// ConopsChallenge : objection de la revue contradictoire. Category :
+// failure | gap | assumption | decision | sync. Status : "open" (à
+// trancher), "retained" (prise en compte), "risk" (acceptée comme
+// risque), "discarded" (écartée) — Reason dit pourquoi. Target : code
+// SCN-xxx ou HYP-xxx visé (texte libre, lien tolérant).
+type ConopsChallenge struct {
+	ID         string `json:"id"`
+	Code       string `json:"code"`
+	Title      string `json:"title,omitempty"`
+	Text       string `json:"text,omitempty"`
+	Target     string `json:"target,omitempty"`
+	Category   string `json:"category,omitempty"`
+	Suggestion string `json:"suggestion,omitempty"`
+	Status     string `json:"status,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 // ConopsSnapshot : Document (le ConopsDocument assemblé, sections
@@ -329,6 +349,9 @@ func (p *Product) Normalize() {
 	}
 	if p.Conops.Hypotheses == nil {
 		p.Conops.Hypotheses = []ConopsHypothesis{}
+	}
+	if p.Conops.Challenges == nil {
+		p.Conops.Challenges = []ConopsChallenge{}
 	}
 	for i := range p.Conops.Scenarios {
 		sc := &p.Conops.Scenarios[i]

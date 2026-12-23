@@ -302,6 +302,19 @@ pipeline SSS et des tags Robot Framework, mais reste listée au §6
 « Options écartées ». La **grille de couverture** (`scenarioCoverage`,
 mission × famille) propose « + » et « IA » par case : le contexte IA
 porte alors `focus` (mission, famille) et les hypothèses du cadrage.
+
+**Éprouver** (étape 4, `EprouverStep.tsx`) : revue contradictoire — l'IA
+joue l'équipe rouge (`POST /api/review-conops`, 10e paire de prompts
+personnalisable `conopsReview`/`conopsReviewContext`, outil
+`challenge_conops`) ; chaque objection (`ProductConops.challenges`, codes
+OBJ-001…, catégories panne / situation non couverte / hypothèse fragile /
+point de décision / désynchronisation) se tranche : retenue, acceptée
+comme risque (reprise au §8) ou écartée, avec sa raison. « Traiter par un
+scénario » crée le scénario à rédiger (`scenarioFromChallenge`) et retient
+l'objection. La **matrice de synchronisation** (`syncMatrix`) croise
+acteurs et phases de la Cible : activités, scénarios retenus qui passent,
+décisions humaines (◆), irritants (⚠) ; une case orangée = activités
+qu'aucun scénario ne traverse.
 Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
 produits (« Ouvrir le parcours »), la barre latérale range les missions
 sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission

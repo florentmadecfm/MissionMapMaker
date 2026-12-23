@@ -425,3 +425,23 @@ func (c *mistralClient) GenerateTestScenarios(ctx context.Context, specification
 	}
 	return normalizeTestScenarios(result.Scenarios), nil
 }
+
+func (c *mistralClient) ReviewConops(ctx context.Context, reviewContext ConopsReviewContext, systemPrompt string) ([]DraftConopsChallenge, error) {
+	input, err := json.Marshal(reviewContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation du contexte de revue : %w", err)
+	}
+
+	spec := reviewConopsToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Challenges []DraftConopsChallenge `json:"challenges"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeConopsChallenges(result.Challenges), nil
+}

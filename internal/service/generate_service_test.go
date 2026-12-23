@@ -49,6 +49,10 @@ func (stubGenerator) GenerateConopsScenarios(ctx context.Context, conopsContext 
 	return nil, nil
 }
 
+func (stubGenerator) ReviewConops(ctx context.Context, reviewContext llm.ConopsReviewContext, systemPrompt string) ([]llm.DraftConopsChallenge, error) {
+	return nil, nil
+}
+
 func TestGenerate_RejectsTextTooLong(t *testing.T) {
 	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
 	_, err := s.Generate(context.Background(), strings.Repeat("a", maxTextLength+1))
@@ -199,6 +203,11 @@ func (g *recordingGenerator) GenerateKpiSuggestions(ctx context.Context, product
 func (g *recordingGenerator) GenerateConopsScenarios(ctx context.Context, conopsContext llm.ConopsScenarioContext, systemPrompt string) ([]llm.DraftConopsScenario, error) {
 	g.systemPrompt = systemPrompt
 	return []llm.DraftConopsScenario{}, nil
+}
+
+func (g *recordingGenerator) ReviewConops(ctx context.Context, reviewContext llm.ConopsReviewContext, systemPrompt string) ([]llm.DraftConopsChallenge, error) {
+	g.systemPrompt = systemPrompt
+	return []llm.DraftConopsChallenge{}, nil
 }
 
 // Le système envoyé au LLM doit être le prompt (contexte/objectif) suivi du
@@ -371,5 +380,33 @@ func TestGenerateConopsScenarios_UsesCustomizedPromptPair(t *testing.T) {
 	}
 	if !s.Prompts().ConopsScenarios.Customized {
 		t.Fatal("conopsScenarios should be customized")
+	}
+}
+
+func TestReviewConops_RejectsEmptyScenarios(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
+	if _, err := s.ReviewConops(context.Background(), llm.ConopsReviewContext{ProductName: "P"}); err != errEmptyReviewContext {
+		t.Fatalf("expected errEmptyReviewContext, got %v", err)
+	}
+}
+
+// 10e paire : la revue contradictoire reçoit le prompt (contexte) puis le
+// skill (méthode) personnalisés.
+func TestReviewConops_UsesCustomizedPromptPair(t *testing.T) {
+	g := &recordingGenerator{}
+	s := NewGenerateService(g, llm.ProviderMistral, "m", "")
+	s.SetPrompts(PromptOverrides{ConopsReview: "EQUIPE ROUGE", ConopsReviewContext: "CONTEXTE REVUE"})
+	_, err := s.ReviewConops(context.Background(), llm.ConopsReviewContext{
+		ProductName: "P",
+		Scenarios:   []llm.ConopsReviewScenario{{Code: "SCN-001", Title: "Nominal", Kind: "nominal"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(g.systemPrompt, "CONTEXTE REVUE") || !strings.Contains(g.systemPrompt, "EQUIPE ROUGE") {
+		t.Fatalf("system prompt = %q", g.systemPrompt)
+	}
+	if !s.Prompts().ConopsReview.Customized || s.Prompts().ConopsScenarios.Customized {
+		t.Fatal("seule la 10e paire doit être personnalisée")
 	}
 }

@@ -34,7 +34,13 @@ const SKILL_FIELDS: PromptFieldDef[] = [
     key: 'conopsScenarios',
     title: 'Construire les scénarios opérationnels (CONOPS)',
     description:
-      'Propose 5 à 10 scénarios (nominaux, dégradés, exceptionnels) à partir des missions du produit, sans solution technique.',
+      'Propose 5 à 10 scénarios (nominal, charge, exception, panne, maintenance) à partir des missions du produit — ou 1 à 3 pour une case de la grille de couverture —, sans solution technique.',
+  },
+  {
+    key: 'conopsReview',
+    title: 'Mener la revue contradictoire (CONOPS)',
+    description:
+      'Joue l’équipe rouge : 4 à 8 objections (pannes, situations non couvertes, hypothèses fragiles, points de décision flous, désynchronisations), chacune avec une piste, à trancher par l’équipe.',
   },
   {
     key: 'testScenario',
