@@ -2869,9 +2869,20 @@ button.us-chip.chip-link:hover:not(:disabled) {
   gap: 0.6rem;
 }
 
+/* « Changer de produit… » : action de navigation compacte, à côté du
+   titre (le nom du produit, éditable) — elle ne le répète pas. */
 .products-select {
+  flex: none;
+  width: auto;
+  max-width: 240px;
+}
+
+.products-header-spacer {
   flex: 1;
-  min-width: 0;
+}
+
+.header-menu-dropdown .danger-item {
+  color: var(--color-danger);
 }
 
 .add-item-row {
@@ -4300,12 +4311,31 @@ button.us-chip.chip-link:hover:not(:disabled) {
   }
 }
 
+/* Question de l'étape : une ligne discrète sous le parcours (le nœud
+   actif dit déjà où l'on est). */
+/* Dans .products-screen (colonne flex, gap 1.1rem) : la ligne remonte
+   contre le parcours qu'elle légende, sans marge propre en dessous. */
 .journey-question {
-  margin: 0 0 1rem;
-  padding: 0.55rem 0.8rem;
-  border-left: 3px solid var(--color-primary-border);
-  background: var(--color-primary-bg);
-  border-radius: var(--radius-md);
+  margin: -0.5rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.92rem;
+}
+
+.journey-question-step {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* Pastille d'alerte sur un nœud du parcours (hypothèse tombée → Cadrer). */
+.journey-alert-dot {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 7px);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--color-surface);
+  background: var(--color-danger);
 }
 
 .journey-footer {

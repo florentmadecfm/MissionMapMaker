@@ -283,14 +283,24 @@ CONOPS figés en tags de version sur « Rédiger », le nombre d'éléments
 produits sous chaque étape (pas de branches : une seule lecture, de
 gauche à droite).
 
+En-tête commun du parcours, sur une ligne : le nom du produit en titre
+(éditable, `.product-name-input`), « Changer de produit… »
+(`.products-select`, sélecteur compact qui ne répète pas le nom affiché),
+« + Nouveau produit » et le menu « ⋯ » (Supprimer le produit…). Sous le
+parcours, la question de l'étape tient sur une ligne discrète
+(`StepIntro`).
+
 **Hypothèses qualifiées** (`ProductConops.hypotheses`, étape 1) : énoncé,
 risque si elle est fausse, moyen de vérification, état (à vérifier /
 vérifiée / tombée) et scénario de rechange (`scenarioId`, lien tolérant ;
 le lien vit côté hypothèse, source unique). Les anciennes hypothèses en
 texte libre (`assumptions`) sont reprises à la lecture (`migrateHypotheses`,
 client.ts) en HYP-001… « à vérifier ». Une hypothèse **tombée** affiche une
-alerte sur tout le parcours et au §8 (`fallenAlert`) : le CONOPS est à
-réviser, en partant du scénario de rechange. `limitations` (§1) dit ce que
+alerte (`fallenAlert`) en entier là où elle se traite, s'éprouve et se lit
+(Cadrer, Éprouver, Rédiger — et au §8 du document), et ailleurs une
+pastille rouge sur le nœud 1 du parcours, le texte en infobulle
+(`JourneyNav`, prop `alerts`) : le CONOPS est à réviser, en partant du
+scénario de rechange. `limitations` (§1) dit ce que
 le concept subit ou s'interdit.
 
 **Fiche de scénario** (étape 3) : famille d'un CONOPS système (`kind` :

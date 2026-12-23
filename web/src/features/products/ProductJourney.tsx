@@ -28,6 +28,7 @@ export function JourneyNav({
   status,
   items,
   tags,
+  alerts,
 }: {
   current: JourneyStep
   onSelect: (step: JourneyStep) => void
@@ -35,6 +36,9 @@ export function JourneyNav({
   items?: Partial<Record<JourneyStep, JourneyItems>>
   // Tags de version posés sur le nœud « Rédiger » (CONOPS figés).
   tags?: string[]
+  // Alerte à signaler par une pastille rouge sur le nœud d'une étape
+  // (hypothèse tombée → Cadrer) ; le texte en infobulle.
+  alerts?: Partial<Record<JourneyStep, string>>
 }) {
   const last = JOURNEY_STEPS.length - 1
   const isComplete = (id: JourneyStep) => {
@@ -68,6 +72,9 @@ export function JourneyNav({
               <span className={`journey-node${s.gate ? ' gate' : ''}`}>
                 <span>{complete ? '✓' : s.number}</span>
               </span>
+              {alerts?.[s.id] && (
+                <span className="journey-alert-dot" role="img" aria-label={alerts[s.id]} title={alerts[s.id]} />
+              )}
               {stepTags.length > 0 && (
                 <span className="journey-tags">
                   {stepTags.slice(-2).map((t) => (
@@ -105,14 +112,13 @@ export function itemsOf(list: string[], singular: string, plural: string): Journ
   return { count: n, label: `${n} ${n > 1 ? plural : singular}`, title: list.slice(0, 8).join(', ') + (n > 8 ? '…' : '') }
 }
 
+// La question de l'étape, sur une ligne discrète : le nœud actif du
+// parcours dit déjà où l'on est, la question dit ce qu'on y fait.
 export function StepIntro({ step }: { step: JourneyStep }) {
   const s = stepDef(step)
   return (
     <p className="journey-question">
-      <strong>
-        Étape {s.number} — {s.label}.
-      </strong>{' '}
-      {s.question}
+      <span className="journey-question-step">Étape {s.number} ·</span> {s.question}
     </p>
   )
 }
