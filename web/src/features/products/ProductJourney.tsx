@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Product, Project } from '../../api/types'
+import type { OpenProductItem } from './traceability'
 import { ConopsMapOrTable, ConopsTable } from './ConopsMapOrTable'
 import type { ConopsDocument } from './conops'
 import { JOURNEY_STEPS, stepDef, type JourneyStep, type StepStatus } from './journey'
@@ -138,6 +139,23 @@ export function StepFooter({ step, onSelect }: { step: JourneyStep; onSelect: (s
   )
 }
 
+// Espace de travail d'une mission fourni par le shell (ProjectShell) :
+// diagramme et édition de la mission, avec son état (variante Actuel/Cible,
+// sauvegarde automatique), rendus DANS le parcours — demande utilisateur :
+// Édition et Diagramme en sous-menus de « Cartographier » plutôt qu'un
+// bouton qui fait quitter le parcours.
+export type MissionWorkspaceMode = 'diagram' | 'edition'
+
+export interface MissionWorkspace {
+  // Mission actuellement chargée dans l'espace de travail.
+  loadedId: string | null
+  load: (missionId: string) => void | Promise<void>
+  render: (
+    mode: MissionWorkspaceMode,
+    opts: { onOpenScenario: (scenarioId: string) => void; onOpenProductItem: OpenProductItem },
+  ) => ReactNode
+}
+
 // Étape 2 — Cartographier : pour chaque mission liée, sa place du produit
 // (activités situées dans une version, hors produit, à préciser), ses
 // cartes Actuel et Cible (tableau ou diagramme) et le lien pour l'éditer.
@@ -146,13 +164,14 @@ export function CartographierStep({
   product,
   missions,
   doc,
-  onOpenMission,
+  onEditMission,
   linking,
 }: {
   product: Product
   missions: Project[] | null
   doc: ConopsDocument | null
-  onOpenMission?: (missionId: string, target: boolean) => void
+  // Ouvre le sous-menu Diagramme ou Édition sur cette mission.
+  onEditMission?: (missionId: string, mode: MissionWorkspaceMode) => void
   // Section « Missions rattachées » (lier/délier), rendue en tête.
   linking: ReactNode
 }) {
@@ -174,10 +193,15 @@ export function CartographierStep({
           <section key={m.id} className="journey-mission" data-mission={m.id}>
             <header className="journey-mission-head">
               <h3>Mission « {m.name} »</h3>
-              {onOpenMission && (
-                <button type="button" onClick={() => onOpenMission(m.id, Boolean(t))}>
-                  Modifier la carte
-                </button>
+              {onEditMission && (
+                <span className="journey-mission-actions">
+                  <button type="button" onClick={() => onEditMission(m.id, 'diagram')}>
+                    Diagramme
+                  </button>
+                  <button type="button" onClick={() => onEditMission(m.id, 'edition')}>
+                    Édition
+                  </button>
+                </span>
               )}
             </header>
             <p className="journey-mission-summary">

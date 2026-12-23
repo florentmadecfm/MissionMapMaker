@@ -291,13 +291,29 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(scenarios.locator('[data-scenario="SCN-001"]').getByLabel('Titre du scénario')).toHaveValue('Commande à table')
     await expect(scenarios.locator('[data-scenario="SCN-001"]').getByLabel("Action de l'étape").nth(1)).toHaveAttribute('placeholder', 'Encaisser la note')
 
-    // Scénario sur la carte : « Voir sur la carte » ouvre le diagramme Cible
-    // de la mission avec SCN-001 surligné, lecture pas à pas, fiche
-    // d'activité, puis retour au parcours sur ce scénario.
-    await scenarios.locator('[data-scenario="SCN-001"]').getByRole('button', { name: 'Voir sur la carte' }).click()
+    // Scénario sur la carte, sans quitter l'étape : « Voir sur la carte »
+    // affiche le parcours de SCN-001 sous le scénario.
+    const scn1Card = scenarios.locator('article[data-scenario="SCN-001"]')
+    await scn1Card.getByRole('button', { name: 'Voir sur la carte' }).click()
+    const inlineMap = scn1Card.locator('[data-scenario-map="SCN-001"]')
+    await expect(inlineMap.locator('.react-flow__node-activity[data-id="t2"] .activity-card-scenario-steps')).toHaveText('2')
+    await scn1Card.getByRole('button', { name: 'Masquer la carte' }).click()
+    await expect(inlineMap).toHaveCount(0)
+
+    // Cartographier › Édition puis › Diagramme : la mission s'édite dans le
+    // parcours (sous-menus), sans le quitter ; sur le diagramme, sélecteur
+    // de scénario, lecture pas à pas, fiche d'activité, puis retour sur le
+    // scénario (« Ouvrir dans le CONOPS »).
+    await step('Cartographier')
+    const subnav = page.locator('.journey-subnav')
+    await subnav.getByRole('tab', { name: 'Édition' }).click()
+    await expect(page.locator('.journey-workspace .editor input[value="Encaisser la note"]')).toBeVisible()
+    await subnav.getByRole('tab', { name: 'Diagramme' }).click()
     const scenarioSelect = page.getByLabel('Scénario opérationnel affiché')
+    const scn1Id = await scenarioSelect.locator('option', { hasText: 'SCN-001' }).getAttribute('value')
+    await scenarioSelect.selectOption(scn1Id!)
     await expect(scenarioSelect.locator('option:checked')).toContainText('SCN-001')
-    const card = (id: string) => page.locator(`.react-flow__node-activity[data-id="${id}"]`)
+    const card = (id: string) => page.locator(`.journey-workspace .react-flow__node-activity[data-id="${id}"]`)
     await expect(card('t1').locator('.activity-card-scenario-steps')).toHaveText('1')
     await expect(card('t2').locator('.activity-card-scenario-steps')).toHaveText('2')
     await expect(card('t1').locator('.activity-card')).toHaveClass(/activity-card-scenario-current/)

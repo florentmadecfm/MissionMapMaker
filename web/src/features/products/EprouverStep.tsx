@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { ChallengeCategory, ChallengeStatus, ConopsChallenge, Product, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
+import { ScenarioMapFigure } from './ConopsScenarios'
 import {
   CHALLENGE_CATEGORY_LABEL,
   CHALLENGE_STATUS_LABEL,
@@ -34,15 +35,15 @@ export function EprouverStep({
   missions,
   onChange,
   readOnly,
-  onShowScenarioOnMap,
 }: {
   product: Product
   missions: Project[] | null
   onChange: (product: Product) => void
   readOnly: boolean
-  onShowScenarioOnMap?: (missionId: string, scenarioId: string) => void
 }) {
   const scenarios = retainedScenarios(product.conops)
+  // Carte d'un scénario affichée sur place (on reste dans l'étape).
+  const [mapId, setMapId] = useState<string | null>(null)
   return (
     <div className="journey-step-body eprouver">
       {missions && <ChallengesPanel product={product} missions={missions} onChange={onChange} readOnly={readOnly} />}
@@ -56,18 +57,21 @@ export function EprouverStep({
             {scenarios.map((sc) => {
               const mission = missions?.find((m) => m.id === sc.missionId)
               return (
-                <li key={sc.id}>
-                  <span>
-                    <strong>{sc.code}</strong> {sc.title?.trim() || '(sans titre)'}
-                    {mission ? ` — mission « ${mission.name} »` : ''}
-                  </span>
-                  {onShowScenarioOnMap && mission?.target && (
-                    <div className="item-list-actions">
-                      <button type="button" onClick={() => onShowScenarioOnMap(mission.id, sc.id)}>
-                        Voir sur la carte
-                      </button>
-                    </div>
-                  )}
+                <li key={sc.id} className="eprouver-scenario">
+                  <div className="eprouver-scenario-row">
+                    <span>
+                      <strong>{sc.code}</strong> {sc.title?.trim() || '(sans titre)'}
+                      {mission ? ` — mission « ${mission.name} »` : ''}
+                    </span>
+                    {mission?.target && (
+                      <div className="item-list-actions">
+                        <button type="button" aria-expanded={mapId === sc.id} onClick={() => setMapId(mapId === sc.id ? null : sc.id)}>
+                          {mapId === sc.id ? 'Masquer la carte' : 'Voir sur la carte'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {mapId === sc.id && mission && <ScenarioMapFigure scenario={sc} mission={mission} product={product} />}
                 </li>
               )
             })}
