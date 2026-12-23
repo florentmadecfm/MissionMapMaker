@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2 } from 'lucide-react'
+import { Maximize2, MoreHorizontal } from 'lucide-react'
 import { api } from '../../api/client'
 import type { Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
 import { rebaseOnGeneration, useSpecGeneration } from './specGeneration'
@@ -12,7 +12,7 @@ import { VisionRefinementModal } from './VisionRefinementModal'
 import { ProductVersionsEditor } from './ProductVersionsEditor'
 import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
-import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, statedHypotheses } from './conops'
+import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
 import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type CartoMode, type MissionWorkspace } from './ProductJourney'
 import type { SpecVVItemKind } from './traceability'
@@ -21,6 +21,9 @@ import { RevealedNeeds } from './RevealedNeeds'
 import { CadragePanel } from './CadragePanel'
 import { versionUsage } from './productVersions'
 import { clearVersionInMissions, loadMissions } from './versionMissions'
+import { HeaderMenu } from '../project-shell/HeaderMenu'
+
+const ALERT_STEPS: JourneyStep[] = ['cadrer', 'eprouver', 'rediger']
 
 // Étape du parcours CONOPS du produit (journey.ts) — remplace les anciens
 // onglets Stratégie / Spécification et VV / CONOPS.
@@ -117,6 +120,14 @@ export function ProductsScreen({
   // depuis l'onglet Spécifications d'une mission, ProductSpecVVPanel.tsx)
   // — 'strategie' par défaut, le cas d'usage le plus courant.
   const [productTab, setProductTab] = useState<ProductTab>('cadrer')
+  // Sous-onglets de l'étape Cadrer : le cadrage du CONOPS (problème,
+  // périmètre, hypothèses, risques) et la stratégie produit (vision,
+  // différenciateurs, piliers, versions, KPI). La visite guidée montre la
+  // stratégie (KPI).
+  const [cadrerTab, setCadrerTab] = useState<'cadrage' | 'strategie'>(demoMissionProjects ? 'strategie' : 'cadrage')
+  useEffect(() => {
+    if (demoMissionProjects) setCadrerTab('strategie')
+  }, [demoMissionProjects])
   // Sous-menu de l'étape Cartographier : vue d'ensemble des missions, ou
   // diagramme / édition d'une mission sans quitter le parcours.
   const [cartoMode, setCartoMode] = useState<CartoMode>('map')
@@ -691,28 +702,55 @@ export function ProductsScreen({
     </>
   ) : null
 
+  // En-tête commun du parcours, sur une ligne : le nom du produit en titre
+  // (éditable), « Changer de produit… » (sélecteur compact, simple action
+  // de navigation : il ne répète pas le nom affiché), « + Nouveau
+  // produit », et le reste (Supprimer) dans le menu « ⋯ ».
+  const fallen = draft ? fallenAlert(draft) : null
   return (
     <div className="products-screen">
       <div className="products-header">
+        {draft ? (
+          <input
+            className="product-name-input"
+            aria-label="Nom du produit"
+            value={draft.name}
+            onChange={(e) => setDraftDirty({ ...draft, name: e.target.value })}
+            placeholder="Nom du produit"
+          />
+        ) : (
+          <span className="products-header-spacer" />
+        )}
         <select
           className="products-select"
-          value={selectedId ?? ''}
-          onChange={(e) => setSelectedId(e.target.value || null)}
+          aria-label="Changer de produit"
+          value=""
+          onChange={(e) => e.target.value && setSelectedId(e.target.value)}
           disabled={products.length === 0}
         >
-          {products.length === 0 ? (
-            <option value="">— aucun produit —</option>
-          ) : (
-            products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))
-          )}
+          <option value="" disabled>
+            {products.length === 0 ? '— aucun produit —' : 'Changer de produit…'}
+          </option>
+          {products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
         </select>
         <button type="button" onClick={() => setCreatingOpen((v) => !v)}>
           + Nouveau produit
         </button>
+        {draft && (
+          <HeaderMenu
+            trigger={<MoreHorizontal size={18} aria-hidden="true" />}
+            triggerClassName="header-menu-trigger product-more-trigger"
+            triggerLabel="Autres actions sur le produit"
+          >
+            <button type="button" className="danger-item" onClick={() => handleDelete(draft.id, draft.name)}>
+              Supprimer le produit…
+            </button>
+          </HeaderMenu>
+        )}
       </div>
       {creatingOpen && (
         <div className="new-product">
@@ -733,17 +771,6 @@ export function ProductsScreen({
 
       {draft && (
         <>
-          <div className="actor-missions-header">
-            <input
-              className="product-name-input"
-              value={draft.name}
-              onChange={(e) => setDraftDirty({ ...draft, name: e.target.value })}
-              placeholder="Nom du produit"
-            />
-            <button type="button" className="danger" onClick={() => handleDelete(draft.id, draft.name)}>
-              Supprimer
-            </button>
-          </div>
           {draft.name.trim() === '' && <p className="error">Le nom du produit ne peut pas être vide.</p>}
 
           <JourneyNav
@@ -773,11 +800,15 @@ export function ProductsScreen({
               ),
             }}
             tags={draft.conops.snapshots.map((s, i) => s.versionName?.trim() || `V${i + 1}`)}
+            alerts={fallen ? { cadrer: fallen } : undefined}
           />
           <StepIntro step={productTab} />
-          {fallenAlert(draft) && (
+          {/* Hypothèse tombée : en entier là où elle se traite (Cadrer),
+              s'éprouve (Éprouver) et se lit (Rédiger) ; ailleurs, une
+              pastille rouge sur le nœud 1 du parcours suffit. */}
+          {fallen && ALERT_STEPS.includes(productTab) && (
             <p className="conops-alert journey-alert" role="alert">
-              ⚠ {fallenAlert(draft)}{' '}
+              ⚠ {fallen}{' '}
               {productTab !== 'cadrer' && (
                 <button type="button" className="conops-edit-link" onClick={() => setProductTab('cadrer')}>
                   Voir les hypothèses — étape 1. Cadrer
@@ -855,10 +886,9 @@ export function ProductsScreen({
           )}
 
           {productTab === 'exiger' && (
-            <RevealedNeeds product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
-          )}
-          {productTab === 'exiger' && (
             <ProductSpecVVPanel
+              needs={<RevealedNeeds product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />}
+              needsPending={revealedNeeds(draft).filter((n) => !n.spec).length}
               product={draft}
               onChange={setDraftDirty}
               linkedMissions={linkedMissions}
@@ -871,9 +901,20 @@ export function ProductsScreen({
           )}
 
           {productTab === 'cadrer' && (
-            <>
-          <CadragePanel product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
-          <section className="actor-mission-section">
+            <div className="journey-subnav" role="tablist" aria-label="Cadrer">
+              {(['cadrage', 'strategie'] as const).map((t) => (
+                <button key={t} type="button" role="tab" aria-selected={cadrerTab === t} className={cadrerTab === t ? 'active' : ''} onClick={() => setCadrerTab(t)}>
+                  {t === 'cadrage' ? 'Cadrage du CONOPS' : 'Stratégie produit'}
+                </button>
+              ))}
+            </div>
+          )}
+          {productTab === 'cadrer' && cadrerTab === 'cadrage' && (
+            <CadragePanel product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
+          )}
+          {productTab === 'cadrer' && cadrerTab === 'strategie' && (
+            <div className="strategy-grid">
+          <section className="actor-mission-section strategy-full">
             <h3>Vision</h3>
             <textarea
               rows={3}
@@ -946,7 +987,7 @@ export function ProductsScreen({
             </div>
           </section>
 
-          <section className="actor-mission-section">
+          <section className="actor-mission-section strategy-full">
             <h3>Versions du produit</h3>
             <p className="product-versions-hint">
               Dans l'ordre de livraison. Chaque activité Cible des missions rattachées indique à partir de quelle version
@@ -968,7 +1009,7 @@ export function ProductsScreen({
             />
           </section>
 
-          <section className="actor-mission-section">
+          <section className="actor-mission-section strategy-full">
             <div className="kpi-section-header">
               <h3>KPI</h3>
               <div className="kpi-section-header-actions">
@@ -1112,8 +1153,7 @@ export function ProductsScreen({
               </button>
             </div>
           </section>
-
-            </>
+            </div>
           )}
 
           <StepFooter step={productTab} onSelect={setProductTab} />

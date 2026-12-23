@@ -45,11 +45,21 @@ interface Props {
   // Crée une version du produit depuis le tableau (voir
   // ProjectShell.createProductVersion) — absent : pas de création ici.
   onCreateProductVersion?: (name: string) => Promise<ProductVersion>
+  // false : le nom de la mission est déjà éditable dans le titre de
+  // l'écran Mission (ProjectShell) — un seul endroit pour le saisir.
+  showName?: boolean
 }
 
 // Sauvegarde automatique (ProjectShell.tsx) : cet onglet ne persiste plus
 // lui-même, il se contente de remonter chaque changement via onChange.
-export function ProjectEditor({ project, onChange, product, showProductVersion = false, onCreateProductVersion }: Props) {
+export function ProjectEditor({
+  project,
+  onChange,
+  product,
+  showProductVersion = false,
+  onCreateProductVersion,
+  showName = true,
+}: Props) {
   const versionColumn = showProductVersion && !!product
   const [actorFilter, setActorFilter] = useState('')
   const [phaseFilter, setPhaseFilter] = useState('')
@@ -308,13 +318,16 @@ export function ProjectEditor({ project, onChange, product, showProductVersion =
 
   return (
     <div className="editor">
-      <header className="editor-header">
-        <input
-          className="project-name"
-          value={project.name}
-          onChange={(e) => onChange({ ...project, name: e.target.value })}
-        />
-      </header>
+      {showName && (
+        <header className="editor-header">
+          <input
+            className="project-name"
+            aria-label="Nom de la mission"
+            value={project.name}
+            onChange={(e) => onChange({ ...project, name: e.target.value })}
+          />
+        </header>
+      )}
 
       <section>
         <h2>Personas</h2>

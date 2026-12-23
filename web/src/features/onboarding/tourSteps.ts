@@ -74,7 +74,9 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Décrivez, l’IA cartographie',
     body: 'Décrivez votre mission en langage naturel ici : personas, phases, activités et interactions sont proposés automatiquement, prêts à ajuster.',
     target: '.nl-input',
-    tab: 'generer',
+    // Panneau de génération en tête de l'Édition (ouvert par la visite :
+    // voir generateOpen dans ProjectShell).
+    tab: 'edition',
   },
   {
     icon: Workflow,

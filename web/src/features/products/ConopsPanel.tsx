@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { ConopsDecision, Product, ProductConops, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
@@ -13,9 +13,10 @@ import {
   snapshotLabel,
   type ConopsBlock,
   type ConopsDocument,
+  type ConopsSection,
 } from './conops'
 import { ConopsMapOrTable } from './ConopsMapOrTable'
-import { conopsReadiness, stepDef, type JourneyStep } from './journey'
+import { CHECK_STEP, conopsReadiness, JOURNEY_STEPS, stepDef, type JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
 
 interface Props {
@@ -40,6 +41,31 @@ const CADRAGE_FIELDS = new Set<string>(['problem', 'exclusions', 'limitations', 
 
 const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 
+// Étape 5 en deux modes (refonte ergonomique) : « Aperçu » — le document
+// en lecture, une section à la fois (ou le document entier), choisie dans
+// le sommaire ; « À compléter » — seulement ce qui se saisit ici (ce que
+// les missions ne disent pas : environnement, soutien, décisions,
+// validation). Choix mémorisé pour ce navigateur (confort de lecture).
+type RedigeMode = 'preview' | 'complete'
+interface RedigeView {
+  mode: RedigeMode
+  // Section affichée en aperçu, ou 'all' (document entier).
+  section: string
+}
+const VIEW_KEY = 'mmm-redige-view'
+function loadView(): RedigeView {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '') as Partial<RedigeView>
+    return { mode: v.mode === 'complete' ? 'complete' : 'preview', section: typeof v.section === 'string' ? v.section : 'mission' }
+  } catch {
+    return { mode: 'preview', section: 'mission' }
+  }
+}
+
+// Ce qui se saisit dans le document même (le reste vient des étapes).
+const EDITABLE_FIELDS = new Set<string>(['places', 'regulations', 'safety', 'deployment', 'training', 'maintenance', 'retirement', 'validatedBy', 'validatedAt'])
+const isEditableBlock = (b: ConopsBlock) => (b.kind === 'field' && EDITABLE_FIELDS.has(b.field)) || b.kind === 'decisions' || b.kind === 'snapshots'
+
 // Onglet « CONOPS » du produit : le document assemblé depuis les missions
 // liées (conops.ts), avec en place les champs que les missions ne disent
 // pas, une liste de vérification des bonnes pratiques et l'export Word.
@@ -53,6 +79,16 @@ export function ConopsPanel({
   readOnly = false,
 }: Props) {
   const [exportError, setExportError] = useState<string | null>(null)
+  const [view, setViewState] = useState<RedigeView>(loadView)
+  const setView = (patch: Partial<RedigeView>) => {
+    const next = { ...view, ...patch }
+    setViewState(next)
+    try {
+      localStorage.setItem(VIEW_KEY, JSON.stringify(next))
+    } catch {
+      // Stockage indisponible : le choix vaut pour cette page.
+    }
+  }
   const [exporting, setExporting] = useState(false)
   const doc = useMemo(() => (missions ? buildConops(product, missions) : null), [product, missions])
   // Le Word (et la version validée figée) : même contenu rédigé en texte,
@@ -150,6 +186,22 @@ export function ConopsPanel({
               <span>{b.label}</span>
               {conops[b.field]?.trim() ? <p>{conops[b.field]}</p> : <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>}
               {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
+            </div>
+          )
+        if (view.mode === 'preview')
+          return (
+            <div key={key} className="conops-field conops-readonly">
+              <span>{b.label}</span>
+              {conops[b.field]?.trim() ? (
+                <p>{b.inputType === 'date' ? new Date(conops[b.field]!).toLocaleDateString('fr-FR') : conops[b.field]}</p>
+              ) : (
+                <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>
+              )}
+              {!readOnly && (
+                <button type="button" className="conops-edit-link" onClick={() => setView({ mode: 'complete' })}>
+                  Compléter — mode « À compléter »
+                </button>
+              )}
             </div>
           )
         return (
@@ -256,8 +308,26 @@ export function ConopsPanel({
     }
   }
 
+  const sectionTodo = (section: ConopsSection) =>
+    section.blocks.filter(
+      (b) => b.kind === 'missing' || b.kind === 'alert' || (b.kind === 'field' && !conops[b.field]?.trim()) || (b.kind === 'listField' && (conops[b.field] ?? []).length === 0),
+    ).length
+  const editableSections = doc.sections.filter((s) => s.blocks.some(isEditableBlock))
+  const shownSections = view.section === 'all' ? doc.sections : doc.sections.filter((s) => s.id === view.section).slice(0, 1)
+  const current = shownSections.length === 1 && view.section !== 'all' ? doc.sections.findIndex((s) => s.id === shownSections[0].id) : -1
+  const sectionCard = (section: ConopsSection, blocks: ConopsBlock[], extra?: ReactNode) => (
+    <section key={section.id} className="conops-section" data-section={section.id}>
+      <h3>
+        {/^[A-Z]$/.test(section.number) ? `Annexe ${section.number}` : section.number}. {section.title}
+      </h3>
+      <p className="conops-purpose">{section.purpose}</p>
+      {blocks.map((b, i) => renderBlock(b, `${section.id}-${i}`))}
+      {extra}
+    </section>
+  )
+
   return (
-    <div className="conops">
+    <div className="conops redige">
       <div className="conops-header">
         <div>
           <h3>{doc.title}</h3>
@@ -266,19 +336,33 @@ export function ConopsPanel({
             {refreshing ? 'Mise à jour depuis les missions…' : 'À jour des missions et du produit : chaque modification s’y reflète.'}
           </p>
         </div>
-        <button
-          type="button"
-          disabled={exporting}
-          onClick={() => {
-            setExporting(true)
-            setExportError(null)
-            exportConopsToWord(documentDoc ?? doc, conops, '', missions ? { product, missions } : undefined)
-              .catch((e) => setExportError(String(e)))
-              .finally(() => setExporting(false))
-          }}
-        >
-          {exporting ? 'Export en cours (cartes des missions)…' : 'Exporter le CONOPS (Word)'}
-        </button>
+        <div className="conops-header-actions">
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={exporting}
+            onClick={() => {
+              setExporting(true)
+              setExportError(null)
+              exportConopsToWord(documentDoc ?? doc, conops, '', missions ? { product, missions } : undefined)
+                .catch((e) => setExportError(String(e)))
+                .finally(() => setExporting(false))
+            }}
+          >
+            {exporting ? 'Export en cours (cartes des missions)…' : 'Exporter le CONOPS (Word)'}
+          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                setView({ mode: 'complete' })
+                window.setTimeout(() => document.querySelector('[data-section="validation"]')?.scrollIntoView({ block: 'start' }), 0)
+              }}
+            >
+              Valider et figer…
+            </button>
+          )}
+        </div>
       </div>
       {exportError && <p className="error">{exportError}</p>}
 
@@ -307,32 +391,122 @@ export function ConopsPanel({
         </div>
       )}
 
-      <section className="conops-checklist" aria-label="Liste de vérification du CONOPS">
-        <h4>
-          Bonnes pratiques : {done}/{checks.length}
-        </h4>
-        <ul>
-          {checks.map((c) => (
-            <li key={c.id} className={c.ok ? 'ok' : 'todo'}>
-              <span aria-hidden="true">{c.ok ? '✓' : '○'}</span> {c.label}
-              {!c.ok && <span className="conops-hint"> — {c.hint}</span>}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <details className="conops-checklist" aria-label="Liste de vérification du CONOPS">
+        <summary>
+          <h4>
+            Bonnes pratiques : {done}/{checks.length}
+          </h4>
+          <span className="conops-hint">par étape du parcours — cliquer pour le détail</span>
+        </summary>
+        <div className="checklist-groups">
+          {JOURNEY_STEPS.map((st) => {
+            const items = checks.filter((c) => (CHECK_STEP[c.id] ?? 'rediger') === st.id)
+            if (items.length === 0) return null
+            return (
+              <div key={st.id} className="checklist-group">
+                <h5>
+                  {st.number}. {st.label}{' '}
+                  <small>
+                    {items.filter((c) => c.ok).length}/{items.length}
+                  </small>
+                </h5>
+                <ul>
+                  {items.map((c) => (
+                    <li key={c.id} className={c.ok ? 'ok' : 'todo'}>
+                      <span aria-hidden="true">{c.ok ? '✓' : '○'}</span> {c.label}
+                      {!c.ok && <span className="conops-hint"> — {c.hint}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
+        </div>
+      </details>
 
-      {doc.sections.map((section) => (
-        <section key={section.id} className="conops-section" data-section={section.id}>
-          <h3>
-            {section.number}. {section.title}
-          </h3>
-          <p className="conops-purpose">{section.purpose}</p>
-          {section.blocks.map((b, i) => renderBlock(b, `${section.id}-${i}`))}
-        </section>
-      ))}
+      <div className="redige-layout">
+        <nav className="redige-toc" aria-label="Sommaire du CONOPS">
+          <div className="variant-switch" role="radiogroup" aria-label="Mode de l’étape Rédiger">
+            <button type="button" role="radio" aria-checked={view.mode === 'preview'} className={view.mode === 'preview' ? 'active' : ''} onClick={() => setView({ mode: 'preview' })}>
+              Aperçu
+            </button>
+            <button type="button" role="radio" aria-checked={view.mode === 'complete'} className={view.mode === 'complete' ? 'active' : ''} onClick={() => setView({ mode: 'complete' })}>
+              À compléter
+            </button>
+          </div>
+          {view.mode === 'preview' ? (
+            <ol>
+              <li>
+                <button type="button" className={view.section === 'all' ? 'active' : ''} onClick={() => setView({ section: 'all' })}>
+                  Document entier
+                </button>
+              </li>
+              {doc.sections.map((s) => {
+                const todo = sectionTodo(s)
+                return (
+                  <li key={s.id}>
+                    <button type="button" data-toc={s.id} className={view.section === s.id ? 'active' : ''} onClick={() => setView({ section: s.id })}>
+                      <span className="toc-title">
+                        {s.number}. {s.title}
+                      </span>
+                      <span className={todo > 0 ? 'toc-todo' : 'toc-ok'} title={todo > 0 ? `${todo} élément(s) à compléter` : 'Complète'}>
+                        {todo > 0 ? todo : '✓'}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+          ) : (
+            <p className="conops-hint">
+              Seulement ce qui se saisit ici — ce que les missions ne disent pas. Le reste se modifie dans son étape (lien « Modifier » dans l’aperçu).
+            </p>
+          )}
+        </nav>
+
+        <div className="redige-body">
+          {view.mode === 'preview' ? (
+            <>
+              {shownSections.map((section) =>
+                sectionCard(
+                  section,
+                  // L'aperçu ne fige pas : les versions validées se gèrent en
+                  // mode « À compléter ».
+                  section.blocks.filter((b) => b.kind !== 'snapshots'),
+                ),
+              )}
+              {current >= 0 && (
+                <div className="redige-pager">
+                  {current > 0 ? (
+                    <button type="button" onClick={() => setView({ section: doc.sections[current - 1].id })}>
+                      ← {doc.sections[current - 1].number}. {doc.sections[current - 1].title}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  {current < doc.sections.length - 1 && (
+                    <button type="button" onClick={() => setView({ section: doc.sections[current + 1].id })}>
+                      {doc.sections[current + 1].number}. {doc.sections[current + 1].title} →
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            editableSections.map((section) =>
+              sectionCard(
+                section,
+                // Un sous-titre n'est gardé que s'il introduit un champ à saisir.
+                section.blocks.filter((b, i, all) => isEditableBlock(b) || (b.kind === 'heading' && all[i + 1] !== undefined && isEditableBlock(all[i + 1]))),
+              ),
+            )
+          )}
+        </div>
+      </div>
     </div>
   )
 }
+
 
 // Annexe C : figer le CONOPS validé pour une version du produit, voir si
 // le document vivant a changé depuis, réexporter une version figée.

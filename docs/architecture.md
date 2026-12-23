@@ -260,9 +260,12 @@ Un produit = un CONOPS = un parcours en 6 étapes (`journey.ts`,
 `ProductJourney.tsx`), à la place des anciens onglets Stratégie /
 Spécification et VV / CONOPS :
 
-1. **Cadrer** — stratégie (vision, piliers, KPI, versions) et cadrage du
-   CONOPS (problème, exclusions, limitations, hypothèses qualifiées,
-   risques : `CadragePanel`) ;
+1. **Cadrer** — deux sous-onglets : « Cadrage du CONOPS » (`CadragePanel` :
+   indicateurs, problème, exclusions et limitations côte à côte,
+   hypothèses en tableau — état modifiable sur place — avec une fiche par
+   hypothèse, autres risques) et « Stratégie produit » (vision,
+   différenciateurs et piliers côte à côte, versions, KPI ; ouvert d'office
+   pendant la visite guidée) ;
 2. **Cartographier** — missions rattachées, et pour chacune ses cartes
    Actuel et Cible (tableau ou diagramme) ; on les modifie dans la mission ;
 3. **Scénariser** — scénarios opérationnels (éditeur unique côté produit,
@@ -280,14 +283,24 @@ CONOPS figés en tags de version sur « Rédiger », le nombre d'éléments
 produits sous chaque étape (pas de branches : une seule lecture, de
 gauche à droite).
 
+En-tête commun du parcours, sur une ligne : le nom du produit en titre
+(éditable, `.product-name-input`), « Changer de produit… »
+(`.products-select`, sélecteur compact qui ne répète pas le nom affiché),
+« + Nouveau produit » et le menu « ⋯ » (Supprimer le produit…). Sous le
+parcours, la question de l'étape tient sur une ligne discrète
+(`StepIntro`).
+
 **Hypothèses qualifiées** (`ProductConops.hypotheses`, étape 1) : énoncé,
 risque si elle est fausse, moyen de vérification, état (à vérifier /
 vérifiée / tombée) et scénario de rechange (`scenarioId`, lien tolérant ;
 le lien vit côté hypothèse, source unique). Les anciennes hypothèses en
 texte libre (`assumptions`) sont reprises à la lecture (`migrateHypotheses`,
 client.ts) en HYP-001… « à vérifier ». Une hypothèse **tombée** affiche une
-alerte sur tout le parcours et au §8 (`fallenAlert`) : le CONOPS est à
-réviser, en partant du scénario de rechange. `limitations` (§1) dit ce que
+alerte (`fallenAlert`) en entier là où elle se traite, s'éprouve et se lit
+(Cadrer, Éprouver, Rédiger — et au §8 du document), et ailleurs une
+pastille rouge sur le nœud 1 du parcours, le texte en infobulle
+(`JourneyNav`, prop `alerts`) : le CONOPS est à réviser, en partant du
+scénario de rechange. `limitations` (§1) dit ce que
 le concept subit ou s'interdit.
 
 **Fiche de scénario** (étape 3) : famille d'un CONOPS système (`kind` :
@@ -328,13 +341,28 @@ périmètre, limitations et hypothèses (l'alerte « hypothèse tombée » ouvre
 le §1), §6 fiches de scénario retenues, §8 impacts et risques (dont ceux
 acceptés à la revue), annexes A journal des décisions, B options écartées
 (scénarios et objections, avec leur raison), C validation et versions
-figées. Le
+figées. L'étape a
+deux modes (`ConopsPanel`, choix mémorisé) : « Aperçu » — le document en
+lecture, une section à la fois ou le document entier, choisie dans un
+sommaire latéral qui donne l'état de chaque section (✓ ou nombre
+d'éléments à compléter) — et « À compléter » — seulement ce qui se saisit
+ici (environnement, soutien, décisions, validation et versions figées ;
+« Valider et figer… » y mène). Les bonnes pratiques sont groupées par
+étape, repliées. Le
 bandeau « Prêt à valider » (`conopsReadiness`, journey.ts) dit si toutes
 les bonnes pratiques sont tenues (hors la validation elle-même), sinon ce
 qui reste à reprendre, par étape, avec un lien vers elle — sans rien
 bloquer.
 
-**Exiger et essayer** (étape 6) : « Besoins révélés par les scénarios »
+**Exiger et essayer** (étape 6) : cinq tuiles d'état (exigences et
+approuvées, User Stories, tests, exigences testées k/n, besoins à
+traduire), puis des sous-onglets — « Besoins → exigences (n) »,
+Spécifications, User Stories, Tests V&V et « Export et Robot Framework »
+(export Excel et dossier Robot Framework, rangés hors du chemin courant :
+on y vient une fois les exigences écrites). Le volet Besoins et le volet
+Export sont propres à l'étape (`pane` dans `ProductSpecVVPanel`) et se
+referment quand la visite guidée ou un lien de traçabilité impose un
+sous-onglet. « Besoins révélés par les scénarios »
 (`RevealedNeeds.tsx`, `revealedNeeds`) liste les besoins des scénarios
 retenus ; « Créer la SSS » (`specFromNeed`) ajoute un besoin partie
 prenante en brouillon (texte du besoin, justification = le scénario), le
@@ -362,4 +390,17 @@ la carte ») et en Éprouver (« Voir sur la carte »), le parcours du
 scénario s'affiche sur la carte Cible, sur place (`ScenarioMapFigure`,
 lecture seule) ; dans l'onglet Édition d'une mission, il ouvre toujours le
 diagramme de la mission.
+
+**Écran Mission** (hors parcours) : le nom de la mission en titre — seul
+champ de renommage de l'écran (l'Édition ne le répète pas : `showName`
+de `ProjectEditor` ; il reste dans l'Édition du parcours, sans titre) —,
+puis les onglets Édition, Diagramme, Vue par persona, Spécifications et VV
+(Édition avant Diagramme : demande utilisateur antérieure, conservée).
+« Générer (langage naturel) » n'est plus un onglet mais une action, à
+droite des onglets : elle ouvre le panneau de génération (texte ou PDF,
+`NlInput`) en tête de l'Édition, où l'ébauche se relit ; le panneau se
+referme après une génération réussie. Onglet d'arrivée : le Diagramme si
+la mission a du contenu, sinon l'Édition avec le panneau ouvert
+(`isEmptyMission`, `generateOpen` dans `ProjectShell`). La bascule
+Actuel / Cible est la même barre (`variantRow`) que dans Cartographier.
 

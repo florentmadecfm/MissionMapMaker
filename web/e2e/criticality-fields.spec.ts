@@ -14,7 +14,7 @@ test('Édition précède Diagramme dans la barre d\'onglets', async ({ page }) =
     await openMission(page, missionName)
     const tabTexts = await page.locator('.tabs button').allTextContents()
     const editionIndex = tabTexts.indexOf('Édition')
-    const diagrammeIndex = tabTexts.indexOf('Diagramme de processus')
+    const diagrammeIndex = tabTexts.indexOf('Diagramme')
     expect(editionIndex).toBeGreaterThanOrEqual(0)
     expect(diagrammeIndex).toBeGreaterThan(editionIndex)
   } finally {
@@ -67,7 +67,7 @@ test('criticité (phase) et durée/satisfaction/criticité (activité) : éditio
     // Affichage visuel dans le diagramme : badge de criticité sur l'en-tête
     // de phase ET sur la carte d'activité, texte de durée + emoji de
     // satisfaction sur la carte.
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow')
 
     const phaseHeader = page.locator('.phase-header', { hasText: 'Accueil' })

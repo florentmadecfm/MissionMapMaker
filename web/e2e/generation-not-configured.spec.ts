@@ -26,7 +26,7 @@ test('génération sans clé API configurée affiche le message "non configuré"
   try {
     await openMission(page, missionName)
     await page.getByRole('button', { name: 'Générer (langage naturel)' }).click()
-    await page.locator('textarea').fill('Le fonctionnement d\'un restaurant : le client entre, commande, mange, paie.')
+    await page.locator('.nl-input textarea').fill('Le fonctionnement d\'un restaurant : le client entre, commande, mange, paie.')
     await page.getByRole('button', { name: 'Générer', exact: true }).click()
 
     await expect(page.getByText(/Génération indisponible : aucune clé API n'est configurée/)).toBeVisible({ timeout: 10000 })
