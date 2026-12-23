@@ -107,6 +107,7 @@ test('angle Missions → Produit : "Valeur des missions" liste les missions cont
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
+    await page.getByRole('tab', { name: 'Stratégie produit' }).click()
     await page.getByText('Valeur des missions').click()
     await page.waitForTimeout(1000)
 

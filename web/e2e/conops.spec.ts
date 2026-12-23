@@ -149,6 +149,9 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(conops.locator('.conops-not-ready')).toContainText('Pas encore prêt à valider')
     await expect(conops.locator('.conops-not-ready').getByRole('button', { name: /^4\. Éprouver/ })).toBeVisible()
     await step('Cadrer')
+    // Vue d'ensemble du cadrage : l'hypothèse est une ligne du tableau, son
+    // état se change sur place.
+    await expect(cadrage.locator('.scenario-indicator').filter({ has: page.locator('.scenario-indicator-label', { hasText: /^Hypothèses$/ }) })).toContainText('1 tombée')
     await hyp.getByLabel('État de HYP-001').selectOption('verified')
     await expect(page.locator('.journey-alert')).toHaveCount(0)
     await expect.poll(async () => (await apiGetProduct(product.id)).conops.hypotheses?.[0]?.status, { timeout: 5000 }).toBe('verified')

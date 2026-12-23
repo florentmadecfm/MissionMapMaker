@@ -260,9 +260,12 @@ Un produit = un CONOPS = un parcours en 6 étapes (`journey.ts`,
 `ProductJourney.tsx`), à la place des anciens onglets Stratégie /
 Spécification et VV / CONOPS :
 
-1. **Cadrer** — stratégie (vision, piliers, KPI, versions) et cadrage du
-   CONOPS (problème, exclusions, limitations, hypothèses qualifiées,
-   risques : `CadragePanel`) ;
+1. **Cadrer** — deux sous-onglets : « Cadrage du CONOPS » (`CadragePanel` :
+   indicateurs, problème, exclusions et limitations côte à côte,
+   hypothèses en tableau — état modifiable sur place — avec une fiche par
+   hypothèse, autres risques) et « Stratégie produit » (vision,
+   différenciateurs et piliers côte à côte, versions, KPI ; ouvert d'office
+   pendant la visite guidée) ;
 2. **Cartographier** — missions rattachées, et pour chacune ses cartes
    Actuel et Cible (tableau ou diagramme) ; on les modifie dans la mission ;
 3. **Scénariser** — scénarios opérationnels (éditeur unique côté produit,

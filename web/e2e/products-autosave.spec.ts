@@ -13,6 +13,7 @@ test('un différenciateur ajouté survit à un rechargement sans cliquer "Enregi
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
+    await page.getByRole('tab', { name: 'Stratégie produit' }).click()
 
     await page.locator('input[placeholder="Nouveau différenciateur"]').fill('Lien direct KPI ↔ diagramme')
     await page.getByRole('button', { name: 'Ajouter', exact: true }).first().click()
@@ -27,6 +28,7 @@ test('un différenciateur ajouté survit à un rechargement sans cliquer "Enregi
     await page.waitForSelector('.sidebar-products', { timeout: 10000 })
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
+    await page.getByRole('tab', { name: 'Stratégie produit' }).click()
 
     await expect(page.getByText('Lien direct KPI ↔ diagramme')).toBeVisible()
   } finally {

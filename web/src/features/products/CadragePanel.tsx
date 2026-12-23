@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import type { ConopsHypothesis, HypothesisStatus, Product, ProductConops } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
-import { HYPOTHESIS_STATUS_LABEL, hypothesisStatus, newHypothesis } from './conops'
+import { HYPOTHESIS_STATUS_LABEL, hypothesisStatus, newHypothesis, statedHypotheses } from './conops'
 
 interface Props {
   product: Product
@@ -11,149 +12,288 @@ interface Props {
 
 const STATUSES: HypothesisStatus[] = ['to_check', 'verified', 'fallen']
 
-// Étape 1 — Cadrer : ce que le CONOPS tient pour vrai et ce qu'il
-// s'interdit (problème à résoudre, exclusions, limitations, hypothèses
-// qualifiées, risques), saisi ici et nulle part ailleurs — le document
-// (étape 5) le reprend en lecture.
+// Étape 1 — Cadrer › Cadrage du CONOPS (refonte ergonomique) : une vue
+// d'ensemble — indicateurs, problème, périmètre (exclusions, limitations),
+// hypothèses en tableau (état modifiable sur place), risques — puis la
+// fiche d'une hypothèse (énoncé, risque, vérification, scénario de
+// rechange). Saisi ici et nulle part ailleurs : le document (étape 5) le
+// reprend en lecture.
 export function CadragePanel({ product, onChange, readOnly = false }: Props) {
+  const [openId, setOpenId] = useState<string | null>(null)
   const conops = product.conops
   const update = (patch: Partial<ProductConops>) => onChange({ ...product, conops: { ...conops, ...patch } })
   const updateHypothesis = (id: string, patch: Partial<ConopsHypothesis>) =>
     update({ hypotheses: conops.hypotheses.map((h) => (h.id === id ? { ...h, ...patch } : h)) })
+  const scenarioCode = (id?: string) => conops.scenarios.find((sc) => sc.id === id)?.code
+
+  const open = openId ? conops.hypotheses.find((h) => h.id === openId) : undefined
+  if (open) {
+    return (
+      <div className="cadrage conops">
+        <HypothesisPage
+          h={open}
+          product={product}
+          readOnly={readOnly}
+          onBack={() => setOpenId(null)}
+          onChange={(patch) => updateHypothesis(open.id, patch)}
+          onDelete={() => {
+            update({ hypotheses: conops.hypotheses.filter((x) => x.id !== open.id) })
+            setOpenId(null)
+          }}
+        />
+      </div>
+    )
+  }
+
+  const stated = statedHypotheses(conops)
+  const verified = stated.filter((h) => hypothesisStatus(h) === 'verified').length
+  const fallen = stated.filter((h) => hypothesisStatus(h) === 'fallen').length
+  const risks = conops.risks.length + stated.filter((h) => h.risk?.trim()).length
   return (
-    <section className="actor-mission-section cadrage conops">
-      <h3>Cadrage du CONOPS</h3>
-      <label className="conops-field">
-        <span>Problème à résoudre</span>
+    <div className="cadrage conops cadrage-overview">
+      <div className="scenario-indicators" aria-label="Indicateurs du cadrage">
+        <Tile label="Problème à résoudre" value={conops.problem?.trim() ? 'Posé' : 'À poser'} detail="du point de vue de l’exploitant" ok={Boolean(conops.problem?.trim())} />
+        <Tile
+          label="Hypothèses"
+          value={String(stated.length)}
+          detail={`${verified} vérifiée(s)${fallen > 0 ? ` · ${fallen} tombée(s)` : ''} · 3 à 7 conseillées`}
+          ok={stated.length > 0 && fallen === 0}
+        />
+        <Tile label="Risques identifiés" value={String(risks)} detail="dont ceux des hypothèses" ok={risks > 0} />
+        <Tile
+          label="Périmètre"
+          value={conops.exclusions?.trim() || conops.limitations?.trim() ? 'Borné' : 'À borner'}
+          detail="exclusions et limitations"
+          ok={Boolean(conops.exclusions?.trim() || conops.limitations?.trim())}
+        />
+      </div>
+
+      <section className="cadrage-block">
+        <h4>Problème à résoudre</h4>
         <AutoGrowTextarea
+          aria-label="Problème à résoudre"
           value={conops.problem ?? ''}
           disabled={readOnly}
           placeholder="Du point de vue de l’exploitant, sans solution technique. Ex. De nuit, à la suite d’une alarme, l’opérateur de garde doit confirmer ou lever le doute sans envoyer personne en zone dangereuse."
           onChange={(e) => update({ problem: e.target.value })}
         />
-      </label>
-      <label className="conops-field">
-        <span>Exclusions</span>
-        <AutoGrowTextarea
-          value={conops.exclusions ?? ''}
-          disabled={readOnly}
-          placeholder="Ce que le produit ne fera pas, même plus tard."
-          onChange={(e) => update({ exclusions: e.target.value })}
-        />
-      </label>
-      <label className="conops-field">
-        <span>Limitations</span>
-        <AutoGrowTextarea
-          value={conops.limitations ?? ''}
-          disabled={readOnly}
-          placeholder="Ce que le concept subit ou s’interdit : réglementation, budget, délais, compétences disponibles…"
-          onChange={(e) => update({ limitations: e.target.value })}
-        />
-      </label>
+      </section>
 
-      <div className="conops-field cadrage-hypotheses">
-        <span>Hypothèses</span>
+      <div className="cadrage-pair">
+        <section className="cadrage-block">
+          <h4>Exclusions</h4>
+          <AutoGrowTextarea
+            aria-label="Exclusions"
+            value={conops.exclusions ?? ''}
+            disabled={readOnly}
+            placeholder="Ce que le produit ne fera pas, même plus tard."
+            onChange={(e) => update({ exclusions: e.target.value })}
+          />
+        </section>
+        <section className="cadrage-block">
+          <h4>Limitations</h4>
+          <AutoGrowTextarea
+            aria-label="Limitations"
+            value={conops.limitations ?? ''}
+            disabled={readOnly}
+            placeholder="Ce que le concept subit ou s’interdit : réglementation, budget, délais, compétences disponibles…"
+            onChange={(e) => update({ limitations: e.target.value })}
+          />
+        </section>
+      </div>
+
+      <section className="cadrage-block cadrage-hypotheses">
+        <h4>Hypothèses ({conops.hypotheses.length})</h4>
         <p className="conops-hint">
           Peu d’hypothèses (3 à 7), chacune liée au risque qu’elle fait courir si elle est fausse, à un moyen de la vérifier et, si possible, à un
-          scénario de rechange (étape 3). Une hypothèse tombée signale que le CONOPS est à réviser.
+          scénario de rechange. Une hypothèse tombée signale que le CONOPS est à réviser.
         </p>
-        {conops.hypotheses.map((h) => {
-          const status = hypothesisStatus(h)
-          return (
-            <article key={h.id} className={`hypothesis-card status-${status}`} data-hypothesis={h.code}>
-              <header className="hypothesis-head">
-                <strong>{h.code}</strong>
-                <select
-                  aria-label={`État de ${h.code}`}
-                  value={status}
-                  disabled={readOnly}
-                  onChange={(e) => updateHypothesis(h.id, { status: e.target.value as HypothesisStatus })}
-                >
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {HYPOTHESIS_STATUS_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={readOnly}
-                  onClick={() => update({ hypotheses: conops.hypotheses.filter((x) => x.id !== h.id) })}
-                >
-                  Supprimer
-                </button>
-              </header>
-              <AutoGrowTextarea
-                aria-label={`Énoncé de ${h.code}`}
-                value={h.text ?? ''}
-                disabled={readOnly}
-                placeholder="On tient pour vrai que… (ex. le Wi-Fi couvre toute la salle)."
-                onChange={(e) => updateHypothesis(h.id, { text: e.target.value })}
-              />
-              <div className="hypothesis-grid">
-                <label>
-                  <small>Risque si elle est fausse</small>
-                  <input
-                    aria-label={`Risque de ${h.code}`}
-                    value={h.risk ?? ''}
-                    disabled={readOnly}
-                    placeholder="Ex. commandes perdues en bout de salle"
-                    onChange={(e) => updateHypothesis(h.id, { risk: e.target.value })}
-                  />
-                </label>
-                <label>
-                  <small>Comment la vérifier</small>
-                  <input
-                    aria-label={`Vérification de ${h.code}`}
-                    value={h.verification ?? ''}
-                    disabled={readOnly}
-                    placeholder="Ex. relevé de couverture sur site"
-                    onChange={(e) => updateHypothesis(h.id, { verification: e.target.value })}
-                  />
-                </label>
-                <label>
-                  <small>Scénario de rechange</small>
-                  <select
-                    aria-label={`Scénario de rechange de ${h.code}`}
-                    value={h.scenarioId ?? ''}
-                    disabled={readOnly}
-                    onChange={(e) => updateHypothesis(h.id, { scenarioId: e.target.value || undefined })}
-                  >
-                    <option value="">— aucun —</option>
-                    {conops.scenarios.map((sc) => (
-                      <option key={sc.id} value={sc.id}>
-                        {sc.code} {sc.title?.trim() || '(sans titre)'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              {status === 'fallen' && (
-                <p className="conops-alert">
-                  ⚠ Hypothèse tombée : le CONOPS est à réviser{h.scenarioId ? ', en partant de son scénario de rechange' : ''}. Reformulez-la ou
-                  retirez-la une fois le concept revu.
-                </p>
-              )}
-            </article>
-          )
-        })}
+        {conops.hypotheses.length > 0 && (
+          <div className="conops-table-wrap">
+            <table className="conops-table hypotheses-table">
+              <thead>
+                <tr>
+                  <th scope="col">Code</th>
+                  <th scope="col">Hypothèse</th>
+                  <th scope="col">État</th>
+                  <th scope="col">Risque si elle est fausse</th>
+                  <th scope="col">Vérification</th>
+                  <th scope="col">Rechange</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Ouvrir</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {conops.hypotheses.map((h) => {
+                  const status = hypothesisStatus(h)
+                  return (
+                    <tr key={h.id} className={`status-${status}`} data-hypothesis={h.code}>
+                      <td>
+                        <strong>{h.code}</strong>
+                      </td>
+                      <td>{h.text?.trim() || <span className="conops-missing">à énoncer</span>}</td>
+                      <td>
+                        <select
+                          aria-label={`État de ${h.code}`}
+                          value={status}
+                          disabled={readOnly}
+                          onChange={(e) => updateHypothesis(h.id, { status: e.target.value as HypothesisStatus })}
+                        >
+                          {STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {HYPOTHESIS_STATUS_LABEL[st]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>{h.risk?.trim() || <span className="conops-missing">?</span>}</td>
+                      <td>{h.verification?.trim() || <span className="conops-missing">?</span>}</td>
+                      <td>{scenarioCode(h.scenarioId) ?? '—'}</td>
+                      <td>
+                        <button type="button" onClick={() => setOpenId(h.id)}>
+                          Ouvrir
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         {!readOnly && (
-          <button type="button" className="hypothesis-add" onClick={() => update({ hypotheses: [...conops.hypotheses, newHypothesis(conops.hypotheses)] })}>
+          <button
+            type="button"
+            className="hypothesis-add"
+            onClick={() => {
+              const h = newHypothesis(conops.hypotheses)
+              update({ hypotheses: [...conops.hypotheses, h] })
+              setOpenId(h.id)
+            }}
+          >
             + Ajouter une hypothèse
           </button>
         )}
-      </div>
+      </section>
 
-      <div className="conops-field">
-        <span>Risques</span>
+      <section className="cadrage-block">
+        <h4>Autres risques</h4>
         <LinesTextarea
           value={conops.risks}
           onChange={(next) => update({ risks: next })}
           placeholder="Risques non liés à une hypothèse, un par ligne (ex. refus du personnel de saisir sur tablette)."
           aria-label="Risques"
         />
+      </section>
+    </div>
+  )
+}
+
+function Tile({ label, value, detail, ok }: { label: string; value: string; detail: string; ok: boolean }) {
+  return (
+    <div className={`scenario-indicator${ok ? ' ok' : ''}`}>
+      <span className="scenario-indicator-value">{value}</span>
+      <span className="scenario-indicator-label">{label}</span>
+      <small>{detail}</small>
+    </div>
+  )
+}
+
+// Fiche d'une hypothèse : énoncé, état, risque si elle est fausse, moyen de
+// la vérifier, scénario de rechange.
+function HypothesisPage({
+  h,
+  product,
+  readOnly,
+  onBack,
+  onChange,
+  onDelete,
+}: {
+  h: ConopsHypothesis
+  product: Product
+  readOnly: boolean
+  onBack: () => void
+  onChange: (patch: Partial<ConopsHypothesis>) => void
+  onDelete: () => void
+}) {
+  const status = hypothesisStatus(h)
+  return (
+    <article className={`hypothesis-page hypothesis-card status-${status}`} data-hypothesis={h.code}>
+      <nav className="scenario-page-nav">
+        <button type="button" onClick={onBack}>
+          ← Toutes les hypothèses
+        </button>
+      </nav>
+      <header className="hypothesis-head">
+        <strong>{h.code}</strong>
+        <select aria-label={`État de ${h.code}`} value={status} disabled={readOnly} onChange={(e) => onChange({ status: e.target.value as HypothesisStatus })}>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {HYPOTHESIS_STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+        {!readOnly && (
+          <button type="button" className="danger" onClick={onDelete}>
+            Supprimer
+          </button>
+        )}
+      </header>
+      <label className="conops-field">
+        <span>Énoncé</span>
+        <AutoGrowTextarea
+          aria-label={`Énoncé de ${h.code}`}
+          value={h.text ?? ''}
+          disabled={readOnly}
+          placeholder="On tient pour vrai que… (ex. le Wi-Fi couvre toute la salle)."
+          onChange={(e) => onChange({ text: e.target.value })}
+        />
+      </label>
+      <div className="hypothesis-grid">
+        <label>
+          <small>Risque si elle est fausse</small>
+          <input
+            aria-label={`Risque de ${h.code}`}
+            value={h.risk ?? ''}
+            disabled={readOnly}
+            placeholder="Ex. commandes perdues en bout de salle"
+            onChange={(e) => onChange({ risk: e.target.value })}
+          />
+        </label>
+        <label>
+          <small>Comment la vérifier</small>
+          <input
+            aria-label={`Vérification de ${h.code}`}
+            value={h.verification ?? ''}
+            disabled={readOnly}
+            placeholder="Ex. relevé de couverture sur site"
+            onChange={(e) => onChange({ verification: e.target.value })}
+          />
+        </label>
+        <label>
+          <small>Scénario de rechange</small>
+          <select
+            aria-label={`Scénario de rechange de ${h.code}`}
+            value={h.scenarioId ?? ''}
+            disabled={readOnly}
+            onChange={(e) => onChange({ scenarioId: e.target.value || undefined })}
+          >
+            <option value="">— aucun —</option>
+            {product.conops.scenarios.map((sc) => (
+              <option key={sc.id} value={sc.id}>
+                {sc.code} {sc.title?.trim() || '(sans titre)'}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
-    </section>
+      {status === 'fallen' && (
+        <p className="conops-alert">
+          ⚠ Hypothèse tombée : le CONOPS est à réviser{h.scenarioId ? ', en partant de son scénario de rechange' : ''}. Reformulez-la ou retirez-la une
+          fois le concept revu.
+        </p>
+      )}
+    </article>
   )
 }

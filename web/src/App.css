@@ -5373,6 +5373,75 @@ button.us-chip.chip-link:hover:not(:disabled) {
   }
 }
 
+/* Étape 1 — Cadrer : vue d'ensemble du cadrage, stratégie en grille. */
+.cadrage-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.cadrage-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.05rem 1.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.cadrage-block > h4 {
+  margin: 0;
+}
+
+.cadrage-block textarea {
+  width: 100%;
+}
+
+.cadrage-block .conops-hint {
+  margin: 0;
+}
+
+.cadrage-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.hypotheses-table tr.status-fallen td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-danger);
+}
+
+.hypotheses-table tr.status-verified td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-success);
+}
+
+.hypothesis-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.strategy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+  align-items: start;
+}
+
+.strategy-grid > .strategy-full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .cadrage-pair,
+  .strategy-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Étape 1 — hypothèses qualifiées. */
 .hypothesis-card {
   margin: 0.5rem 0;

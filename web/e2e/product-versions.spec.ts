@@ -148,6 +148,7 @@ test('versions du produit : créées depuis une activité, filtre du diagramme, 
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
+    await page.getByRole('tab', { name: 'Stratégie produit' }).click()
     await expect(page.getByLabel('Nom de la version 1')).toHaveValue('Pilote')
   } finally {
     await apiDeleteProject(mission.id)

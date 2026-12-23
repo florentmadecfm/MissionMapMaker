@@ -117,6 +117,14 @@ export function ProductsScreen({
   // depuis l'onglet Spécifications d'une mission, ProductSpecVVPanel.tsx)
   // — 'strategie' par défaut, le cas d'usage le plus courant.
   const [productTab, setProductTab] = useState<ProductTab>('cadrer')
+  // Sous-onglets de l'étape Cadrer : le cadrage du CONOPS (problème,
+  // périmètre, hypothèses, risques) et la stratégie produit (vision,
+  // différenciateurs, piliers, versions, KPI). La visite guidée montre la
+  // stratégie (KPI).
+  const [cadrerTab, setCadrerTab] = useState<'cadrage' | 'strategie'>(demoMissionProjects ? 'strategie' : 'cadrage')
+  useEffect(() => {
+    if (demoMissionProjects) setCadrerTab('strategie')
+  }, [demoMissionProjects])
   // Sous-menu de l'étape Cartographier : vue d'ensemble des missions, ou
   // diagramme / édition d'une mission sans quitter le parcours.
   const [cartoMode, setCartoMode] = useState<CartoMode>('map')
@@ -871,9 +879,20 @@ export function ProductsScreen({
           )}
 
           {productTab === 'cadrer' && (
-            <>
-          <CadragePanel product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
-          <section className="actor-mission-section">
+            <div className="journey-subnav" role="tablist" aria-label="Cadrer">
+              {(['cadrage', 'strategie'] as const).map((t) => (
+                <button key={t} type="button" role="tab" aria-selected={cadrerTab === t} className={cadrerTab === t ? 'active' : ''} onClick={() => setCadrerTab(t)}>
+                  {t === 'cadrage' ? 'Cadrage du CONOPS' : 'Stratégie produit'}
+                </button>
+              ))}
+            </div>
+          )}
+          {productTab === 'cadrer' && cadrerTab === 'cadrage' && (
+            <CadragePanel product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
+          )}
+          {productTab === 'cadrer' && cadrerTab === 'strategie' && (
+            <div className="strategy-grid">
+          <section className="actor-mission-section strategy-full">
             <h3>Vision</h3>
             <textarea
               rows={3}
@@ -946,7 +965,7 @@ export function ProductsScreen({
             </div>
           </section>
 
-          <section className="actor-mission-section">
+          <section className="actor-mission-section strategy-full">
             <h3>Versions du produit</h3>
             <p className="product-versions-hint">
               Dans l'ordre de livraison. Chaque activité Cible des missions rattachées indique à partir de quelle version
@@ -968,7 +987,7 @@ export function ProductsScreen({
             />
           </section>
 
-          <section className="actor-mission-section">
+          <section className="actor-mission-section strategy-full">
             <div className="kpi-section-header">
               <h3>KPI</h3>
               <div className="kpi-section-header-actions">
@@ -1112,8 +1131,7 @@ export function ProductsScreen({
               </button>
             </div>
           </section>
-
-            </>
+            </div>
           )}
 
           <StepFooter step={productTab} onSelect={setProductTab} />
