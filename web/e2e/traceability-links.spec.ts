@@ -74,7 +74,7 @@ test('SSS, User Stories et tests sont affichés et reliés entre mission map et 
 
   try {
     await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow', { timeout: 10000 })
     const card = page.locator('.react-flow__node-activity[data-id="act1"]').first()
     const modal = page.locator('.activity-detail-modal')

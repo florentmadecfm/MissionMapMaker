@@ -32,7 +32,7 @@ test('créer une interaction par glisser-déposer et déplacer une activité fon
 
   try {
     await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow', { timeout: 10000 })
 
     // Création d'interaction : glisser depuis la poignée de sortie de

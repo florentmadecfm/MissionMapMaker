@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleHelp, Map, Menu, Package, Settings, Users } from 'lucide-react'
+import { CircleHelp, Map, Menu, Package, Settings, Sparkles, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import type { ActorSummary, Product, Project, ProjectSummary } from '../../api/types'
 import { JOURNEY_STEPS, type JourneyStep } from '../products/journey'
@@ -46,7 +46,17 @@ import { clearVersionInMissions, loadMissions } from '../products/versionMission
 
 // 'specs' : SSS, User Stories et tests du produit restreints à la Cible
 // de la mission ouverte (MissionSpecsPanel.tsx).
-export type Tab = 'generer' | 'edition' | 'diagramme' | 'acteur' | 'specs'
+// « Générer (langage naturel) » n'est plus un onglet mais une action
+// (bouton de la barre d'onglets) qui ouvre le panneau de génération en
+// tête de l'onglet Édition — voir generateOpen.
+export type Tab = 'edition' | 'diagramme' | 'acteur' | 'specs'
+
+// Onglet d'arrivée à l'ouverture d'une mission : le diagramme quand elle a
+// déjà du contenu (on vient la consulter), sinon l'Édition avec le panneau
+// de génération ouvert (on vient la décrire).
+function isEmptyMission(p: Project): boolean {
+  return p.actors.length === 0 && p.phases.length === 0 && p.activities.length === 0
+}
 // Vue de la zone principale, indépendante des onglets d'un projet ouvert :
 // 'project' est le fonctionnement habituel (onglets ci-dessus) ; 'actors'
 // est l'écran transverse "Acteurs" (ActorMissionsScreen), qui ne nécessite
@@ -116,7 +126,9 @@ export function ProjectShell() {
   const [newName, setNewName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<Tab>('generer')
+  const [tab, setTab] = useState<Tab>('diagramme')
+  // Panneau « Générer (langage naturel) » ouvert en tête de l'Édition.
+  const [generateOpen, setGenerateOpen] = useState(false)
   const [view, setView] = useState<View>('project')
   // Acteur à présélectionner dans ActorView quand on y arrive depuis
   // "Ouvrir cette mission" de l'écran Acteurs (voir handleOpenFromActorMissions).
@@ -277,6 +289,7 @@ export function ProjectShell() {
     if (!tourOpen) return
     const step = TOUR_STEPS[tourStep]
     if (step.tab) setTab(step.tab)
+    setGenerateOpen(step.target === '.nl-input')
     setView(step.view ?? 'project')
   }, [tourOpen, tourStep])
 
@@ -518,6 +531,8 @@ export function ProjectShell() {
       setProject(created)
       setInitialActorId(undefined)
       setActiveVariant('current')
+      setTab('edition')
+      setGenerateOpen(true)
       resetAutosaveState()
       setView('project')
     } catch (e) {
@@ -537,7 +552,9 @@ export function ProjectShell() {
       setInitialActorId(undefined)
       const onTarget = Boolean(options?.target && opened.target)
       setActiveVariant(onTarget ? 'target' : 'current')
-      if (onTarget) setTab('diagramme')
+      const empty = !onTarget && isEmptyMission(opened)
+      setTab(empty ? 'edition' : 'diagramme')
+      setGenerateOpen(empty)
       setDiagramScenario(onTarget && options?.scenarioId ? { id: options.scenarioId } : null)
       resetAutosaveState()
       setView('project')
@@ -561,6 +578,7 @@ export function ProjectShell() {
       setActiveVariant(variant === 'target' && opened.target ? 'target' : 'current')
       resetAutosaveState()
       setTab('acteur')
+      setGenerateOpen(false)
       setView('project')
     } catch (e) {
       setError(String(e))
@@ -615,6 +633,8 @@ export function ProjectShell() {
   // plutôt qu'un silence qui passerait pour un oubli.
   function handleNlGenerated(updatedWorking: Project) {
     setTab('edition')
+    // Le panneau se referme : l'ébauche générée apparaît juste dessous.
+    setGenerateOpen(false)
     if (!project || tourOpen) return
     const root = fromWorkingProject(project, updatedWorking, activeVariant)
     if (!root.productId) {
@@ -1265,11 +1285,16 @@ export function ProjectShell() {
                 ‹ Parcours CONOPS du produit « {currentProduct.name} »
               </button>
             )}
+            {/* Nom de la mission : titre de l'écran ET seul champ de
+                renommage ici (l'Édition ne le répète pas, showName). */}
+            <input
+              className="project-name mission-title"
+              aria-label="Nom de la mission"
+              value={workingProject.name}
+              onChange={(e) => handleWorkingChange({ ...workingProject, name: e.target.value })}
+            />
             <div className="tabs-bar">
               <nav className="tabs">
-                <button type="button" className={tab === 'generer' ? 'active' : ''} onClick={() => setTab('generer')}>
-                  Générer (langage naturel)
-                </button>
                 <button type="button" className={tab === 'edition' ? 'active' : ''} onClick={() => setTab('edition')}>
                   Édition
                 </button>
@@ -1278,7 +1303,7 @@ export function ProjectShell() {
                   className={tab === 'diagramme' ? 'active' : ''}
                   onClick={() => setTab('diagramme')}
                 >
-                  Diagramme de processus
+                  Diagramme
                 </button>
                 <button type="button" className={tab === 'acteur' ? 'active' : ''} onClick={() => setTab('acteur')}>
                   Vue par persona
@@ -1287,6 +1312,20 @@ export function ProjectShell() {
                   Spécifications et VV
                 </button>
               </nav>
+              {/* Générer = une action (décrire en texte ou PDF), pas un
+                  espace : elle ouvre le panneau en tête de l'Édition, où
+                  l'ébauche générée se relit. */}
+              <button
+                type="button"
+                className="tabs-action"
+                aria-pressed={tab === 'edition' && generateOpen}
+                onClick={() => {
+                  setTab('edition')
+                  setGenerateOpen(true)
+                }}
+              >
+                <Sparkles size={15} aria-hidden="true" /> Générer (langage naturel)
+              </button>
               {/* Menu export/import au niveau de la barre d'onglets (pas
                   dans l'en-tête d'un seul onglet) : disponible depuis
                   n'importe quel onglet du projet ouvert (ADR-046). */}
@@ -1313,8 +1352,18 @@ export function ProjectShell() {
                 chaque changement de projet réinitialise tout son état
                 local d'un coup, plutôt que de traquer et réinitialiser
                 chaque state individuellement (voir ADR-048). */}
-            {tab === 'generer' && (
-              <NlInput key={project.id} project={workingProject} onChange={handleWorkingChange} onGenerated={handleNlGenerated} />
+            {tab === 'edition' && generateOpen && (
+              <section className="nl-generate" aria-label="Générer en langage naturel">
+                <div className="nl-generate-head">
+                  <h3>
+                    <Sparkles size={16} aria-hidden="true" /> Décrire la mission en langage naturel
+                  </h3>
+                  <button type="button" onClick={() => setGenerateOpen(false)}>
+                    Fermer
+                  </button>
+                </div>
+                <NlInput key={project.id} project={workingProject} onChange={handleWorkingChange} onGenerated={handleNlGenerated} />
+              </section>
             )}
             {tab === 'edition' && (
               <ProjectEditor
@@ -1326,6 +1375,7 @@ export function ProjectShell() {
                 onCreateProductVersion={
                   tourOpen || !project.productId ? undefined : (name) => createProductVersion(project.productId!, name)
                 }
+                showName={false}
               />
             )}
             {tab === 'edition' && activeVariant === 'target' && currentProduct && project.target && (

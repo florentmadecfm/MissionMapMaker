@@ -121,7 +121,7 @@ test('Cible d’une mission liée : SSS → User Stories Gherkin → tests gén�
     // 1. Génération sur l'état Actuel : rien n'est tracé vers le produit,
     //    un message dit pourquoi et quoi faire — aucun appel SSS.
     await page.getByRole('button', { name: 'Générer (langage naturel)' }).click()
-    await page.locator('textarea').fill('Le client paie directement à table.')
+    await page.locator('.nl-input textarea').fill('Le client paie directement à table.')
     await page.getByRole('button', { name: 'Générer', exact: true }).click()
     await expect(banner).toContainText('seule la variante Cible est tracée vers le produit')
     await expect(banner).toContainText('+ Créer la cible')
@@ -154,7 +154,7 @@ test('Cible d’une mission liée : SSS → User Stories Gherkin → tests gén�
     // 3. Génération sur la Cible : la chaîne ne traite que la nouvelle
     //    activité, sans toucher à ce qui existe.
     await page.getByRole('button', { name: 'Générer (langage naturel)' }).click()
-    await page.locator('textarea').fill('Le client peut laisser un avis.')
+    await page.locator('.nl-input textarea').fill('Le client peut laisser un avis.')
     await page.getByRole('button', { name: 'Générer', exact: true }).click()
     await expect(banner).toContainText('1 SSS proposée', { timeout: 20000 })
     await expect(banner).toContainText('1 User Story Gherkin')

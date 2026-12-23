@@ -157,7 +157,7 @@ export function NlInput({ project, onChange, onGenerated }: Props) {
       <p className="nl-hint">
         Décrivez le processus en langage naturel (personas, phases, qui fait quoi, ce qui est échangé), ou chargez un
         PDF dont le contenu sera extrait dans la zone ci-dessous (texte natif, ou OCR si le PDF est scanné). Claude
-        propose une ébauche que vous pourrez relire et modifier dans l'onglet Édition avant de sauvegarder.
+        propose une ébauche que vous relisez et ajustez ci-dessous, dans l'Édition.
       </p>
       <textarea
         rows={8}
@@ -200,7 +200,7 @@ export function NlInput({ project, onChange, onGenerated }: Props) {
       {notConfigured && (
         <div className="nl-warning">
           Génération indisponible : aucune clé API n'est configurée. Ouvrez <strong>Paramètres</strong> en bas de
-          la barre latérale pour en saisir une, ou utilisez la saisie manuelle dans l'onglet Édition.
+          la barre latérale pour en saisir une, ou saisissez la mission à la main ci-dessous.
         </div>
       )}
       {rateLimited && (
@@ -213,7 +213,7 @@ export function NlInput({ project, onChange, onGenerated }: Props) {
         <div className="nl-warning">
           Cette demande n'a entraîné aucun ajout ni modification détectable — reformulez-la en étant plus explicite
           (par ex. en reprenant les noms exacts des personas/phases/activités déjà présents), ou apportez le
-          changement manuellement dans l'onglet Édition.
+          changement à la main ci-dessous.
         </div>
       )}
       {error && <p className="error">{error}</p>}

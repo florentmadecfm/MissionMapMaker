@@ -5642,6 +5642,52 @@ button.us-chip.chip-link:hover:not(:disabled) {
   text-decoration: underline;
 }
 
+/* Écran Mission : nom de la mission en titre, puis les onglets. */
+.mission-title {
+  display: block;
+  width: min(640px, 100%);
+  flex: none;
+  margin: 0 0 0.5rem -0.4rem;
+}
+
+/* Action « Générer (langage naturel) » rangée à droite des onglets. */
+.tabs-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.tabs-action[aria-pressed='true'] {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-bg);
+}
+
+/* Panneau de génération en tête de l'Édition. */
+.nl-generate {
+  margin-bottom: 1.25rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.nl-generate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.nl-generate-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 1rem;
+}
+
 /* Accueil : produits et leur parcours. */
 .home-products {
   width: min(560px, 100%);

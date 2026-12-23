@@ -381,3 +381,16 @@ scénario s'affiche sur la carte Cible, sur place (`ScenarioMapFigure`,
 lecture seule) ; dans l'onglet Édition d'une mission, il ouvre toujours le
 diagramme de la mission.
 
+**Écran Mission** (hors parcours) : le nom de la mission en titre — seul
+champ de renommage de l'écran (l'Édition ne le répète pas : `showName`
+de `ProjectEditor` ; il reste dans l'Édition du parcours, sans titre) —,
+puis les onglets Édition, Diagramme, Vue par persona, Spécifications et VV
+(Édition avant Diagramme : demande utilisateur antérieure, conservée).
+« Générer (langage naturel) » n'est plus un onglet mais une action, à
+droite des onglets : elle ouvre le panneau de génération (texte ou PDF,
+`NlInput`) en tête de l'Édition, où l'ébauche se relit ; le panneau se
+referme après une génération réussie. Onglet d'arrivée : le Diagramme si
+la mission a du contenu, sinon l'Édition avec le panneau ouvert
+(`isEmptyMission`, `generateOpen` dans `ProjectShell`). La bascule
+Actuel / Cible est la même barre (`variantRow`) que dans Cartographier.
+

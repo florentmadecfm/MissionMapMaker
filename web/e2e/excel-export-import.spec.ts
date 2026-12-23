@@ -154,11 +154,11 @@ test("l'ordre des personas (réordonnés) survit à un aller-retour export/impor
     const updated = await apiGetProject(cible.id)
     expect(updated.actors.map((a: { name: string }) => a.name)).toEqual(['Cuisinier', 'Client', 'Serveur'])
 
-    // Le diagramme (Diagramme de processus) reflète le même ordre (lane-
+    // Le diagramme (onglet Diagramme) reflète le même ordre (lane-
     // node actor-header, layout.ts — tri stable par backstage, ici tous
     // front-stage) : pas seulement l'API, ce que l'utilisateur voit
     // réellement après l'import.
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow', { timeout: 10000 })
     await expect(page.locator('.actor-header')).toContainText(['Cuisinier', 'Client', 'Serveur'])
   } finally {

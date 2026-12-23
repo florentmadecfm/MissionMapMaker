@@ -60,7 +60,7 @@ test('versions du produit : créées depuis une activité, filtre du diagramme, 
 
   try {
     await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow', { timeout: 10000 })
     await page.locator('.variant-toggle-target').click()
     const summary = page.locator('.diagram-version-summary')
@@ -202,7 +202,7 @@ test('onglet Édition : colonne Version des activités (Cible), cohérente avec 
 
     // Même donnée dans le diagramme : étiquette de version sur chaque carte,
     // même sans filtre (donc dans les exports PNG du diagramme).
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     const tag = (id: string) => page.locator(`.react-flow__node-activity[data-id="${id}"] .activity-card-version-badge`)
     await expect(tag('scan')).toHaveText('V1')
     await expect(tag('accueil')).toHaveText('Hors produit')

@@ -46,7 +46,7 @@ test('créer une mission et ajouter persona/phase/activité fait apparaître la 
     // passer avant de changer d'onglet.
     await page.waitForTimeout(1200)
 
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow', { timeout: 10000 })
     await expect(page.getByText('Entrer dans le restaurant')).toBeVisible()
 

@@ -60,7 +60,7 @@ test("les boutons ‹/› de la section Personas changent l'ordre d'affichage, d
     // du tableau `actors` est directement celui des lignes). toContainText
     // (pas toHaveText) : chaque en-tête porte aussi le bouton "+"
     // d'ajout de sous-ligne, pas seulement le nom.
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow', { timeout: 10000 })
     await expect(page.locator('.actor-header')).toContainText(['Serveur', 'Client', 'Cuisinier'])
   } finally {

@@ -255,7 +255,7 @@ export function SettingsModal({ onClose, onSettingsChange }: Props) {
             </div>
 
             <p className="nl-hint">
-              La clé permet la génération assistée par langage naturel (onglet Générer) et la proposition de SSS
+              La clé permet la génération assistée par langage naturel (action « Générer » d’une mission) et la proposition de SSS
               (onglet Spécifications). Elle est stockée localement sur cette machine, hors des fichiers projet.
             </p>
 

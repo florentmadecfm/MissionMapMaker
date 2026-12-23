@@ -108,7 +108,7 @@ test('une génération lancée depuis le produit continue quand on change de vue
     // On quitte l'écran Produits pendant la génération : mission, puis
     // onglet Diagramme. Le bandeau (global) suit la progression.
     await page.locator('.project-list button', { hasText: missionName }).click()
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await expect(banner).toHaveAttribute('data-kind', 'running')
     await expect(banner).toHaveAttribute('data-kind', 'done', { timeout: 30000 })
     await expect(banner).toContainText('2 SSS proposées')

@@ -51,7 +51,7 @@ test('glisser une activité vers une poignée de la carte voisine, dans la même
   try {
     await openMission(page, missionName)
     await page.locator('.variant-toggle-target').click()
-    await page.getByRole('button', { name: 'Diagramme de processus' }).click()
+    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow', { timeout: 10000 })
 
     const cardA2 = page.locator('.react-flow__node-activity[data-id="a2"]').first()
