@@ -14,7 +14,7 @@ import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
 import { buildConops, conopsChecklist } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
-import { branchOf, CartographierStep, EprouverStep, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
+import { CartographierStep, EprouverStep, itemsOf, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
 import { CadragePanel } from './CadragePanel'
 import { versionUsage } from './productVersions'
 import { clearVersionInMissions, loadMissions } from './versionMissions'
@@ -720,23 +720,23 @@ export function ProductsScreen({
             current={productTab}
             onSelect={setProductTab}
             status={stepStatus}
-            branches={{
-              cadrer: branchOf(
+            items={{
+              cadrer: itemsOf(
                 draft.conops.assumptions.filter((a) => a.trim()),
                 'hypothèse',
                 'hypothèses',
               ),
-              cartographier: branchOf(
+              cartographier: itemsOf(
                 (missionList ?? []).map((m) => m.name),
                 'mission',
                 'missions',
               ),
-              scenariser: branchOf(
+              scenariser: itemsOf(
                 draft.conops.scenarios.map((s) => s.code),
                 'scénario',
                 'scénarios',
               ),
-              exiger: branchOf(
+              exiger: itemsOf(
                 draft.specifications.map((s) => s.code),
                 'exigence',
                 'exigences',
