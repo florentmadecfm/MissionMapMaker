@@ -83,6 +83,14 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await step('Rédiger')
     const conops = page.locator('.conops')
     await expect(conops.locator('.conops-level')).toContainText('OpsCon')
+    // Sommaire : une section à la fois avec son état ; « Document entier »
+    // (choix mémorisé) pour la suite.
+    const toc = conops.locator('.redige-toc')
+    await expect(toc.locator('[data-toc="mission"] .toc-todo')).toBeVisible()
+    await toc.locator('[data-toc="current"]').click()
+    await expect(conops.locator('.redige-body [data-section]')).toHaveCount(1)
+    await expect(conops.locator('[data-section="current"]')).toContainText('Commander au comptoir (Client) : Attente de 10 minutes')
+    await toc.getByRole('button', { name: 'Document entier' }).click()
     await expect(conops.locator('[data-section="mission"]')).toContainText('Temps de commande : 10 → 2 (min)')
     await expect(conops.locator('[data-section="mission"]')).toContainText(`Hors produit : Encaisser — Caisse (${missionName})`)
     await expect(conops.locator('[data-section="current"]')).toContainText('Commander au comptoir (Client) : Attente de 10 minutes')
@@ -107,6 +115,9 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await step('Rédiger')
     await expect.poll(score).toBe(before + 1)
     await expect(conops.locator('[data-section="mission"]')).toContainText('Le client attend 10 minutes pour commander.')
+    // Les décisions se saisissent en mode « À compléter ».
+    await toc.getByRole('radio', { name: 'À compléter' }).click()
+    await expect(conops.locator('[data-section="mission"]')).toHaveCount(0)
     await conops.getByRole('button', { name: '+ Tracer une décision' }).click()
     await conops.getByLabel('Sujet').fill('Paiement')
     await conops.getByLabel('Décision', { exact: true }).fill('Hors produit en V1')
@@ -117,6 +128,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
         return [saved.conops.problem, saved.conops.decisions[0]?.decision]
       }, { timeout: 5000 })
       .toEqual(['Le client attend 10 minutes pour commander.', 'Hors produit en V1'])
+    await toc.getByRole('radio', { name: 'Aperçu' }).click()
 
     // Étape 1 — une hypothèse qualifiée (risque, vérification) ; tombée,
     // elle signale un CONOPS à réviser sur tout le parcours et au §8.
@@ -261,7 +273,9 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(checklist.locator('li', { hasText: 'Revue contradictoire menée' })).toHaveClass(/ok/)
     await expect(conops.locator('[data-section="impacts"]')).toContainText('Acceptable en V1')
 
-    // Validation par l'exploitant, figée pour la version V1.
+    // Validation par l'exploitant, figée pour la version V1 (« Valider et
+    // figer… » ouvre le mode « À compléter »).
+    await conops.getByRole('button', { name: 'Valider et figer…' }).click()
     await conops.getByLabel('Validé par').fill('Chef de salle')
     await conops.getByLabel('Le', { exact: true }).fill('2026-12-21')
     await conops.getByLabel('Version du produit validée').selectOption({ label: 'V1' })

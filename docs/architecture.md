@@ -328,7 +328,14 @@ périmètre, limitations et hypothèses (l'alerte « hypothèse tombée » ouvre
 le §1), §6 fiches de scénario retenues, §8 impacts et risques (dont ceux
 acceptés à la revue), annexes A journal des décisions, B options écartées
 (scénarios et objections, avec leur raison), C validation et versions
-figées. Le
+figées. L'étape a
+deux modes (`ConopsPanel`, choix mémorisé) : « Aperçu » — le document en
+lecture, une section à la fois ou le document entier, choisie dans un
+sommaire latéral qui donne l'état de chaque section (✓ ou nombre
+d'éléments à compléter) — et « À compléter » — seulement ce qui se saisit
+ici (environnement, soutien, décisions, validation et versions figées ;
+« Valider et figer… » y mène). Les bonnes pratiques sont groupées par
+étape, repliées. Le
 bandeau « Prêt à valider » (`conopsReadiness`, journey.ts) dit si toutes
 les bonnes pratiques sont tenues (hors la validation elle-même), sinon ce
 qui reste à reprendre, par étape, avec un lien vers elle — sans rien
