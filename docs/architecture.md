@@ -317,11 +317,15 @@ pipeline SSS et des tags Robot Framework, mais reste listée en annexe B
 « Options écartées ». L'étape 3 se lit en deux temps
 (`ConopsScenarios.tsx`) : une **vue d'ensemble** — indicateurs
 (`scenarioIndicators` : scénarios retenus, missions couvertes, activités
-du produit parcourues, fiches complètes, besoins révélés), couverture
-mission × famille (`scenarioCoverage`, case orangée = à couvrir), tableau
-des scénarios, options écartées — puis la **page d'un scénario** (fiche en
-blocs, tableau d'étapes à en-têtes ; exigences et tests liés, carte et
-lecture pas à pas dans le menu « Consulter »). La proposition IA vise
+du produit parcourues — les non parcourues au survol —, cas couverts —
+au moins un scénario par famille et par mission, les cases vides au
+survol —, fiches complètes, besoins révélés), couverture mission ×
+famille (`scenarioCoverage`, case orangée = à couvrir), tableau des
+scénarios, options écartées — puis la **page d'un scénario** (fiche en
+blocs, tableau d'étapes à en-têtes, et sous lui le **parcours sur la
+carte**, toujours visible et à jour pendant la saisie ; exigences et
+tests liés et lecture pas à pas dans le menu « Consulter », chaque
+panneau ayant un « ← Retour à la fiche du scénario »). La proposition IA vise
 l'ensemble ou une case mission × famille (contexte `focus`), avec les
 hypothèses du cadrage.
 
@@ -331,9 +335,12 @@ personnalisable `conopsReview`/`conopsReviewContext`, outil
 `challenge_conops`) ; chaque objection (`ProductConops.challenges`, codes
 OBJ-001…, catégories panne / situation non couverte / hypothèse fragile /
 point de décision / désynchronisation) se tranche : retenue, acceptée
-comme risque (reprise au §8) ou écartée, avec sa raison. « Traiter par un
-scénario » crée le scénario à rédiger (`scenarioFromChallenge`) et retient
-l'objection. Pas de matrice de synchronisation : retirée car les mission
+comme risque (reprise au §8) ou écartée, avec sa raison. « Créer un
+nouveau scénario » crée le scénario à rédiger (`scenarioFromChallenge`) et
+retient l'objection ; « Écarter l'objection » la classe écartée. Une
+objection qui vise un scénario (SCN-… dans sa cible) se consulte avec lui
+(« Consulter SCN-… ») : l'objection en tête, modifiable, puis le scénario
+en tableau et sur la carte, avec « Modifier ce scénario — étape 3 ». Pas de matrice de synchronisation : retirée car les mission
 maps sont déjà des couloirs acteurs × phases ; l'activité non parcourue
 se lit dans l'indicateur de l'étape 3 et sur la carte du scénario, les
 décisions par acteur au §3.
@@ -392,11 +399,11 @@ l'espace de travail de la mission, fourni par le shell
 (`MissionWorkspace` : `loadMissionInJourney` + `renderMissionWorkspace`,
 même état que l'écran Mission — variante, sauvegarde automatique) et rendu
 dans l'étape ; ses renvois (« Ouvrir dans le CONOPS », puce SSS) changent
-d'étape dans le parcours même. En Scénariser (« Consulter › Parcours sur
-la carte ») et en Éprouver (« Voir sur la carte »), le parcours du
+d'étape dans le parcours même. En Scénariser (page du scénario) et en
+Éprouver (« Voir sur la carte », objection consultée), le parcours du
 scénario s'affiche sur la carte Cible, sur place (`ScenarioMapFigure`,
-lecture seule) ; dans l'onglet Édition d'une mission, il ouvre toujours le
-diagramme de la mission.
+lecture seule) ; dans l'onglet Édition d'une mission, « Consulter › Voir
+sur le diagramme de la mission » ouvre le diagramme de la mission.
 
 **Écran Mission** (hors parcours) : le nom de la mission en titre — seul
 champ de renommage de l'écran (l'Édition ne le répète pas : `showName`

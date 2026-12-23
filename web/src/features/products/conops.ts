@@ -1369,6 +1369,15 @@ export interface ScenarioIndicators {
   // moins une étape d'un scénario retenu.
   activitiesTraversed: number
   activitiesTotal: number
+  // Les activités du produit qu'aucun scénario retenu ne parcourt
+  // (« Mission › Activité »), pour l'infobulle de la tuile.
+  activitiesUntraversed: string[]
+  // Complétude des cas : au moins un scénario retenu par famille (nominal,
+  // charge, exception, panne, maintenance) et par mission avec une Cible.
+  kindCellsCovered: number
+  kindCellsTotal: number
+  // Les cases encore vides (« Mission — Famille »).
+  kindCellsMissing: string[]
   complete: number
   needs: number
   needsWithSpec: number
@@ -1379,6 +1388,7 @@ export function scenarioIndicators(product: Product, missions: Project[]): Scena
   const coverage = scenarioCoverage(product, missions)
   let traversed = 0
   let total = 0
+  const untraversed: string[] = []
   for (const m of missions) {
     const t = m.target
     if (!t) continue
@@ -1387,7 +1397,13 @@ export function scenarioIndicators(product: Product, missions: Project[]): Scena
     const passed = new Set(retained.filter((sc) => sc.missionId === m.id).flatMap((sc) => sc.steps.map((st) => st.activityId)))
     total += scope.length
     traversed += scope.filter((a) => passed.has(a.id)).length
+    for (const a of sortedActivities({ phases: t.phases, activities: scope })) {
+      if (!passed.has(a.id)) untraversed.push(`${m.name} › ${a.name}`)
+    }
   }
+  const kindCellsMissing = coverage.flatMap((row) =>
+    KINDS.filter((k) => row.cells[k].length === 0).map((k) => `${row.mission.name} — ${SCENARIO_KIND_LABEL[k]}`),
+  )
   const needs = revealedNeeds(product)
   return {
     retained: retained.length,
@@ -1396,6 +1412,10 @@ export function scenarioIndicators(product: Product, missions: Project[]): Scena
     missionsTotal: coverage.length,
     activitiesTraversed: traversed,
     activitiesTotal: total,
+    activitiesUntraversed: untraversed,
+    kindCellsCovered: coverage.length * KINDS.length - kindCellsMissing.length,
+    kindCellsTotal: coverage.length * KINDS.length,
+    kindCellsMissing,
     complete: retained.filter((sc) => missingSheetFields(sc).length === 0).length,
     needs: needs.length,
     needsWithSpec: needs.filter((n) => n.spec).length,

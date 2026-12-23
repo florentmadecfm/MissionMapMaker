@@ -218,6 +218,14 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
           value={indicators.activitiesTotal > 0 ? `${activityPct} %` : '—'}
           detail={`${indicators.activitiesTraversed}/${indicators.activitiesTotal} activités de la Cible`}
           ok={indicators.activitiesTotal > 0 && indicators.activitiesTraversed === indicators.activitiesTotal}
+          more={indicators.activitiesUntraversed.length > 0 ? { title: 'Pas encore parcourues', items: indicators.activitiesUntraversed } : undefined}
+        />
+        <Indicator
+          label="Cas couverts"
+          value={indicators.kindCellsTotal > 0 ? `${indicators.kindCellsCovered}/${indicators.kindCellsTotal}` : '—'}
+          detail="au moins un scénario par famille et par mission"
+          ok={indicators.kindCellsTotal > 0 && indicators.kindCellsCovered === indicators.kindCellsTotal}
+          more={indicators.kindCellsMissing.length > 0 ? { title: 'Cas sans scénario', items: indicators.kindCellsMissing } : undefined}
         />
         <Indicator
           label="Fiches complètes"
@@ -402,12 +410,40 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
   )
 }
 
-function Indicator({ label, value, detail, ok }: { label: string; value: string; detail: string; ok: boolean }) {
+// `more` : le détail de ce qui manque, en bulle au survol (lisible aussi
+// au clavier : la tuile prend alors le focus).
+function Indicator({
+  label,
+  value,
+  detail,
+  ok,
+  more,
+}: {
+  label: string
+  value: string
+  detail: string
+  ok: boolean
+  more?: { title: string; items: string[] }
+}) {
   return (
-    <div className={`scenario-indicator${ok ? ' ok' : ''}`}>
+    <div
+      className={`scenario-indicator${ok ? ' ok' : ''}${more ? ' has-more' : ''}`}
+      tabIndex={more ? 0 : undefined}
+    >
       <span className="scenario-indicator-value">{value}</span>
       <span className="scenario-indicator-label">{label}</span>
       <small>{detail}</small>
+      {more && (
+        <div className="scenario-indicator-more" role="tooltip">
+          <strong>{more.title}</strong>
+          <ul>
+            {more.items.slice(0, 12).map((it) => (
+              <li key={it}>{it}</li>
+            ))}
+            {more.items.length > 12 && <li>… et {more.items.length - 12} autre(s)</li>}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }
@@ -510,9 +546,11 @@ function ScenarioPage({
                 <button type="button" role="menuitem" onClick={() => choose('trace')}>
                   Exigences et tests liés ({linked.length} SSS, {tests.length} test{tests.length > 1 ? 's' : ''})
                 </button>
-                <button type="button" role="menuitem" disabled={!target} onClick={() => choose('map')}>
-                  Parcours sur la carte
-                </button>
+                {onShowOnMap && (
+                  <button type="button" role="menuitem" disabled={!target} onClick={() => choose('map')}>
+                    Voir sur le diagramme de la mission
+                  </button>
+                )}
                 <button type="button" role="menuitem" disabled={sc.steps.length === 0} onClick={() => choose('play')}>
                   Lecture pas à pas
                 </button>
@@ -578,11 +616,6 @@ function ScenarioPage({
             )}
           </div>
           <p className="conops-tests">Tests : {tests.map((t) => t.code).join(', ') || 'aucun'}</p>
-        </ConsultPanel>
-      )}
-      {panel === 'map' && mission && (
-        <ConsultPanel title="Parcours sur la carte" onClose={() => setPanel(null)}>
-          <ScenarioMapFigure scenario={sc} mission={mission} product={product} />
         </ConsultPanel>
       )}
       {panel === 'play' && (
@@ -755,6 +788,15 @@ function ScenarioPage({
           )}
         </section>
 
+        <section className="scenario-block scenario-map-block">
+          <h4>Parcours sur la carte</h4>
+          {mission?.target ? (
+            <ScenarioMapFigure scenario={sc} mission={mission} product={product} />
+          ) : (
+            <p className="placeholder">La carte s’affiche quand le scénario est rattaché à une mission qui a une Cible.</p>
+          )}
+        </section>
+
         <section className="scenario-block">
           <h4>Point de décision</h4>
           <DecisionPointFields value={sc.decisionPoint} readOnly={readOnly} listId={`actors-${sc.id}`} onChange={(decisionPoint) => updateScenario(sc.id, { decisionPoint })} />
@@ -796,13 +838,20 @@ function ScenarioPage({
   )
 }
 
+// Panneau « Consulter » : au-dessus de la fiche, avec un retour explicite
+// à la fiche du scénario (demande utilisateur : pouvoir revenir à la
+// création du scénario après avoir consulté).
 function ConsultPanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
   return (
-    <section className="consult-panel" aria-label={title}>
+    <section className="consult-panel" aria-label={title} ref={ref}>
       <header>
         <h5>{title}</h5>
-        <button type="button" aria-label={`Fermer — ${title}`} onClick={onClose}>
-          ×
+        <button type="button" className="consult-back" onClick={onClose}>
+          ← Retour à la fiche du scénario
         </button>
       </header>
       {children}
@@ -915,7 +964,7 @@ export function ScenarioMapFigure({ scenario, mission, product }: { scenario: Co
         <ReadOnlyProcessDiagram project={toWorkingProject(mission, 'target')} product={product} scenario={scenario} embedded />
       </div>
       <figcaption className="conops-hint">
-        Parcours de {scenario.code} sur la carte Cible de « {mission.name} » — la carte se modifie à l’étape 2 (Cartographier › Diagramme).
+        Parcours de {scenario.code} sur la carte Cible de « {mission.name} » — la carte se modifie à l’étape 2 (Cartographier › Carte).
       </figcaption>
     </figure>
   )

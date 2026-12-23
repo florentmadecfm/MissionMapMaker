@@ -890,6 +890,10 @@ export function ProductsScreen({
               missions={missionList}
               onChange={setDraftDirty}
               readOnly={demoMissionProjects !== undefined}
+              onOpenScenario={(scenarioId) => {
+                setLocalScenarioFocus(scenarioId)
+                setProductTab('scenariser')
+              }}
             />
           )}
 
