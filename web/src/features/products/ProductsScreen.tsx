@@ -14,7 +14,7 @@ import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
 import { buildConops, conopsChecklist } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
-import { CartographierStep, EprouverStep, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
+import { branchOf, CartographierStep, EprouverStep, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
 import { CadragePanel } from './CadragePanel'
 import { versionUsage } from './productVersions'
 import { clearVersionInMissions, loadMissions } from './versionMissions'
@@ -720,10 +720,29 @@ export function ProductsScreen({
             current={productTab}
             onSelect={setProductTab}
             status={stepStatus}
-            extra={{
-              exiger: draft.specifications.length > 0 ? ` (${draft.specifications.length})` : '',
-              scenariser: draft.conops.scenarios.length > 0 ? ` (${draft.conops.scenarios.length})` : '',
+            branches={{
+              cadrer: branchOf(
+                draft.conops.assumptions.filter((a) => a.trim()),
+                'hypothèse',
+                'hypothèses',
+              ),
+              cartographier: branchOf(
+                (missionList ?? []).map((m) => m.name),
+                'mission',
+                'missions',
+              ),
+              scenariser: branchOf(
+                draft.conops.scenarios.map((s) => s.code),
+                'scénario',
+                'scénarios',
+              ),
+              exiger: branchOf(
+                draft.specifications.map((s) => s.code),
+                'exigence',
+                'exigences',
+              ),
             }}
+            tags={draft.conops.snapshots.map((s, i) => s.versionName?.trim() || `V${i + 1}`)}
           />
           <StepIntro step={productTab} />
           {missionsError && <p className="error">Missions liées illisibles : {missionsError}</p>}

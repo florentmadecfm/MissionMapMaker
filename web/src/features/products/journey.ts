@@ -17,6 +17,9 @@ export interface JourneyStepDef {
   // retrouve).
   subtitle: string
   question: string
+  // Gate de revue (losange dans le graphe du parcours) : on n'écrit le
+  // document qu'après avoir éprouvé le concept.
+  gate?: boolean
 }
 
 export const JOURNEY_STEPS: JourneyStepDef[] = [
@@ -29,7 +32,14 @@ export const JOURNEY_STEPS: JourneyStepDef[] = [
     question: 'Comment se déroule chaque mission, sans puis avec le produit ?',
   },
   { id: 'scenariser', number: 3, label: 'Scénariser', subtitle: 'Scénarios opérationnels', question: 'Qu’est-ce qui peut se passer ?' },
-  { id: 'eprouver', number: 4, label: 'Éprouver', subtitle: 'Revue et synchronisation', question: 'Le concept tient-il face à ce qui peut mal tourner ?' },
+  {
+    id: 'eprouver',
+    number: 4,
+    label: 'Éprouver',
+    subtitle: 'Revue et synchronisation',
+    question: 'Le concept tient-il face à ce qui peut mal tourner ?',
+    gate: true,
+  },
   { id: 'rediger', number: 5, label: 'Rédiger', subtitle: 'Document CONOPS', question: 'Le document est-il prêt à être validé par l’exploitant ?' },
   {
     id: 'exiger',

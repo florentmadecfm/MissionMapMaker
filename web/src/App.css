@@ -4111,59 +4111,264 @@ button.us-chip.chip-link:hover:not(:disabled) {
   text-align: center;
 }
 
-/* ---------- Parcours CONOPS du produit (journey.ts) ---------- */
-.journey-nav {
-  flex-wrap: wrap;
+/* ---------- Parcours CONOPS du produit (journey.ts) ----------
+   Dessiné comme un graphe de branches git (demande utilisateur) : un
+   tronc, un nœud par étape (losange pour la gate de revue), le travail de
+   chaque étape en branche qui fusionne dans le nœud suivant, les CONOPS
+   figés en tags de version. Géométrie : tronc à 32px du haut du rail,
+   couloir des branches à 8px. */
+.tabs.journey-graph {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0;
   margin-bottom: 0.8rem;
+  padding-bottom: 0.2rem;
 }
 
-.tabs .journey-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  text-align: left;
+.journey-graph .journey-step.step-cadrer {
+  --lane: #8e6cc4;
+}
+.journey-graph .journey-step.step-cartographier {
+  --lane: #3f8fd2;
+}
+.journey-graph .journey-step.step-scenariser {
+  --lane: #1f9a8a;
+}
+.journey-graph .journey-step.step-eprouver {
+  --lane: #e07b39;
+}
+.journey-graph .journey-step.step-rediger {
+  --lane: #8a6d5a;
+}
+.journey-graph .journey-step.step-exiger {
+  --lane: #c94f86;
 }
 
-.journey-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.6rem;
-  height: 1.6rem;
-  border-radius: 999px;
-  border: 1.5px solid var(--color-border-strong);
-  font-size: 0.82rem;
-  font-weight: 700;
-  flex: none;
-}
-
-.journey-step.active .journey-num {
-  border-color: var(--color-primary);
-  background: var(--color-primary-bg);
-}
-
-.journey-step.complete .journey-num {
-  border-color: var(--color-success);
-  background: var(--color-success-bg);
-  color: var(--color-success);
-}
-
-.journey-text {
+.tabs.journey-graph button.journey-step {
+  position: relative;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0 0.3rem 0.45rem;
+  border-bottom: none;
+  border-radius: var(--radius-md);
+  text-align: center;
   line-height: 1.2;
 }
 
-.journey-text small {
+.tabs.journey-graph button.journey-step:hover:not(.active) {
+  background: var(--color-surface-muted);
+}
+
+.tabs.journey-graph button.journey-step.active {
+  background: var(--color-surface-hover);
+}
+
+.journey-rail {
+  position: relative;
+  align-self: stretch;
+  height: 46px;
+  margin-bottom: 0.25rem;
+}
+
+/* Tronc : du nœud de l'étape au nœud suivant (cellule d'à côté). */
+.journey-trunk {
+  position: absolute;
+  top: 31px;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--color-border-strong);
+}
+
+.journey-step.state-complete .journey-trunk {
+  background: var(--color-success);
+}
+
+/* Branche : part du nœud, file dans le couloir du haut et fusionne dans
+   le nœud suivant — un commit par élément. */
+.journey-branch {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 100%;
+  height: 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  border: 2px solid var(--lane);
+  border-bottom: none;
+  border-radius: 14px 14px 0 0;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+/* Dernière étape : branche ouverte (la VV continue après le document). */
+.journey-branch.open {
+  width: 46%;
+  justify-content: flex-start;
+  padding-left: 14px;
+  border-right: none;
+  border-radius: 14px 0 0 0;
+  -webkit-mask-image: linear-gradient(to right, #000 75%, transparent);
+  mask-image: linear-gradient(to right, #000 75%, transparent);
+}
+
+.journey-commit {
+  width: 9px;
+  height: 9px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  border: 2px solid var(--lane);
+  background: var(--color-surface);
+  box-sizing: border-box;
+  flex: none;
+}
+
+.journey-commit-more {
+  margin-top: -8px;
+  padding: 0 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--lane);
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.journey-node {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid var(--color-border-strong);
+  background: var(--color-surface);
   color: var(--color-text-muted);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+/* Gate de revue : losange (le chiffre reste droit). */
+.journey-node.gate {
+  border-radius: 4px;
+  transform: rotate(45deg) scale(0.9);
+}
+
+.journey-node.gate > span {
+  transform: rotate(-45deg);
+}
+
+.journey-step.state-started .journey-node {
+  border-color: var(--color-warning);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.journey-step.state-complete .journey-node {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: #fff;
+}
+
+.journey-step.active .journey-node {
+  box-shadow:
+    0 0 0 3px var(--color-surface),
+    0 0 0 6px var(--color-primary-border);
+}
+
+.journey-step.active .journey-node:not(.gate) {
+  border-color: var(--color-primary);
+}
+
+.journey-step.state-todo.active .journey-node {
+  color: var(--color-primary);
+}
+
+/* Tags de version (CONOPS figés), à droite du nœud « Rédiger ». */
+.journey-tags {
+  position: absolute;
+  top: 24px;
+  left: calc(50% + 17px);
+  display: flex;
+  gap: 3px;
+  z-index: 2;
+}
+
+.journey-tag {
+  padding: 0 5px 0 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 3px 8px 8px 3px;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+  position: relative;
+}
+
+.journey-tag::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+}
+
+.journey-label {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.journey-step.active .journey-label {
+  color: var(--color-primary);
+}
+
+.journey-subtitle {
+  color: var(--color-text-muted);
+  font-size: 0.68rem;
   font-weight: 400;
 }
 
+.journey-meta {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: center;
+  min-height: 0.9rem;
+  font-size: 0.66rem;
+  font-weight: 400;
+}
+
+.journey-count {
+  color: var(--lane);
+  font-weight: 600;
+}
+
 .journey-progress {
-  font-size: 0.72rem;
   color: var(--color-warning);
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .journey-subtitle,
+  .journey-meta {
+    display: none;
+  }
 }
 
 .journey-question {
@@ -4300,15 +4505,3 @@ button.project-group-title:hover {
   background: var(--color-surface);
 }
 
-.tabs.journey-nav {
-  gap: 0;
-}
-
-.tabs .journey-step {
-  padding: 0.45rem 0.45rem;
-  gap: 0.4rem;
-}
-
-.journey-text small {
-  font-size: 0.68rem;
-}
