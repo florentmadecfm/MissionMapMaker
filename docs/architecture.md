@@ -326,6 +326,15 @@ bandeau « Prêt à valider » (`conopsReadiness`, journey.ts) dit si toutes
 les bonnes pratiques sont tenues (hors la validation elle-même), sinon ce
 qui reste à reprendre, par étape, avec un lien vers elle — sans rien
 bloquer.
+
+**Exiger et essayer** (étape 6) : « Besoins révélés par les scénarios »
+(`RevealedNeeds.tsx`, `revealedNeeds`) liste les besoins des scénarios
+retenus ; « Créer la SSS » (`specFromNeed`) ajoute un besoin partie
+prenante en brouillon (texte du besoin, justification = le scénario), le
+lie au scénario (donc aux User Stories, aux tests et au tag Robot
+Framework `scenario:`) et au besoin (`ConopsNeed.specificationId`, affiché
+« → SSS-00n » dans la fiche). Bonne pratique « Chaque besoin révélé a sa
+SSS ».
 Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
 produits (« Ouvrir le parcours »), la barre latérale range les missions
 sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission

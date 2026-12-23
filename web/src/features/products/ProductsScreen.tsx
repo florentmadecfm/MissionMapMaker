@@ -16,6 +16,7 @@ import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, statedHyp
 import { journeyStatus, type JourneyStep } from './journey'
 import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
 import { EprouverStep } from './EprouverStep'
+import { RevealedNeeds } from './RevealedNeeds'
 import { CadragePanel } from './CadragePanel'
 import { versionUsage } from './productVersions'
 import { clearVersionInMissions, loadMissions } from './versionMissions'
@@ -807,6 +808,9 @@ export function ProductsScreen({
             />
           )}
 
+          {productTab === 'exiger' && (
+            <RevealedNeeds product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
+          )}
           {productTab === 'exiger' && (
             <ProductSpecVVPanel
               product={draft}

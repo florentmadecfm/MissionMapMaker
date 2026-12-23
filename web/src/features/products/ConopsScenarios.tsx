@@ -432,7 +432,12 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
               />
             </label>
 
-            <NeedsField needs={sc.needs ?? []} readOnly={readOnly} onChange={(needs) => updateScenario(sc.id, { needs })} />
+            <NeedsField
+              needs={sc.needs ?? []}
+              specCode={(id) => product.specifications.find((sp) => sp.id === id)?.code}
+              readOnly={readOnly}
+              onChange={(needs) => updateScenario(sc.id, { needs })}
+            />
 
             <div className="conops-links">
               <span>Exigences :</span>
@@ -554,11 +559,23 @@ function DecisionPointFields({
 
 // Besoins révélés par le scénario : ce dont les acteurs ont besoin pour
 // réussir — la matière des exigences (étape 6).
-function NeedsField({ needs, readOnly, onChange }: { needs: ConopsNeed[]; readOnly: boolean; onChange: (needs: ConopsNeed[]) => void }) {
+function NeedsField({
+  needs,
+  specCode,
+  readOnly,
+  onChange,
+}: {
+  needs: ConopsNeed[]
+  specCode: (id: string | undefined) => string | undefined
+  readOnly: boolean
+  onChange: (needs: ConopsNeed[]) => void
+}) {
   return (
     <div className="conops-field conops-needs">
       <span>Besoins révélés</span>
-      {needs.length === 0 && <small className="conops-hint">Ce dont les acteurs ont besoin pour réussir ce scénario, sans solution technique.</small>}
+      {needs.length === 0 && (
+        <small className="conops-hint">Ce dont les acteurs ont besoin pour réussir ce scénario, sans solution technique — chacun deviendra une exigence (étape 6).</small>
+      )}
       {needs.map((n, i) => (
         <div key={n.id} className="conops-need">
           <input
@@ -568,6 +585,11 @@ function NeedsField({ needs, readOnly, onChange }: { needs: ConopsNeed[]; readOn
             disabled={readOnly}
             onChange={(e) => onChange(needs.map((x) => (x.id === n.id ? { ...x, text: e.target.value } : x)))}
           />
+          {specCode(n.specificationId) && (
+            <span className="conops-chip" title="Exigence née de ce besoin (étape 6)">
+              → {specCode(n.specificationId)}
+            </span>
+          )}
           {!readOnly && (
             <button type="button" aria-label={`Retirer le besoin ${i + 1}`} onClick={() => onChange(needs.filter((x) => x.id !== n.id))}>
               ✕

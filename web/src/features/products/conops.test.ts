@@ -11,7 +11,9 @@ import {
   conopsReviewContext,
   effectiveDecision,
   fallenAlert,
+  revealedNeeds,
   scenarioFromChallenge,
+  specFromNeed,
   syncMatrix,
   scenarioCoverage,
   scenarioKindLabel,
@@ -663,5 +665,43 @@ describe('rédiger (étape 5)', () => {
       { step: 'eprouver', labels: ['review ?'] },
       { step: 'rediger', labels: ['inconnu ?'] },
     ])
+  })
+})
+
+describe('exiger et essayer (étape 6)', () => {
+  const sc = {
+    ...scenarioFromPath(mission, []),
+    title: 'Paiement refusé',
+    needs: [
+      { id: 'n1', text: 'connaître le motif du refus' },
+      { id: 'n2', text: ' ' },
+    ],
+  }
+  const option = { ...scenarioFromPath(mission, [sc]), status: 'discarded' as const, needs: [{ id: 'n3', text: 'Écarté' }] }
+  const p = { ...product, conops: { ...product.conops, scenarios: [sc, option] } } as Product
+
+  it('besoins révélés : ceux des scénarios retenus, non vides', () => {
+    expect(revealedNeeds(p).map((n) => [n.scenario.code, n.need.text, n.spec?.code])).toEqual([['SCN-001', 'connaître le motif du refus', undefined]])
+  })
+
+  it('« Créer la SSS » : brouillon justifié par le scénario, lié au scénario et au besoin ; la vérification suit', () => {
+    const check = (x: Product) => conopsChecklist(x, [mission], buildConops(x, [mission])).find((c) => c.id === 'needs')?.ok
+    expect(check(p)).toBe(false)
+    const next = specFromNeed(p, sc.id, 'n1')
+    const spec = next.specifications.at(-1)!
+    expect(spec).toMatchObject({
+      code: 'SSS-002',
+      type: 'StakeholderNeed',
+      text: 'Connaître le motif du refus',
+      rationale: 'Besoin révélé par le scénario SCN-001 « Paiement refusé » du CONOPS.',
+      status: 'draft',
+    })
+    const linked = next.conops.scenarios[0]
+    expect(linked.specificationIds).toContain(spec.id)
+    expect(linked.needs![0].specificationId).toBe(spec.id)
+    expect(revealedNeeds(next)[0].spec?.code).toBe('SSS-002')
+    expect(check(next)).toBe(true)
+    // Besoin vide ou inconnu : rien ne change.
+    expect(specFromNeed(p, sc.id, 'n2')).toBe(p)
   })
 })

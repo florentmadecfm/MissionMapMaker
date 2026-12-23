@@ -6,6 +6,7 @@ import type {
   ConopsChallenge,
   ConopsDecisionShare,
   ConopsHypothesis,
+  ConopsNeed,
   ConopsReviewContext,
   ConopsScenario,
   ConopsScenarioContext,
@@ -18,6 +19,7 @@ import type {
   ProductConops,
   Project,
   ProjectVariant,
+  Specification,
 } from '../../api/types'
 import type { ConopsSnapshot } from '../../api/types'
 import { normalizeScenarioKind } from '../../api/client'
@@ -951,6 +953,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const pages = estimatePages(doc, c)
   const retained = retainedScenarios(c)
   const coverage = scenarioCoverage(product, missions)
+  const needs = revealedNeeds(product)
   return [
     { id: 'problem', label: 'Problème à résoudre décrit', ok: filled(c.problem), hint: '§1 — du point de vue de l’exploitant, sans solution technique.' },
     { id: 'missions', label: 'Au moins une mission liée avec une Cible', ok: targets.length > 0, hint: 'Le concept proposé se lit dans la Cible des missions.' },
@@ -1037,6 +1040,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: 'Une hypothèse tombée remet le concept en cause : révisez-le, puis reformulez ou retirez l’hypothèse.',
     },
     { id: 'risks', label: 'Risques listés', ok: c.risks.length > 0 || statedHypotheses(c).some((h) => filled(h.risk)), hint: '§8.' },
+    {
+      id: 'needs',
+      label: 'Chaque besoin révélé par un scénario a sa SSS',
+      ok: needs.length > 0 && needs.every((n) => n.spec),
+      hint: 'Étape 3 — besoins révélés de chaque fiche ; étape 6 — « Créer la SSS ».',
+    },
     {
       id: 'moe',
       label: 'Mesures d’efficacité avec valeur de départ et cible',
@@ -1358,6 +1367,60 @@ function contextMissions(product: Product, missions: Project[]): ConopsScenarioC
           painPoints: sortedActivities(m).flatMap((a) => a.painPoints.map((pp) => `${a.name} : ${pp.text}`)),
         }
       })
+}
+
+// --- Besoins révélés → exigences (étape 6 — Exiger et essayer) ---
+
+export interface RevealedNeed {
+  scenario: ConopsScenario
+  need: ConopsNeed
+  // La SSS née de ce besoin (lien mort ignoré).
+  spec?: Specification
+}
+
+// Besoins non vides des scénarios retenus, dans l'ordre du CONOPS.
+export function revealedNeeds(product: Product): RevealedNeed[] {
+  return retainedScenarios(product.conops).flatMap((scenario) =>
+    (scenario.needs ?? [])
+      .filter((need) => filled(need.text))
+      .map((need) => ({ scenario, need, spec: product.specifications.find((sp) => sp.id === need.specificationId) })),
+  )
+}
+
+// « Créer la SSS » : le besoin devient un besoin partie prenante en
+// brouillon (texte du besoin, à reformuler au format INCOSE), justifié par
+// son scénario ; la SSS est liée au scénario (donc tracée jusqu'aux tests
+// et au tag Robot Framework scenario:) et le besoin la retient.
+export function specFromNeed(product: Product, scenarioId: string, needId: string): Product {
+  const scenario = product.conops.scenarios.find((sc) => sc.id === scenarioId)
+  const need = scenario?.needs?.find((n) => n.id === needId)
+  if (!scenario || !need || !filled(need.text)) return product
+  const text = need.text!.trim()
+  const spec: Specification = {
+    id: `spec_${crypto.randomUUID().slice(0, 8)}`,
+    code: nextCode('SSS', product.specifications.map((sp) => sp.code)),
+    type: 'StakeholderNeed',
+    text: text.charAt(0).toUpperCase() + text.slice(1),
+    rationale: `Besoin révélé par le scénario ${scenario.code}${scenario.title?.trim() ? ` « ${scenario.title.trim()} »` : ''} du CONOPS.`,
+    status: 'draft',
+    priority: 'must',
+  }
+  return {
+    ...product,
+    specifications: [...product.specifications, spec],
+    conops: {
+      ...product.conops,
+      scenarios: product.conops.scenarios.map((sc) =>
+        sc.id === scenarioId
+          ? {
+              ...sc,
+              specificationIds: sc.specificationIds.includes(spec.id) ? sc.specificationIds : [...sc.specificationIds, spec.id],
+              needs: (sc.needs ?? []).map((n) => (n.id === needId ? { ...n, specificationId: spec.id } : n)),
+            }
+          : sc,
+      ),
+    },
+  }
 }
 
 // --- Revue contradictoire (étape 4 — Éprouver) ---

@@ -4605,6 +4605,15 @@ button.us-chip.chip-link:hover:not(:disabled) {
   margin: 0;
 }
 
+/* Étape 6 — besoins révélés → SSS. */
+.revealed-needs-table td:last-child {
+  white-space: nowrap;
+}
+
+.conops-need .conops-chip {
+  align-self: center;
+}
+
 /* Étape 1 — hypothèses qualifiées. */
 .hypothesis-card {
   margin: 0.5rem 0;

@@ -329,6 +329,24 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     expect(word.subarray(0, 2).toString()).toBe('PK')
     // Cartes des missions (état actuel en §2, Cible en §5) rendues et insérées.
     expect(word.includes(Buffer.from('word/media/'))).toBe(true)
+
+    // Étape 6 — le besoin révélé par SCN-002 devient une SSS liée au scénario.
+    await step('Exiger')
+    const needs = page.locator('.revealed-needs')
+    await expect(needs).toContainText('Connaître le motif du refus')
+    await needs.getByRole('button', { name: 'Créer la SSS' }).click()
+    await expect(needs.locator('.conops-chip')).toHaveText(/SSS-\d{3}/)
+    await expect
+      .poll(
+        async () => {
+          const saved = await apiGetProduct(product.id)
+          const spec = saved.specifications.find((sp: { text: string }) => sp.text === 'Connaître le motif du refus')
+          const scn2 = saved.conops.scenarios.find((sc: { code: string }) => sc.code === 'SCN-002')
+          return Boolean(spec && scn2.specificationIds.includes(spec.id) && scn2.needs[0].specificationId === spec.id)
+        },
+        { timeout: 5000 },
+      )
+      .toBe(true)
   } finally {
     await apiDeleteProject(mission.id)
     await apiDeleteProduct(product.id)
