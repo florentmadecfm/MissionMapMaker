@@ -123,16 +123,27 @@ type Product struct {
 // ProductConops : contexte saisi du CONOPS du produit (textes libres,
 // listes, journal des décisions, validation par l'exploitant).
 type ProductConops struct {
-	Problem     string           `json:"problem,omitempty"`
-	Exclusions  string           `json:"exclusions,omitempty"`
-	Places      string           `json:"places,omitempty"`
-	Regulations string           `json:"regulations,omitempty"`
-	Safety      string           `json:"safety,omitempty"`
-	Deployment  string           `json:"deployment,omitempty"`
-	Training    string           `json:"training,omitempty"`
-	Maintenance string           `json:"maintenance,omitempty"`
-	Retirement  string           `json:"retirement,omitempty"`
-	Assumptions []string         `json:"assumptions"`
+	Problem     string `json:"problem,omitempty"`
+	Exclusions  string `json:"exclusions,omitempty"`
+	Places      string `json:"places,omitempty"`
+	Regulations string `json:"regulations,omitempty"`
+	Safety      string `json:"safety,omitempty"`
+	Deployment  string `json:"deployment,omitempty"`
+	Training    string `json:"training,omitempty"`
+	Maintenance string `json:"maintenance,omitempty"`
+	Retirement  string `json:"retirement,omitempty"`
+	// Assumptions : anciennes hypothèses en texte libre, reprises par le
+	// frontend dans Hypotheses (conservé pour les données existantes).
+	Assumptions []string `json:"assumptions"`
+	// Hypotheses : hypothèses qualifiées (énoncé, risque si elle est
+	// fausse, moyen de vérification, état, scénario de rechange) — « peu
+	// d'hypothèses, chacune liée à un risque et à une variante ».
+	Hypotheses []ConopsHypothesis `json:"hypotheses"`
+	// Challenges : objections de la revue contradictoire (étape 4 —
+	// Éprouver), chacune tranchée par l'équipe.
+	Challenges []ConopsChallenge `json:"challenges"`
+	// Limitations : ce que le CONOPS s'interdit (contraintes, cadre).
+	Limitations string           `json:"limitations,omitempty"`
 	Risks       []string         `json:"risks"`
 	Decisions   []ConopsDecision `json:"decisions"`
 	// Scenarios : scénarios opérationnels (§6) — récits courts, chacun
@@ -157,6 +168,36 @@ type ConopsDecision struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
+// ConopsHypothesis : Status vaut "to_check" (à vérifier), "verified" ou
+// "fallen" (tombée : le CONOPS est à réviser) ; ScenarioID désigne le
+// scénario de rechange (lien tolérant, comme ceux des scénarios).
+type ConopsHypothesis struct {
+	ID           string `json:"id"`
+	Code         string `json:"code"`
+	Text         string `json:"text,omitempty"`
+	Risk         string `json:"risk,omitempty"`
+	Verification string `json:"verification,omitempty"`
+	Status       string `json:"status,omitempty"`
+	ScenarioID   string `json:"scenarioId,omitempty"`
+}
+
+// ConopsChallenge : objection de la revue contradictoire. Category :
+// failure | gap | assumption | decision | sync. Status : "open" (à
+// trancher), "retained" (prise en compte), "risk" (acceptée comme
+// risque), "discarded" (écartée) — Reason dit pourquoi. Target : code
+// SCN-xxx ou HYP-xxx visé (texte libre, lien tolérant).
+type ConopsChallenge struct {
+	ID         string `json:"id"`
+	Code       string `json:"code"`
+	Title      string `json:"title,omitempty"`
+	Text       string `json:"text,omitempty"`
+	Target     string `json:"target,omitempty"`
+	Category   string `json:"category,omitempty"`
+	Suggestion string `json:"suggestion,omitempty"`
+	Status     string `json:"status,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+}
+
 // ConopsSnapshot : Document (le ConopsDocument assemblé, sections
 // résolues) et Context (le contexte saisi à ce moment, sans les versions
 // figées) sont opaques pour le serveur — stockés et rendus tels quels,
@@ -178,15 +219,44 @@ type ConopsSnapshot struct {
 // mort que l'affichage ignore, plutôt que de faire échouer la sauvegarde
 // automatique (contrairement aux références SSS ↔ US ↔ tests, validées).
 type ConopsScenario struct {
-	ID               string               `json:"id"`
-	Code             string               `json:"code"`
-	Title            string               `json:"title,omitempty"`
-	Kind             string               `json:"kind,omitempty"` // nominal | degraded | exceptional
-	MissionID        string               `json:"missionId,omitempty"`
-	Trigger          string               `json:"trigger,omitempty"`
-	Steps            []ConopsScenarioStep `json:"steps"`
+	ID    string `json:"id"`
+	Code  string `json:"code"`
+	Title string `json:"title,omitempty"`
+	// Kind : famille du scénario — nominal | load (charge) | exception |
+	// failure (panne) | maintenance. Les anciennes valeurs degraded et
+	// exceptional sont relues en exception par le frontend.
+	Kind      string `json:"kind,omitempty"`
+	MissionID string `json:"missionId,omitempty"`
+	// Rationale : pourquoi ce scénario mérite d'être joué (fréquent,
+	// critique, risque, hypothèse mise à l'épreuve).
+	Rationale string               `json:"rationale,omitempty"`
+	Trigger   string               `json:"trigger,omitempty"`
+	Steps     []ConopsScenarioStep `json:"steps"`
+	// DecisionPoint : le moment clé — qui décide, quand, sur quelle
+	// information.
+	DecisionPoint    *ConopsDecisionPoint `json:"decisionPoint,omitempty"`
 	Outcome          string               `json:"outcome,omitempty"`
-	SpecificationIDs []string             `json:"specificationIds"`
+	SuccessCriterion string               `json:"successCriterion,omitempty"`
+	// Needs : besoins révélés par le scénario (ce dont les acteurs ont
+	// besoin pour réussir) ; SpecificationID = la SSS qui en est née.
+	Needs            []ConopsNeed `json:"needs,omitempty"`
+	SpecificationIDs []string     `json:"specificationIds"`
+	// Status : vide ou "retained" (retenu), "discarded" (option écartée,
+	// gardée avec sa raison — DiscardReason — pour la traçabilité).
+	Status        string `json:"status,omitempty"`
+	DiscardReason string `json:"discardReason,omitempty"`
+}
+
+type ConopsDecisionPoint struct {
+	Who         string `json:"who,omitempty"`
+	When        string `json:"when,omitempty"`
+	Information string `json:"information,omitempty"`
+}
+
+type ConopsNeed struct {
+	ID              string `json:"id"`
+	Text            string `json:"text,omitempty"`
+	SpecificationID string `json:"specificationId,omitempty"`
 }
 
 // ConopsScenarioStep : une étape du récit. Decision vide = déduite du type
@@ -276,6 +346,12 @@ func (p *Product) Normalize() {
 	}
 	if p.Conops.Snapshots == nil {
 		p.Conops.Snapshots = []ConopsSnapshot{}
+	}
+	if p.Conops.Hypotheses == nil {
+		p.Conops.Hypotheses = []ConopsHypothesis{}
+	}
+	if p.Conops.Challenges == nil {
+		p.Conops.Challenges = []ConopsChallenge{}
 	}
 	for i := range p.Conops.Scenarios {
 		sc := &p.Conops.Scenarios[i]

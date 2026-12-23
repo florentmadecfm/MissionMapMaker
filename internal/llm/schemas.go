@@ -340,12 +340,23 @@ func proposeConopsScenariosToolSpec() ToolSpec {
 	scenarioSchema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"title":   stringProp,
-			"kind":    map[string]any{"type": "string", "enum": []string{"nominal", "degraded", "exceptional"}},
-			"mission": stringProp,
-			"trigger": stringProp,
-			"steps":   map[string]any{"type": "array", "items": stepSchema},
-			"outcome": stringProp,
+			"title":     stringProp,
+			"kind":      map[string]any{"type": "string", "enum": []string{"nominal", "load", "exception", "failure", "maintenance"}},
+			"mission":   stringProp,
+			"rationale": stringProp,
+			"trigger":   stringProp,
+			"steps":     map[string]any{"type": "array", "items": stepSchema},
+			"decisionPoint": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"who":         stringProp,
+					"when":        stringProp,
+					"information": stringProp,
+				},
+			},
+			"outcome":          stringProp,
+			"successCriterion": stringProp,
+			"needs":            map[string]any{"type": "array", "items": stringProp},
 		},
 		"required": []string{"title", "kind", "mission", "trigger", "steps", "outcome"},
 	}
@@ -356,5 +367,28 @@ func proposeConopsScenariosToolSpec() ToolSpec {
 			"scenarios": map[string]any{"type": "array", "items": scenarioSchema},
 		},
 		Required: []string{"scenarios"},
+	}
+}
+
+func reviewConopsToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	challengeSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"title":      stringProp,
+			"challenge":  stringProp,
+			"target":     stringProp,
+			"category":   map[string]any{"type": "string", "enum": []string{"failure", "gap", "assumption", "decision", "sync"}},
+			"suggestion": stringProp,
+		},
+		"required": []string{"title", "challenge", "category"},
+	}
+	return ToolSpec{
+		Name:        "challenge_conops",
+		Description: "Enregistre les objections de la revue contradictoire du CONOPS.",
+		Properties: map[string]any{
+			"challenges": map[string]any{"type": "array", "items": challengeSchema},
+		},
+		Required: []string{"challenges"},
 	}
 }

@@ -18,6 +18,11 @@ import {
 // produit en fonction des mission maps », d'après les bonnes pratiques
 // CONOPS (OpsCon ISO/IEC/IEEE 29148, sections 1 à 9, démarche, pièges).
 
+// Type proposé par l'IA pour SCN-002 et libellé de la bonne pratique
+// « hors nominal » — évoluent avec les familles de scénarios.
+const SCN2_KIND = 'failure'
+const COVERAGE_CHECK = 'Chaque mission : un nominal et au moins une exception ou une panne'
+
 const actor = (id: string, name: string) => ({
   id, name, color: '#4f46e5', description: '', subLanes: 0, backstage: false, about: '', bio: '', goals: [], painPoints: [],
 })
@@ -68,11 +73,14 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
       .poll(async () => (await apiGetProject(mission.id)).target.actors.find((a: { name: string }) => a.name === 'Caisse')?.kind, { timeout: 5000 })
       .toBe('system')
 
-    // Onglet CONOPS du produit.
+    // Parcours CONOPS du produit, étape par étape.
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
-    await page.locator('.tabs button', { hasText: 'CONOPS' }).click()
+    const step = (label: string) => page.locator('.journey-nav button', { hasText: label }).click()
+
+    // Étape 5 — Rédiger : le document assemblé depuis les missions.
+    await step('Rédiger')
     const conops = page.locator('.conops')
     await expect(conops.locator('.conops-level')).toContainText('OpsCon')
     await expect(conops.locator('[data-section="mission"]')).toContainText('Temps de commande : 10 → 2 (min)')
@@ -92,9 +100,13 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     const score = async () => Number(/(\d+)\//.exec((await checklist.locator('h4').textContent()) ?? '')?.[1])
     const before = await score()
 
-    // Contexte saisi : enregistré avec le produit, la vérification suit.
-    await conops.getByLabel('Problème à résoudre').fill('Le client attend 10 minutes pour commander.')
+    // Étape 1 — Cadrer : le problème se saisit ici ; le document le reprend
+    // en lecture et la vérification suit.
+    await step('Cadrer')
+    await page.locator('.cadrage').getByLabel('Problème à résoudre').fill('Le client attend 10 minutes pour commander.')
+    await step('Rédiger')
     await expect.poll(score).toBe(before + 1)
+    await expect(conops.locator('[data-section="mission"]')).toContainText('Le client attend 10 minutes pour commander.')
     await conops.getByRole('button', { name: '+ Tracer une décision' }).click()
     await conops.getByLabel('Sujet').fill('Paiement')
     await conops.getByLabel('Décision', { exact: true }).fill('Hors produit en V1')
@@ -106,8 +118,32 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
       }, { timeout: 5000 })
       .toEqual(['Le client attend 10 minutes pour commander.', 'Hors produit en V1'])
 
-    // Scénario nominal depuis le chemin de la mission, puis lecture pas à pas.
-    const scenarios = conops.locator('[data-section="scenarios"]')
+    // Étape 1 — une hypothèse qualifiée (risque, vérification) ; tombée,
+    // elle signale un CONOPS à réviser sur tout le parcours et au §8.
+    await step('Cadrer')
+    const cadrage = page.locator('.cadrage')
+    await cadrage.getByRole('button', { name: '+ Ajouter une hypothèse' }).click()
+    const hyp = cadrage.locator('[data-hypothesis="HYP-001"]')
+    await hyp.getByLabel('Énoncé de HYP-001').fill('Les clients ont un smartphone')
+    await hyp.getByLabel('Risque de HYP-001').fill('Commande impossible')
+    await hyp.getByLabel('Vérification de HYP-001').fill('Sondage en salle')
+    await hyp.getByLabel('État de HYP-001').selectOption('fallen')
+    await expect(page.locator('.journey-alert')).toContainText('Hypothèse tombée : HYP-001 (Les clients ont un smartphone)')
+    await step('Rédiger')
+    // L'alerte ouvre le §1, où figurent les hypothèses.
+    await expect(conops.locator('[data-section="mission"] .conops-alert')).toContainText('Le CONOPS est à réviser')
+    await expect(conops.locator('[data-section="mission"]')).toContainText('HYP-001 — Les clients ont un smartphone')
+    // Pas encore prêt à valider : l'hypothèse tombée se reprend à l'étape 4.
+    await expect(conops.locator('.conops-not-ready')).toContainText('Pas encore prêt à valider')
+    await expect(conops.locator('.conops-not-ready').getByRole('button', { name: /^4\. Éprouver/ })).toBeVisible()
+    await step('Cadrer')
+    await hyp.getByLabel('État de HYP-001').selectOption('verified')
+    await expect(page.locator('.journey-alert')).toHaveCount(0)
+    await expect.poll(async () => (await apiGetProduct(product.id)).conops.hypotheses?.[0]?.status, { timeout: 5000 }).toBe('verified')
+
+    // Étape 3 — Scénariser : nominal depuis le chemin, lecture pas à pas.
+    await step('Scénariser')
+    const scenarios = page.locator('.conops-scenarios')
     await scenarios.getByRole('button', { name: `+ Nominal depuis « ${missionName} »` }).click()
     const scn1 = scenarios.locator('[data-scenario="SCN-001"]')
     await expect(scn1.locator('.conops-step')).toHaveCount(2)
@@ -122,34 +158,90 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(player.locator('.conops-player-activity.visited')).toContainText('Scanner le QR code')
     await expect(player.locator('.conops-player-caption')).toContainText('le système décide')
 
-    // Proposition par l'IA (réponse simulée : pas de fournisseur en e2e).
-    await page.route('**/api/generate-conops-scenarios', (route) =>
-      route.fulfill({
+    // Proposition par l'IA pour une case de la grille de couverture
+    // (réponse simulée : pas de fournisseur en e2e) — la case est passée
+    // en focus du contexte.
+    let focus: unknown
+    await page.route('**/api/generate-conops-scenarios', (route) => {
+      focus = route.request().postDataJSON().focus
+      return route.fulfill({
         json: [
           {
             title: 'Paiement refusé',
-            kind: 'degraded',
+            kind: 'failure',
             mission: missionName,
+            rationale: 'Le terminal de paiement tombe en panne en plein service.',
             trigger: 'La carte du client est refusée.',
             steps: [{ activityRef: 't2', actor: 'Caisse', action: 'Refuse le paiement', decision: 'system' }],
+            decisionPoint: { who: 'Client', when: 'au refus', information: 'le motif affiché' },
             outcome: 'Le client paie autrement.',
+            successCriterion: 'La table est réglée en moins de 5 minutes.',
+            needs: ['Connaître le motif du refus'],
           },
         ],
-      }),
-    )
-    const degradedCheck = checklist.locator('li', { hasText: 'Au moins un scénario dégradé par mission' })
-    await expect(degradedCheck).toHaveClass(/todo/)
-    await scenarios.getByRole('button', { name: 'Proposer des scénarios (IA)' }).click()
+      })
+    })
+    await scenarios.getByRole('button', { name: `Proposer par l’IA Panne — ${missionName}` }).click()
     const scn2 = scenarios.locator('[data-scenario="SCN-002"]')
     await expect(scn2.getByLabel('Titre du scénario')).toHaveValue('Paiement refusé')
-    await expect(scn2.getByLabel('Type de scénario')).toHaveValue('degraded')
+    expect(focus).toEqual({ mission: missionName, kind: 'failure' })
+    await expect(scn2.getByLabel('Famille du scénario')).toHaveValue(SCN2_KIND)
+    await expect(scn2.getByLabel('Qui décide (point de décision)')).toHaveValue('Client')
+    await expect(scn2.getByLabel('Besoin 1', { exact: true })).toHaveValue('Connaître le motif du refus')
+    await expect(scenarios.locator('[data-cell$=":failure"] .conops-chip')).toHaveText('SCN-002')
     await expect(scn2.getByLabel("Activité de l'étape")).toHaveValue('t2')
-    await expect(degradedCheck).toHaveClass(/ok/)
     await expect
       .poll(async () => (await apiGetProduct(product.id)).conops.scenarios.map((s: { code: string; steps: unknown[] }) => `${s.code}:${s.steps.length}`), {
         timeout: 5000,
       })
       .toEqual(['SCN-001:2', 'SCN-002:1'])
+
+    // Une option écartée sort du récit et garde sa raison.
+    await scenarios.getByRole('button', { name: `Ajouter un scénario Charge — ${missionName}` }).click()
+    const scn3 = scenarios.locator('article[data-scenario="SCN-003"]')
+    await scn3.getByLabel('Titre du scénario').fill('Commande par téléphone')
+    await scn3.getByRole('button', { name: 'Écarter' }).click()
+    await expect(scn3).toHaveCount(0)
+    await scenarios.getByLabel('Raison de l’écart de SCN-003').fill('Pas de standard téléphonique')
+    await expect(scenarios.locator('[data-cell$=":load"] .conops-chip')).toHaveCount(0)
+
+    // Étape 4 — Éprouver : revue contradictoire (réponse IA simulée), chaque
+    // objection tranchée ; matrice de synchronisation.
+    await page.route('**/api/review-conops', (route) =>
+      route.fulfill({
+        json: [
+          { title: 'Aucun repli si la caisse est indisponible', challenge: 'SCN-002 suppose la caisse en état.', category: 'failure', target: 'SCN-002', suggestion: 'Un scénario de panne de caisse' },
+          { title: 'Paiement à table trop lent', challenge: 'Le client attend sa note.', category: 'decision' },
+        ],
+      }),
+    )
+    await step('Éprouver')
+    const review = page.locator('.conops-review')
+    await review.getByRole('button', { name: 'Lancer la revue contradictoire (IA)' }).click()
+    await expect(review.locator('[data-challenge]')).toHaveCount(2)
+    const obj1 = review.locator('[data-challenge="OBJ-001"]')
+    await obj1.getByRole('button', { name: 'Traiter par un scénario' }).click()
+    await expect(obj1.getByLabel('Décision sur OBJ-001', { exact: true })).toHaveValue('retained')
+    await expect(obj1.getByLabel('Raison de la décision sur OBJ-001')).toHaveValue('Traitée par le scénario SCN-004 (étape 3).')
+    const obj2 = review.locator('[data-challenge="OBJ-002"]')
+    await obj2.getByLabel('Décision sur OBJ-002', { exact: true }).selectOption('risk')
+    await obj2.getByLabel('Raison de la décision sur OBJ-002').fill('Acceptable en V1')
+    await expect(page.locator('.sync-matrix').first()).toContainText('SCN-001')
+    await expect
+      .poll(async () => (await apiGetProduct(product.id)).conops.challenges.map((c: { code: string; status: string }) => `${c.code}:${c.status}`), { timeout: 5000 })
+      .toEqual(['OBJ-001:retained', 'OBJ-002:risk'])
+
+    // Étape 5 : le scénario hors nominal coche la bonne pratique ; le
+    // document montre les scénarios en lecture, modifiables à l'étape 3.
+    await step('Rédiger')
+    await expect(checklist.locator('li', { hasText: COVERAGE_CHECK })).toHaveClass(/ok/)
+    await expect(conops.locator('[data-section="scenarios"] [data-scenario="SCN-002"]')).toContainText('Refuse le paiement')
+    await expect(conops.locator('[data-section="scenarios"] [data-scenario="SCN-002"]')).toContainText('Client décide, au refus, sur la base de : le motif affiché.')
+    // Options écartées en annexe B, matrice de synchronisation en annexe C.
+    await expect(conops.locator('[data-section="discarded"]')).toContainText('Pas de standard téléphonique')
+    await expect(conops.locator('[data-section="sync"] .conops-table')).toContainText('Scénarios : SCN-001')
+    await expect(checklist.locator('li', { hasText: 'Revue contradictoire menée' })).toHaveClass(/ok/)
+    await expect(conops.locator('[data-section="impacts"]')).toContainText('Acceptable en V1')
 
     // Validation par l'exploitant, figée pour la version V1.
     await conops.getByLabel('Validé par').fill('Chef de salle')
@@ -164,15 +256,19 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
       })
       .toEqual(['V1:Chef de salle'])
     // Le document vivant évolue : la version figée, elle, ne bouge pas.
-    await conops.getByLabel('Problème à résoudre').fill('Le client attend 12 minutes pour commander.')
+    await step('Cadrer')
+    await page.locator('.cadrage').getByLabel('Problème à résoudre').fill('Le client attend 12 minutes pour commander.')
+    await step('Rédiger')
     await expect(status).toContainText('Modifié depuis la dernière version validée (V1)')
     const frozenDownload = page.waitForEvent('download')
     await conops.locator('.conops-snapshot-list').getByRole('button', { name: 'Exporter (Word)' }).click()
     expect((await frozenDownload).suggestedFilename()).toBe(`CONOPS - ${productName} - V1 - validation du 2026-12-21.docx`)
 
     // Mise à jour de la mission (sans attendre son enregistrement
-    // automatique) puis retour immédiat au CONOPS : il reflète la
-    // modification, scénarios compris.
+    // automatique) puis retour immédiat au parcours : il reflète la
+    // modification, scénarios compris. Barre latérale : la mission est
+    // rangée sous son produit, dont l'en-tête ouvre le parcours.
+    await expect(page.locator('.project-list .project-group', { hasText: productName })).toBeVisible()
     await page.locator('.project-list button', { hasText: missionName }).click()
     await page.getByRole('button', { name: 'Édition' }).click()
     await page.locator('.variant-toggle-target').click()
@@ -180,22 +276,25 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     // Les scénarios de la mission sont éditables depuis l'Édition (Cible),
     // enregistrés avec le produit — partagés avec le CONOPS.
     const editionScenarios = page.locator('.mission-scenarios')
-    await expect(editionScenarios.locator('[data-scenario]')).toHaveCount(2)
+    // SCN-001, SCN-002 et SCN-004 (né de l'objection OBJ-001) ; SCN-003 écarté.
+    await expect(editionScenarios.locator('article[data-scenario]')).toHaveCount(3)
+    await expect(editionScenarios.locator('.conops-discarded')).toContainText('SCN-003')
     await editionScenarios.locator('[data-scenario="SCN-001"]').getByLabel('Titre du scénario').fill('Commande à table')
     await expect
       .poll(async () => (await apiGetProduct(product.id)).conops.scenarios.find((s: { code: string }) => s.code === 'SCN-001')?.title, { timeout: 5000 })
       .toBe('Commande à table')
-    await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
-    await page.locator('.tabs button', { hasText: 'CONOPS' }).click()
-    await expect(conops.locator('[data-section="concept"]')).toContainText('Encaisser la note')
-    await expect(conops.locator('[data-scenario="SCN-001"]').getByLabel('Titre du scénario')).toHaveValue('Commande à table')
-    await expect(conops.locator('[data-scenario="SCN-001"]').getByLabel("Action de l'étape").nth(1)).toHaveAttribute('placeholder', 'Encaisser la note')
+    // Retour au parcours par le lien de la mission : étape Cartographier.
+    await page.getByRole('button', { name: `‹ Parcours CONOPS du produit « ${productName} »` }).click()
+    await expect(page.locator('.journey-nav button.active')).toContainText('Cartographier')
+    await expect(page.locator(`.journey-mission`)).toContainText('Encaisser la note')
+    await step('Scénariser')
+    await expect(scenarios.locator('[data-scenario="SCN-001"]').getByLabel('Titre du scénario')).toHaveValue('Commande à table')
+    await expect(scenarios.locator('[data-scenario="SCN-001"]').getByLabel("Action de l'étape").nth(1)).toHaveAttribute('placeholder', 'Encaisser la note')
 
     // Scénario sur la carte : « Voir sur la carte » ouvre le diagramme Cible
     // de la mission avec SCN-001 surligné, lecture pas à pas, fiche
-    // d'activité, puis retour au CONOPS sur ce scénario.
-    await conops.locator('[data-scenario="SCN-001"]').getByRole('button', { name: 'Voir sur la carte' }).click()
+    // d'activité, puis retour au parcours sur ce scénario.
+    await scenarios.locator('[data-scenario="SCN-001"]').getByRole('button', { name: 'Voir sur la carte' }).click()
     const scenarioSelect = page.getByLabel('Scénario opérationnel affiché')
     await expect(scenarioSelect.locator('option:checked')).toContainText('SCN-001')
     const card = (id: string) => page.locator(`.react-flow__node-activity[data-id="${id}"]`)
@@ -217,17 +316,37 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await modal.locator('li', { hasText: 'SCN-002' }).getByRole('button', { name: 'Voir sur la carte' }).click()
     await expect(scenarioSelect.locator('option:checked')).toContainText('SCN-002')
     await page.getByRole('button', { name: 'Ouvrir dans le CONOPS' }).click()
+    await expect(page.locator('.journey-nav button.active')).toContainText('Scénariser')
     await expect(page.locator('[data-scenario="SCN-002"]')).toHaveClass(/conops-scenario-focus/)
 
-    // Export Word.
+    // Export Word (étape 5).
+    await step('Rédiger')
     const download = page.waitForEvent('download')
     await conops.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()
     const file = await download
     expect(file.suggestedFilename()).toBe(`CONOPS - ${productName}.docx`)
     const word = await readFile((await file.path())!)
     expect(word.subarray(0, 2).toString()).toBe('PK')
-    // Cartes des missions (Cible en §1, état actuel en §2) rendues et insérées.
+    // Cartes des missions (état actuel en §2, Cible en §5) rendues et insérées.
     expect(word.includes(Buffer.from('word/media/'))).toBe(true)
+
+    // Étape 6 — le besoin révélé par SCN-002 devient une SSS liée au scénario.
+    await step('Exiger')
+    const needs = page.locator('.revealed-needs')
+    await expect(needs).toContainText('Connaître le motif du refus')
+    await needs.getByRole('button', { name: 'Créer la SSS' }).click()
+    await expect(needs.locator('.conops-chip')).toHaveText(/SSS-\d{3}/)
+    await expect
+      .poll(
+        async () => {
+          const saved = await apiGetProduct(product.id)
+          const spec = saved.specifications.find((sp: { text: string }) => sp.text === 'Connaître le motif du refus')
+          const scn2 = saved.conops.scenarios.find((sc: { code: string }) => sc.code === 'SCN-002')
+          return Boolean(spec && scn2.specificationIds.includes(spec.id) && scn2.needs[0].specificationId === spec.id)
+        },
+        { timeout: 5000 },
+      )
+      .toBe(true)
   } finally {
     await apiDeleteProject(mission.id)
     await apiDeleteProduct(product.id)

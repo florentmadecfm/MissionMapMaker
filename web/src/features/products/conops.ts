@@ -1,19 +1,30 @@
 import type {
   Activity,
   Actor,
+  ChallengeCategory,
+  ChallengeStatus,
+  ConopsChallenge,
   ConopsDecisionShare,
+  ConopsHypothesis,
+  ConopsNeed,
+  ConopsReviewContext,
   ConopsScenario,
   ConopsScenarioContext,
   ConopsScenarioKind,
   ConopsScenarioStep,
+  DraftConopsChallenge,
   DraftConopsScenario,
+  HypothesisStatus,
   Product,
   ProductConops,
   Project,
   ProjectVariant,
+  Specification,
 } from '../../api/types'
 import type { ConopsSnapshot } from '../../api/types'
+import { normalizeScenarioKind } from '../../api/client'
 import { nextCode } from './codes'
+import type { JourneyStep } from './journey'
 import { computeMissionDiff, summarizeMissionDiff } from '../project-shell/missionDiff'
 import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionState, versionTagOf } from './productVersions'
 
@@ -29,7 +40,7 @@ import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionSta
 //   que les missions ne disent pas est saisi (Product.conops) ;
 // - un seul modèle (ConopsDocument) pour l'onglet et l'export Word.
 
-export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'risks' | 'decisions' | 'scenarios' | 'snapshots'>
+export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots'>
 
 export type ConopsBlock =
   | { kind: 'heading'; text: string; level?: 3 }
@@ -44,7 +55,10 @@ export type ConopsBlock =
   | { kind: 'mapOrTable'; missionId: string; variant: 'current' | 'target'; caption: string; headers: string[]; rows: string[][] }
   | { kind: 'paragraph'; text: string }
   | { kind: 'list'; items: string[] }
-  | { kind: 'table'; headers: string[]; rows: string[][] }
+  // edit : étape du parcours où ce contenu se saisit (lien « Modifier »).
+  | { kind: 'table'; headers: string[]; rows: string[][]; edit?: JourneyStep }
+  // Alerte (ex. hypothèse tombée : le CONOPS est à réviser).
+  | { kind: 'alert'; text: string }
   // Texte à compléter (absent des missions) : signalé, jamais inventé.
   | { kind: 'missing'; text: string }
   // Champs saisis (Product.conops), éditables dans l'onglet.
@@ -111,7 +125,10 @@ const isOut = (product: Product, a: Activity) => versionState(a, product.version
 const bare = (s: string) => s.trim().replace(/[.;]+$/, '')
 
 function missionSection(product: Product, missions: Project[], document = false): ConopsSection {
+  const alert = fallenAlert(product)
   const blocks: ConopsBlock[] = [
+    // Une hypothèse tombée remet tout le document en cause : en tête.
+    ...(alert ? [{ kind: 'alert', text: alert } as ConopsBlock] : []),
     { kind: 'field', field: 'problem', label: 'Problème à résoudre', placeholder: "Ex. De nuit, à la suite d'une alarme, l'opérateur de garde doit confirmer ou lever le doute sans envoyer personne en zone dangereuse." },
   ]
   if (product.visionStatement?.trim()) blocks.push({ kind: 'paragraph', text: `Vision : ${product.visionStatement.trim()}` })
@@ -198,12 +215,20 @@ function missionSection(product: Product, missions: Project[], document = false)
   if (!document)
     blocks.push(excluded.length > 0 ? { kind: 'list', items: excluded.map((e) => `Hors produit : ${e}`) } : { kind: 'missing', text: 'Aucune activité marquée « Hors produit ».' })
   blocks.push({ kind: 'field', field: 'exclusions', label: document ? 'Exclusions' : 'Autres exclusions', placeholder: 'Ce que le produit ne fera pas, même plus tard.' })
+  if (!document || product.conops.limitations?.trim())
+    blocks.push({
+      kind: 'field',
+      field: 'limitations',
+      label: 'Limitations',
+      placeholder: 'Ce que le concept subit ou s’interdit : réglementation, budget, délais, compétences disponibles…',
+    })
+  blocks.push(...hypothesesBlocks(product, document))
 
   return {
     id: 'mission',
     number: '1',
     title: 'Mission et périmètre',
-    purpose: 'Problème à résoudre, effets attendus, ce qui est exclu.',
+    purpose: 'Problème à résoudre, effets attendus, ce qui est exclu, ce que le concept subit et ce qu’il tient pour vrai (hypothèses).',
     blocks,
   }
 }
@@ -552,11 +577,88 @@ function scenariosSection(product: Product, missions: Project[], document = fals
     id: 'scenarios',
     number: '6',
     title: 'Scénarios opérationnels',
-    purpose: '5 à 10 scénarios fréquents, critiques et dégradés, en récit : déclencheur, acteurs, étapes, décisions, résultat.',
+    purpose:
+      '5 à 10 scénarios couvrant les familles (nominal, charge, exception, panne, maintenance), en récit : pourquoi, déclencheur, étapes, point de décision, résultat, critère de succès.',
     blocks: [
       ...(items.length === 0 ? [{ kind: 'missing', text: 'Aucun scénario opérationnel pour l’instant.' } as ConopsBlock] : []),
       { kind: 'scenarios', items },
     ],
+  }
+}
+
+// Annexe B — options écartées : scénarios écartés et objections écartées
+// à la revue contradictoire, avec leur raison (« les options écartées et
+// pourquoi » — état de l'art), pour qu'on ne les rouvre pas sans savoir.
+function discardedSection(product: Product): ConopsSection {
+  const scenarios = discardedScenarios(product.conops)
+  const challenges = (product.conops.challenges ?? []).filter((ch) => challengeStatus(ch) === 'discarded')
+  const blocks: ConopsBlock[] = []
+  if (scenarios.length > 0)
+    blocks.push(
+      { kind: 'heading', text: 'Scénarios écartés' },
+      {
+        kind: 'table',
+        headers: ['Scénario', 'Famille', 'Raison de l’écart'],
+        rows: scenarios.map((sc) => [`${sc.code} — ${sc.title?.trim() || '(sans titre)'}`, scenarioKindLabel(sc.kind), sc.discardReason?.trim() || '?']),
+        edit: 'scenariser',
+      },
+    )
+  if (challenges.length > 0)
+    blocks.push(
+      { kind: 'heading', text: 'Objections écartées à la revue contradictoire' },
+      {
+        kind: 'table',
+        headers: ['Objection', 'Pourquoi elle ne tient pas'],
+        rows: challenges.map((ch) => [`${ch.code} — ${ch.title?.trim() || '(sans titre)'}`, ch.reason?.trim() || '?']),
+        edit: 'eprouver',
+      },
+    )
+  if (blocks.length === 0) blocks.push({ kind: 'paragraph', text: 'Aucune option ni objection écartée.' })
+  return {
+    id: 'discarded',
+    number: 'B',
+    title: 'Options écartées',
+    purpose: 'Ce qui a été envisagé puis écarté, et pourquoi.',
+    blocks,
+  }
+}
+
+// Annexe C — matrice de synchronisation de chaque mission (étape 4), en
+// tableau acteurs × phases : activités, scénarios retenus qui y passent,
+// décisions humaines, irritants.
+function syncSection(product: Product, missions: Project[], document: boolean): ConopsSection {
+  const blocks: ConopsBlock[] = []
+  for (const m of missions) {
+    const matrix = syncMatrix(product, m, document)
+    if (!matrix) continue
+    const rows = matrix.actors
+      .map((a) => [
+        a.name,
+        ...matrix.phases.map((p) => {
+          const c = matrix.cell(a.id, p.id)
+          return [
+            ...c.activities,
+            c.scenarios.length > 0 ? `Scénarios : ${c.scenarios.join(', ')}` : '',
+            c.decisions > 0 ? `${c.decisions} décision${c.decisions > 1 ? 's' : ''} humaine${c.decisions > 1 ? 's' : ''}` : '',
+            c.irritants > 0 ? `${c.irritants} irritant${c.irritants > 1 ? 's' : ''}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }),
+      ])
+      // Document : un acteur sans activité dans le produit n'a pas de ligne.
+      .filter((row) => !document || row.slice(1).some(Boolean))
+    if (rows.length === 0) continue
+    blocks.push({ kind: 'heading', text: `Mission « ${m.name} »`, level: 3 })
+    blocks.push({ kind: 'table', headers: ['Acteur', ...matrix.phases.map((p) => p.name)], rows: rows.map((r) => r.map((x) => x || '—')), edit: 'eprouver' })
+  }
+  if (blocks.length === 0) blocks.push({ kind: 'missing', text: 'Aucune mission avec une Cible : pas de matrice de synchronisation.' })
+  return {
+    id: 'sync',
+    number: 'C',
+    title: 'Matrice de synchronisation',
+    purpose: 'Qui fait et décide quoi, à chaque phase, et par où passent les scénarios.',
+    blocks,
   }
 }
 
@@ -653,15 +755,81 @@ function impactsSection(product: Product, missions: Project[], document = false)
     blocks.push({ kind: 'heading', text: 'Irritants encore présents dans la Cible' })
     blocks.push(document ? { kind: 'paragraph', text: `Restent à traiter : ${remaining.join(' ; ')}.` } : { kind: 'list', items: remaining })
   }
-  blocks.push({ kind: 'listField', field: 'assumptions', label: 'Hypothèses', placeholder: 'Une hypothèse par ligne (ex. le réseau est disponible en salle).' })
+  const accepted = (product.conops.challenges ?? []).filter((ch) => challengeStatus(ch) === 'risk')
+  if (accepted.length > 0) {
+    blocks.push({ kind: 'heading', text: 'Risques acceptés à la revue contradictoire' })
+    blocks.push({
+      kind: 'table',
+      headers: ['Objection', 'Pourquoi le risque est accepté'],
+      rows: accepted.map((ch) => [`${ch.code} — ${ch.title?.trim() || '(sans titre)'}${ch.text?.trim() ? ` : ${bare(ch.text)}` : ''}`, ch.reason?.trim() || '?']),
+      edit: 'eprouver',
+    })
+  }
   blocks.push({ kind: 'listField', field: 'risks', label: 'Risques', placeholder: 'Un risque par ligne (ex. refus du personnel de saisir sur tablette).' })
   return {
     id: 'impacts',
     number: '8',
-    title: 'Impacts, hypothèses et risques',
-    purpose: 'Ce qui change pour l’organisation, ce que l’on suppose, ce qui peut mal tourner.',
+    title: 'Impacts et risques',
+    purpose: 'Ce qui change pour l’organisation et ce qui peut mal tourner (dont les risques acceptés à la revue contradictoire). Les hypothèses sont au §1.',
     blocks,
   }
+}
+
+export const HYPOTHESIS_STATUS_LABEL: Record<HypothesisStatus, string> = {
+  to_check: 'À vérifier',
+  verified: 'Vérifiée',
+  fallen: 'Tombée',
+}
+
+export const hypothesisStatus = (h: ConopsHypothesis): HypothesisStatus => h.status ?? 'to_check'
+
+// Hypothèses qualifiées non vides (une ligne laissée blanche ne compte pas).
+export const statedHypotheses = (c: ProductConops) => (c.hypotheses ?? []).filter((h) => filled(h.text))
+
+export const fallenHypotheses = (c: ProductConops) => statedHypotheses(c).filter((h) => hypothesisStatus(h) === 'fallen')
+
+// « HYP-002 (le Wi-Fi couvre la salle) »
+const hypothesisRef = (h: ConopsHypothesis) => `${h.code} (${bare(h.text ?? '')})`
+
+// Alerte « hypothèse tombée » : le concept repose sur quelque chose qui
+// s'est révélé faux — le CONOPS est à réviser, en commençant par le
+// scénario de rechange s'il existe.
+export function fallenAlert(product: Product): string | null {
+  const fallen = fallenHypotheses(product.conops)
+  if (fallen.length === 0) return null
+  const fallback = fallen
+    .map((h) => product.conops.scenarios.find((sc) => sc.id === h.scenarioId))
+    .filter((sc): sc is ConopsScenario => Boolean(sc))
+    .map((sc) => sc.code)
+  return `${fallen.length > 1 ? 'Hypothèses tombées' : 'Hypothèse tombée'} : ${joinFr(fallen.map(hypothesisRef))}. Le CONOPS est à réviser${
+    fallback.length > 0 ? ` — en partant du scénario de rechange ${joinFr(fallback)}` : ''
+  }.`
+}
+
+// §1 — les hypothèses qualifiées, en tableau (le même dans l'onglet et le
+// Word : un tableau se relit en revue mieux qu'une liste) ; l'alerte
+// « hypothèse tombée » ouvre le §1.
+function hypothesesBlocks(product: Product, document: boolean): ConopsBlock[] {
+  const blocks: ConopsBlock[] = [{ kind: 'heading', text: 'Hypothèses' }]
+  const list = statedHypotheses(product.conops)
+  if (list.length === 0) {
+    blocks.push({ kind: 'missing', text: document ? 'hypothèses du concept.' : 'Aucune hypothèse : qualifiez-les à l’étape 1 (Cadrer).' })
+    return blocks
+  }
+  const scenarioCode = (id?: string) => product.conops.scenarios.find((sc) => sc.id === id)?.code
+  blocks.push({
+    kind: 'table',
+    headers: ['Hypothèse', 'Risque si elle est fausse', 'Vérification', 'État', 'Scénario de rechange'],
+    rows: list.map((h) => [
+      `${h.code} — ${h.text!.trim()}`,
+      h.risk?.trim() || '?',
+      h.verification?.trim() || '?',
+      HYPOTHESIS_STATUS_LABEL[hypothesisStatus(h)],
+      scenarioCode(h.scenarioId) ?? '—',
+    ]),
+    edit: 'cadrer',
+  })
+  return blocks
 }
 
 function moeSection(product: Product, missions: Project[], document = false): ConopsSection {
@@ -722,9 +890,11 @@ export function buildConops(product: Product, missions: Project[], options: Cono
         purpose: 'Arbitrages, désaccords tranchés et leurs raisons.',
         blocks: [{ kind: 'decisions' }],
       },
+      discardedSection(product),
+      syncSection(product, missions, d),
       {
         id: 'validation',
-        number: 'B',
+        number: 'D',
         title: 'Validation par l’exploitant',
         purpose: 'Validé par l’exploitant, puis figé pour chaque version du produit : le document vivant continue d’évoluer, la version validée reste telle quelle.',
         blocks: [
@@ -755,7 +925,7 @@ export function estimatePages(doc: ConopsDocument, conops: ProductConops): numbe
   const count = (s: string) => (words += s.split(/\s+/).filter(Boolean).length)
   for (const section of doc.sections) {
     for (const b of section.blocks) {
-      if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing' || b.kind === 'lead') count(b.text)
+      if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing' || b.kind === 'lead' || b.kind === 'alert') count(b.text)
       else if (b.kind === 'missionMap') words += 150 // une carte ≈ une demi-page
       else if (b.kind === 'mapOrTable') {
         words += 150
@@ -764,10 +934,12 @@ export function estimatePages(doc: ConopsDocument, conops: ProductConops): numbe
       else if (b.kind === 'list') b.items.forEach(count)
       else if (b.kind === 'table') b.rows.forEach((r) => r.forEach(count))
       else if (b.kind === 'field') count(conops[b.field] ?? '')
-      else if (b.kind === 'listField') conops[b.field].forEach(count)
+      else if (b.kind === 'listField') (conops[b.field] ?? []).forEach(count)
       else if (b.kind === 'decisions') conops.decisions.forEach((d) => [d.subject, d.decision, d.reason].forEach((x) => count(x ?? '')))
       else if (b.kind === 'scenarios')
-        b.items.forEach((v) => [v.title, v.trigger, v.outcome, ...v.steps.map((st) => `${st.actor} ${st.action}`)].forEach(count))
+        b.items.forEach((v) =>
+          [v.title, v.rationale, v.trigger, v.decisionPoint, v.outcome, v.successCriterion, ...v.needs, ...v.steps.map((st) => `${st.actor} ${st.action}`)].forEach(count),
+        )
     }
   }
   return Math.max(1, Math.ceil(words / 300))
@@ -779,6 +951,9 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const targetActivities = targets.flatMap((t) => t.activities)
   const actors = actorRows(product, missions)
   const pages = estimatePages(doc, c)
+  const retained = retainedScenarios(c)
+  const coverage = scenarioCoverage(product, missions)
+  const needs = revealedNeeds(product)
   return [
     { id: 'problem', label: 'Problème à résoudre décrit', ok: filled(c.problem), hint: '§1 — du point de vue de l’exploitant, sans solution technique.' },
     { id: 'missions', label: 'Au moins une mission liée avec une Cible', ok: targets.length > 0, hint: 'Le concept proposé se lit dans la Cible des missions.' },
@@ -827,36 +1002,110 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     },
     {
       id: 'scenarios',
-      label: `5 à 10 scénarios opérationnels (${c.scenarios.length})`,
-      ok: c.scenarios.length >= 5 && c.scenarios.length <= 10,
-      hint: '§6 — fréquents, critiques et dégradés ; au-delà de 10, personne ne les relit.',
+      label: `5 à 10 scénarios opérationnels retenus (${retained.length})`,
+      ok: retained.length >= 5 && retained.length <= 10,
+      hint: '§6 — fréquents, critiques, hors norme ; au-delà de 10, personne ne les relit.',
     },
     {
-      id: 'degraded',
-      label: 'Au moins un scénario dégradé par mission',
-      ok:
-        missions.some((m) => m.target) &&
-        missions.filter((m) => m.target).every((m) => c.scenarios.some((sc) => sc.missionId === m.id && (sc.kind === 'degraded' || sc.kind === 'exceptional'))),
-      hint: '§6 — panne, information manquante, acteur absent, surcharge…',
+      id: 'coverage',
+      label: 'Chaque mission : un nominal et au moins une exception ou une panne',
+      ok: coverage.length > 0 && coverage.every((row) => row.cells.nominal.length > 0 && row.cells.exception.length + row.cells.failure.length > 0),
+      hint: 'Étape 3 — grille de couverture mission × famille.',
     },
-    { id: 'risks', label: 'Hypothèses et risques listés', ok: c.assumptions.length > 0 && c.risks.length > 0, hint: '§8.' },
+    {
+      id: 'scenarioDetails',
+      label: 'Fiches complètes (déclencheur, point de décision, résultat, critère de succès) ; options écartées motivées',
+      ok:
+        retained.length > 0 &&
+        retained.every((sc) => filled(sc.trigger) && filled(sc.decisionPoint?.who) && filled(sc.outcome) && filled(sc.successCriterion)) &&
+        discardedScenarios(c).every((sc) => filled(sc.discardReason)),
+      hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
+    },
+    {
+      id: 'hypotheses',
+      label: 'Hypothèses qualifiées (risque et vérification)',
+      ok: statedHypotheses(c).length > 0 && statedHypotheses(c).every((h) => filled(h.risk) && filled(h.verification)),
+      hint: 'Étape 1 — peu d’hypothèses, chacune liée à un risque, à un moyen de la vérifier et si possible à un scénario de rechange.',
+    },
+    {
+      id: 'review',
+      label: 'Revue contradictoire menée, chaque objection tranchée',
+      ok: (c.challenges ?? []).length > 0 && openChallenges(c).length === 0,
+      hint: 'Étape 4 — retenue (le concept change), acceptée comme risque, ou écartée avec sa raison.',
+    },
+    {
+      id: 'fallenHypotheses',
+      label: 'Aucune hypothèse tombée',
+      ok: fallenHypotheses(c).length === 0,
+      hint: 'Une hypothèse tombée remet le concept en cause : révisez-le, puis reformulez ou retirez l’hypothèse.',
+    },
+    { id: 'risks', label: 'Risques listés', ok: c.risks.length > 0 || statedHypotheses(c).some((h) => filled(h.risk)), hint: '§8.' },
+    {
+      id: 'needs',
+      label: 'Chaque besoin révélé par un scénario a sa SSS',
+      ok: needs.length > 0 && needs.every((n) => n.spec),
+      hint: 'Étape 3 — besoins révélés de chaque fiche ; étape 6 — « Créer la SSS ».',
+    },
     {
       id: 'moe',
       label: 'Mesures d’efficacité avec valeur de départ et cible',
       ok: product.kpis.length > 0 && product.kpis.every((k) => filled(k.baseline) && filled(k.target)),
       hint: '§9 — KPI du produit.',
     },
-    { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe B — puis figé pour chaque version du produit.' },
+    { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe D — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
 }
 
 // --- Scénarios opérationnels (§6) ---
 
+// Familles d'un CONOPS système (état de l'art fourni) — ordre de la grille
+// de couverture.
 export const SCENARIO_KIND_LABEL: Record<ConopsScenarioKind, string> = {
   nominal: 'Nominal',
-  degraded: 'Dégradé',
-  exceptional: 'Exceptionnel',
+  load: 'Charge',
+  exception: 'Exception',
+  failure: 'Panne',
+  maintenance: 'Maintenance',
+}
+
+export const SCENARIO_KIND_HINT: Record<ConopsScenarioKind, string> = {
+  nominal: 'Le déroulé le plus fréquent.',
+  load: 'Pic de charge, afflux, saturation.',
+  exception: 'Cas hors norme : information manquante ou erronée, refus, annulation, acteur absent, urgence.',
+  failure: 'Panne d’un système ou d’un moyen, et le mode dégradé qui s’ensuit.',
+  maintenance: 'Mise à jour, intervention, reprise après un arrêt.',
+}
+
+// Libellé d'une famille, y compris les anciennes valeurs (versions figées).
+const LEGACY_KIND_LABEL: Record<string, string> = { degraded: 'Dégradé', exceptional: 'Exceptionnel' }
+export const scenarioKindLabel = (kind: string | undefined) =>
+  SCENARIO_KIND_LABEL[(kind ?? 'nominal') as ConopsScenarioKind] ?? LEGACY_KIND_LABEL[kind ?? ''] ?? kind ?? 'Nominal'
+
+// Retenu par défaut ; une option écartée reste listée avec sa raison
+// (§6, « Options écartées ») mais sort du récit, des cartes et des tests.
+export const isRetained = (sc: ConopsScenario) => sc.status !== 'discarded'
+export const retainedScenarios = (c: Pick<ProductConops, 'scenarios'>) => c.scenarios.filter(isRetained)
+export const discardedScenarios = (c: Pick<ProductConops, 'scenarios'>) => c.scenarios.filter((sc) => !isRetained(sc))
+
+// Grille de couverture : pour chaque mission qui a une Cible, ses
+// scénarios retenus par famille.
+export interface CoverageRow {
+  mission: Project
+  cells: Record<ConopsScenarioKind, ConopsScenario[]>
+}
+
+export function scenarioCoverage(product: Product, missions: Project[]): CoverageRow[] {
+  const retained = retainedScenarios(product.conops)
+  return missions
+    .filter((m) => m.target)
+    .map((m) => ({
+      mission: m,
+      cells: Object.fromEntries(KINDS.map((k) => [k, retained.filter((sc) => sc.missionId === m.id && (sc.kind ?? 'nominal') === k)])) as Record<
+        ConopsScenarioKind,
+        ConopsScenario[]
+      >,
+    }))
 }
 
 export const DECISION_LABEL: Record<ConopsDecisionShare, string> = {
@@ -866,7 +1115,7 @@ export const DECISION_LABEL: Record<ConopsDecisionShare, string> = {
 }
 
 const DECISIONS: ConopsDecisionShare[] = ['human', 'system', 'shared']
-const KINDS: ConopsScenarioKind[] = ['nominal', 'degraded', 'exceptional']
+export const KINDS: ConopsScenarioKind[] = ['nominal', 'load', 'exception', 'failure', 'maintenance']
 
 export interface ScenarioStepView {
   activityId?: string
@@ -882,9 +1131,17 @@ export interface ScenarioView {
   title: string
   kind: ConopsScenarioKind
   missionName?: string
+  rationale: string
   trigger: string
   steps: ScenarioStepView[]
+  // « Le chef de salle décide, à la réception du refus, sur le motif
+  // affiché » — vide si aucun point de décision n'est saisi.
+  decisionPoint: string
   outcome: string
+  successCriterion: string
+  needs: string[]
+  // Hypothèses dont ce scénario est le scénario de rechange.
+  hypotheses: string[]
   // Codes des SSS liées et des tests qui les vérifient (liens morts ignorés).
   specs: string[]
   tests: string[]
@@ -925,8 +1182,16 @@ export function stepActionText(step: ConopsScenarioStep, mission: Project | unde
 }
 
 // document : les étapes posées sur une activité hors produit sont retirées.
+export function decisionPointText(dp: ConopsScenario['decisionPoint']): string {
+  const who = dp?.who?.trim()
+  if (!who) return ''
+  const when = dp?.when?.trim()
+  const info = dp?.information?.trim()
+  return `${who} décide${when ? `, ${bare(when)}` : ''}${info ? `, sur la base de : ${bare(info)}` : ''}.`
+}
+
 export function scenarioViews(product: Product, missions: Project[], document = false): ScenarioView[] {
-  return product.conops.scenarios.map((sc) => {
+  return retainedScenarios(product.conops).map((sc) => {
     const mission = scenarioMission(sc, missions)
     const target = mission?.target
     const steps = document
@@ -943,6 +1208,7 @@ export function scenarioViews(product: Product, missions: Project[], document = 
       title: sc.title?.trim() || '(sans titre)',
       kind: sc.kind ?? 'nominal',
       missionName: mission?.name,
+      rationale: sc.rationale?.trim() ?? '',
       trigger: sc.trigger?.trim() ?? '',
       steps: steps.map((st) => ({
         activityId: st.activityId,
@@ -951,7 +1217,13 @@ export function scenarioViews(product: Product, missions: Project[], document = 
         action: stepActionText(st, mission),
         decision: effectiveDecision(st, mission),
       })),
+      decisionPoint: decisionPointText(sc.decisionPoint),
       outcome: sc.outcome?.trim() ?? '',
+      successCriterion: sc.successCriterion?.trim() ?? '',
+      needs: (sc.needs ?? []).map((n) => n.text?.trim() ?? '').filter(Boolean),
+      hypotheses: statedHypotheses(product.conops)
+        .filter((h) => h.scenarioId === sc.id)
+        .map((h) => h.code),
       specs: specs.map((sp) => sp.code),
       tests: product.testScenarios.filter((t) => specIds.has(t.specificationId)).map((t) => t.code),
     }
@@ -975,6 +1247,11 @@ function decisionShares(product: Product, missions: Project[], document = false)
 }
 
 export const nextScenarioCode = (scenarios: ConopsScenario[]) => nextCode('SCN', scenarios.map((s) => s.code))
+export const newHypothesis = (hypotheses: ConopsHypothesis[]): ConopsHypothesis => ({
+  id: `hyp_${crypto.randomUUID().slice(0, 8)}`,
+  code: nextCode('HYP', hypotheses.map((h) => h.code)),
+  status: 'to_check',
+})
 const newScenarioId = () => `scn_${crypto.randomUUID().slice(0, 8)}`
 export const newStepId = () => `stp_${crypto.randomUUID().slice(0, 8)}`
 
@@ -1010,13 +1287,16 @@ export function scenarioFromPath(mission: Project, existing: ConopsScenario[]): 
     kind: 'nominal',
     missionId: mission.id,
     steps,
+    needs: [],
     specificationIds: [],
   }
 }
 
-export function emptyScenario(existing: ConopsScenario[], missionId?: string): ConopsScenario {
-  return { id: newScenarioId(), code: nextScenarioCode(existing), kind: 'degraded', missionId, steps: [], specificationIds: [] }
+export function emptyScenario(existing: ConopsScenario[], missionId?: string, kind: ConopsScenarioKind = 'exception'): ConopsScenario {
+  return { id: newScenarioId(), code: nextScenarioCode(existing), kind, missionId, steps: [], needs: [], specificationIds: [] }
 }
+
+export const newNeedId = () => `need_${crypto.randomUUID().slice(0, 8)}`
 
 // SSS tracées par les activités des étapes (Activity.traceLinks) : la
 // proposition de liens « depuis le chemin » du scénario.
@@ -1029,12 +1309,37 @@ export function suggestedSpecIds(sc: ConopsScenario, mission: Project | undefine
 // Contexte envoyé à l'IA : la Cible de chaque mission (activités dans
 // l'ordre avec leur ref = id, acteur, version), ses alternatives, les
 // irritants de l'Actuel, et les scénarios déjà rédigés.
-export function conopsScenarioContext(product: Product, missions: Project[]): ConopsScenarioContext {
+export function conopsScenarioContext(
+  product: Product,
+  missions: Project[],
+  focus?: { missionId: string; kind: ConopsScenarioKind },
+): ConopsScenarioContext {
+  const focusMission = focus ? missions.find((m) => m.id === focus.missionId) : undefined
+  const hypotheses = statedHypotheses(product.conops).map((h) => ({
+    code: h.code,
+    text: h.text!.trim(),
+    ...(h.risk?.trim() ? { risk: h.risk.trim() } : {}),
+    status: HYPOTHESIS_STATUS_LABEL[hypothesisStatus(h)],
+  }))
   return {
+    ...(focusMission && focus ? { focus: { mission: focusMission.name, kind: focus.kind } } : {}),
+    ...(hypotheses.length > 0 ? { hypotheses } : {}),
     productName: product.name,
     vision: product.visionStatement?.trim() || undefined,
     problem: product.conops.problem?.trim() || undefined,
-    missions: missions
+    missions: contextMissions(product, missions),
+    // Options écartées comprises : l'IA ne doit pas les reproposer.
+    existingScenarios: product.conops.scenarios.map(
+      (sc) =>
+        `${sc.code} — ${sc.title ?? ''} (${scenarioKindLabel(sc.kind)}${scenarioMission(sc, missions) ? `, ${scenarioMission(sc, missions)!.name}` : ''}${
+          isRetained(sc) ? '' : ', écartée'
+        })`,
+    ),
+  }
+}
+
+function contextMissions(product: Product, missions: Project[]): ConopsScenarioContext['missions'] {
+  return missions
       .filter((m) => m.target)
       .map((m) => {
         const t = m.target!
@@ -1061,8 +1366,212 @@ export function conopsScenarioContext(product: Product, missions: Project[]): Co
             }),
           painPoints: sortedActivities(m).flatMap((a) => a.painPoints.map((pp) => `${a.name} : ${pp.text}`)),
         }
-      }),
-    existingScenarios: product.conops.scenarios.map((sc) => `${sc.code} — ${sc.title ?? ''}`),
+      })
+}
+
+// --- Besoins révélés → exigences (étape 6 — Exiger et essayer) ---
+
+export interface RevealedNeed {
+  scenario: ConopsScenario
+  need: ConopsNeed
+  // La SSS née de ce besoin (lien mort ignoré).
+  spec?: Specification
+}
+
+// Besoins non vides des scénarios retenus, dans l'ordre du CONOPS.
+export function revealedNeeds(product: Product): RevealedNeed[] {
+  return retainedScenarios(product.conops).flatMap((scenario) =>
+    (scenario.needs ?? [])
+      .filter((need) => filled(need.text))
+      .map((need) => ({ scenario, need, spec: product.specifications.find((sp) => sp.id === need.specificationId) })),
+  )
+}
+
+// « Créer la SSS » : le besoin devient un besoin partie prenante en
+// brouillon (texte du besoin, à reformuler au format INCOSE), justifié par
+// son scénario ; la SSS est liée au scénario (donc tracée jusqu'aux tests
+// et au tag Robot Framework scenario:) et le besoin la retient.
+export function specFromNeed(product: Product, scenarioId: string, needId: string): Product {
+  const scenario = product.conops.scenarios.find((sc) => sc.id === scenarioId)
+  const need = scenario?.needs?.find((n) => n.id === needId)
+  if (!scenario || !need || !filled(need.text)) return product
+  const text = need.text!.trim()
+  const spec: Specification = {
+    id: `spec_${crypto.randomUUID().slice(0, 8)}`,
+    code: nextCode('SSS', product.specifications.map((sp) => sp.code)),
+    type: 'StakeholderNeed',
+    text: text.charAt(0).toUpperCase() + text.slice(1),
+    rationale: `Besoin révélé par le scénario ${scenario.code}${scenario.title?.trim() ? ` « ${scenario.title.trim()} »` : ''} du CONOPS.`,
+    status: 'draft',
+    priority: 'must',
+  }
+  return {
+    ...product,
+    specifications: [...product.specifications, spec],
+    conops: {
+      ...product.conops,
+      scenarios: product.conops.scenarios.map((sc) =>
+        sc.id === scenarioId
+          ? {
+              ...sc,
+              specificationIds: sc.specificationIds.includes(spec.id) ? sc.specificationIds : [...sc.specificationIds, spec.id],
+              needs: (sc.needs ?? []).map((n) => (n.id === needId ? { ...n, specificationId: spec.id } : n)),
+            }
+          : sc,
+      ),
+    },
+  }
+}
+
+// --- Revue contradictoire (étape 4 — Éprouver) ---
+
+export const CHALLENGE_CATEGORY_LABEL: Record<ChallengeCategory, string> = {
+  failure: 'Panne non couverte',
+  gap: 'Situation non couverte',
+  assumption: 'Hypothèse fragile',
+  decision: 'Point de décision',
+  sync: 'Désynchronisation',
+}
+
+export const CHALLENGE_STATUS_LABEL: Record<ChallengeStatus, string> = {
+  open: 'À trancher',
+  retained: 'Retenue (le concept change)',
+  risk: 'Acceptée comme risque',
+  discarded: 'Écartée',
+}
+
+const CHALLENGE_CATEGORIES = Object.keys(CHALLENGE_CATEGORY_LABEL) as ChallengeCategory[]
+export const challengeStatus = (ch: ConopsChallenge): ChallengeStatus => ch.status ?? 'open'
+export const openChallenges = (c: ProductConops) => (c.challenges ?? []).filter((ch) => challengeStatus(ch) === 'open')
+
+// Ce que l'équipe rouge reçoit : le cadrage, les missions et les scénarios
+// retenus (étapes et point de décision en clair), les objections déjà
+// relevées.
+export function conopsReviewContext(product: Product, missions: Project[]): ConopsReviewContext {
+  const c = product.conops
+  const hypotheses = statedHypotheses(c).map((h) => ({
+    code: h.code,
+    text: h.text!.trim(),
+    ...(h.risk?.trim() ? { risk: h.risk.trim() } : {}),
+    status: HYPOTHESIS_STATUS_LABEL[hypothesisStatus(h)],
+  }))
+  return {
+    productName: product.name,
+    ...(c.problem?.trim() ? { problem: c.problem.trim() } : {}),
+    ...(c.limitations?.trim() ? { limitations: c.limitations.trim() } : {}),
+    ...(hypotheses.length > 0 ? { hypotheses } : {}),
+    missions: contextMissions(product, missions),
+    scenarios: scenarioViews(product, missions).map((v) => ({
+      code: v.code,
+      title: v.title,
+      kind: scenarioKindLabel(v.kind),
+      ...(v.missionName ? { mission: v.missionName } : {}),
+      ...(v.trigger ? { trigger: v.trigger } : {}),
+      steps: v.steps.map((st) => `${st.actor} : ${st.action || '…'} (${DECISION_LABEL[st.decision]})`),
+      ...(v.decisionPoint ? { decisionPoint: v.decisionPoint } : {}),
+      ...(v.outcome ? { outcome: v.outcome } : {}),
+      ...(v.successCriterion ? { successCriterion: v.successCriterion } : {}),
+    })),
+    existingChallenges: (c.challenges ?? []).map((ch) => `${ch.code} — ${ch.title ?? ''} (${CHALLENGE_STATUS_LABEL[challengeStatus(ch)]})`),
+  }
+}
+
+export const newChallenge = (existing: ConopsChallenge[]): ConopsChallenge => ({
+  id: `chl_${crypto.randomUUID().slice(0, 8)}`,
+  code: nextCode('OBJ', existing.map((ch) => ch.code)),
+  status: 'open',
+})
+
+// Objections de l'IA → à trancher (OBJ-001…), catégorie inconnue neutralisée.
+export function challengesFromDrafts(drafts: DraftConopsChallenge[], existing: ConopsChallenge[]): ConopsChallenge[] {
+  const out: ConopsChallenge[] = []
+  for (const d of drafts) {
+    out.push({
+      ...newChallenge([...existing, ...out]),
+      title: d.title?.trim(),
+      text: d.challenge?.trim(),
+      ...(d.target?.trim() ? { target: d.target.trim() } : {}),
+      ...(CHALLENGE_CATEGORIES.includes(d.category as ChallengeCategory) ? { category: d.category as ChallengeCategory } : {}),
+      ...(d.suggestion?.trim() ? { suggestion: d.suggestion.trim() } : {}),
+    })
+  }
+  return out
+}
+
+// « Traiter par un scénario » : la piste d'une objection devient un
+// scénario à rédiger (famille déduite de la catégorie, mission du scénario
+// visé sinon la première mission avec une Cible), et l'objection est
+// retenue avec ce scénario pour raison.
+const CATEGORY_KIND: Record<ChallengeCategory, ConopsScenarioKind> = {
+  failure: 'failure',
+  gap: 'exception',
+  assumption: 'exception',
+  decision: 'exception',
+  sync: 'exception',
+}
+
+export function scenarioFromChallenge(ch: ConopsChallenge, product: Product, missions: Project[]): ConopsScenario {
+  const targeted = product.conops.scenarios.find((sc) => sc.code === ch.target)
+  const missionId = targeted?.missionId ?? missions.find((m) => m.target)?.id
+  const sc = emptyScenario(product.conops.scenarios, missionId, ch.category ? CATEGORY_KIND[ch.category] : 'exception')
+  return {
+    ...sc,
+    title: ch.title,
+    rationale: `Objection ${ch.code} de la revue contradictoire : ${ch.text ?? ''}${ch.suggestion ? ` Piste : ${ch.suggestion}` : ''}`.trim(),
+  }
+}
+
+// --- Matrice de synchronisation (étape 4) ---
+
+// Phases en colonnes, acteurs en lignes (Cible) : dans chaque case, les
+// activités, les scénarios retenus qui y passent, le nombre d'étapes où
+// une personne décide (seule ou en validant une proposition du système)
+// et le nombre d'irritants — pour repérer un acteur surchargé de
+// décisions, une phase qu'aucun scénario ne traverse, un échange qui
+// arrive trop tard.
+export interface SyncCell {
+  activities: string[]
+  scenarios: string[]
+  decisions: number
+  irritants: number
+}
+
+export interface SyncMatrix {
+  phases: { id: string; name: string }[]
+  actors: { id: string; name: string; system: boolean }[]
+  cell: (actorId: string, phaseId: string) => SyncCell
+}
+
+// document : sans les activités hors produit (comme le reste du Word).
+export function syncMatrix(product: Product, mission: Project, document = false): SyncMatrix | null {
+  const t = mission.target
+  if (!t) return null
+  const kept = (a: Activity) => !document || !isOut(product, a)
+  const cells = new Map<string, SyncCell>()
+  const key = (actorId: string, phaseId: string) => `${actorId}|${phaseId}`
+  const at = (actorId: string, phaseId: string) => {
+    const k = key(actorId, phaseId)
+    if (!cells.has(k)) cells.set(k, { activities: [], scenarios: [], decisions: 0, irritants: 0 })
+    return cells.get(k)!
+  }
+  for (const a of sortedActivities(t).filter(kept)) {
+    const cell = at(a.actorId, a.phaseId)
+    cell.activities.push(a.name)
+    cell.irritants += a.painPoints.length
+  }
+  for (const sc of retainedScenarios(product.conops).filter((x) => x.missionId === mission.id)) {
+    for (const st of sc.steps) {
+      const a = t.activities.find((x) => x.id === st.activityId)
+      if (!a || !kept(a)) continue
+      const cell = at(a.actorId, a.phaseId)
+      if (!cell.scenarios.includes(sc.code)) cell.scenarios.push(sc.code)
+      if (effectiveDecision(st, mission) !== 'system') cell.decisions++
+    }
+  }
+  return {
+    phases: [...t.phases].sort((a, b) => a.order - b.order).map((p) => ({ id: p.id, name: p.name })),
+    actors: t.actors.map((a) => ({ id: a.id, name: a.name, system: a.kind === 'system' })),
+    cell: (actorId, phaseId) => cells.get(key(actorId, phaseId)) ?? { activities: [], scenarios: [], decisions: 0, irritants: 0 },
   }
 }
 
@@ -1079,8 +1588,9 @@ export function scenariosFromDrafts(drafts: DraftConopsScenario[], missions: Pro
       id: newScenarioId(),
       code: nextScenarioCode([...existing, ...out]),
       title: d.title,
-      kind: KINDS.includes(d.kind as ConopsScenarioKind) ? (d.kind as ConopsScenarioKind) : 'nominal',
+      kind: normalizeScenarioKind(d.kind) ?? 'nominal',
       missionId: mission?.id,
+      rationale: d.rationale,
       trigger: d.trigger,
       steps: (d.steps ?? []).map((st) => ({
         id: newStepId(),
@@ -1089,14 +1599,17 @@ export function scenariosFromDrafts(drafts: DraftConopsScenario[], missions: Pro
         action: st.action,
         decision: DECISIONS.includes(st.decision as ConopsDecisionShare) ? (st.decision as ConopsDecisionShare) : undefined,
       })),
+      ...(d.decisionPoint?.who?.trim() ? { decisionPoint: d.decisionPoint } : {}),
       outcome: d.outcome,
+      successCriterion: d.successCriterion,
+      needs: (d.needs ?? []).filter((n) => n.trim()).map((text) => ({ id: newNeedId(), text: text.trim() })),
       specificationIds: [],
     })
   }
   return out
 }
 
-// --- Versions validées (Annexe B) ---
+// --- Versions validées (Annexe D) ---
 
 // Contexte saisi tel qu'il est figé : sans les versions figées elles-mêmes.
 export function snapshotContext(conops: ProductConops): Omit<ProductConops, 'snapshots'> {

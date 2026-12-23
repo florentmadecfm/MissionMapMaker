@@ -15,7 +15,7 @@ test('un différenciateur ajouté survit à un rechargement sans cliquer "Enregi
     await page.locator('.products-select').selectOption({ label: productName })
 
     await page.locator('input[placeholder="Nouveau différenciateur"]').fill('Lien direct KPI ↔ diagramme')
-    await page.getByRole('button', { name: 'Ajouter' }).first().click()
+    await page.getByRole('button', { name: 'Ajouter', exact: true }).first().click()
 
     // Laisse le débounce (900ms) passer, PUIS recharge — sans jamais
     // cliquer sur le bouton "Enregistrer" en bas de l'écran. La vue

@@ -2,9 +2,20 @@ import { useMemo, useState } from 'react'
 import type { ConopsDecision, Product, ProductConops, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
-import { buildConops, conopsChecklist, conopsFingerprint, freezeConops, snapshotContext, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
+import {
+  buildConops,
+  conopsChecklist,
+  conopsFingerprint,
+  DECISION_LABEL,
+  freezeConops,
+  scenarioKindLabel,
+  snapshotContext,
+  snapshotLabel,
+  type ConopsBlock,
+  type ConopsDocument,
+} from './conops'
 import { ConopsMapOrTable } from './ConopsMapOrTable'
-import { ConopsScenarios } from './ConopsScenarios'
+import { conopsReadiness, stepDef, type JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
 
 interface Props {
@@ -17,12 +28,15 @@ interface Props {
   missionsError: string | null
   // Rechargement des missions en cours (le contenu précédent reste affiché).
   refreshing?: boolean
-  // Scénario à mettre en évidence à l'ouverture, et ouverture d'un
-  // scénario sur le diagramme Cible de sa mission (« Voir sur la carte »).
-  focusScenarioId?: string
-  onShowScenarioOnMap?: (missionId: string, scenarioId: string) => void
+  // Parcours CONOPS : le cadrage (étape 1) et les scénarios (étape 3) se
+  // saisissent dans leur étape ; le document les montre en lecture avec un
+  // lien « Modifier » vers elle.
+  onGoToStep?: (step: JourneyStep) => void
   readOnly?: boolean
 }
+
+// Champs saisis à l'étape 1 (Cadrer) — en lecture dans le document.
+const CADRAGE_FIELDS = new Set<string>(['problem', 'exclusions', 'limitations', 'assumptions', 'risks'])
 
 const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 
@@ -35,8 +49,7 @@ export function ConopsPanel({
   missions,
   missionsError,
   refreshing = false,
-  focusScenarioId,
-  onShowScenarioOnMap,
+  onGoToStep,
   readOnly = false,
 }: Props) {
   const [exportError, setExportError] = useState<string | null>(null)
@@ -56,6 +69,7 @@ export function ConopsPanel({
   if (!doc) return <p className="placeholder">Chargement des missions liées…</p>
 
   const done = checks.filter((c) => c.ok).length
+  const readiness = conopsReadiness(checks)
 
   function renderBlock(b: ConopsBlock, key: string) {
     switch (b.kind) {
@@ -92,6 +106,13 @@ export function ConopsPanel({
             ))}
           </ul>
         )
+      case 'alert':
+        return (
+          <p key={key} className="conops-alert" role="alert">
+            ⚠ {b.text}
+            {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
+          </p>
+        )
       case 'table':
         return (
           <div key={key} className="conops-table-wrap">
@@ -113,6 +134,7 @@ export function ConopsPanel({
                 ))}
               </tbody>
             </table>
+            {b.edit && onGoToStep && <EditLink onClick={() => onGoToStep(b.edit!)} step={`${stepDef(b.edit).number}. ${stepDef(b.edit).label}`} />}
           </div>
         )
       case 'missing':
@@ -122,6 +144,14 @@ export function ConopsPanel({
           </p>
         )
       case 'field':
+        if (CADRAGE_FIELDS.has(b.field))
+          return (
+            <div key={key} className="conops-field conops-readonly">
+              <span>{b.label}</span>
+              {conops[b.field]?.trim() ? <p>{conops[b.field]}</p> : <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>}
+              {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
+            </div>
+          )
         return (
           <label key={key} className="conops-field">
             <span>{b.label}</span>
@@ -138,25 +168,61 @@ export function ConopsPanel({
           </label>
         )
       case 'listField':
+        if (CADRAGE_FIELDS.has(b.field))
+          return (
+            <div key={key} className="conops-field conops-readonly">
+              <span>{b.label}</span>
+              {(conops[b.field] ?? []).length > 0 ? (
+                <ol className="conops-list">
+                  {(conops[b.field] ?? []).map((x, i) => (
+                    <li key={i}>{x}</li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>
+              )}
+              {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
+            </div>
+          )
         return (
           <div key={key} className="conops-field">
             <span>{b.label}</span>
-            <LinesTextarea value={conops[b.field]} onChange={(next) => update({ [b.field]: next })} placeholder={b.placeholder} aria-label={b.label} />
+            <LinesTextarea value={conops[b.field] ?? []} onChange={(next) => update({ [b.field]: next })} placeholder={b.placeholder} aria-label={b.label} />
           </div>
         )
       case 'snapshots':
         return <ConopsSnapshots key={key} product={product} doc={documentDoc ?? doc!} onChange={onChange} readOnly={readOnly} />
       case 'scenarios':
+        // Le récit de chaque scénario, tel qu'il figurera dans le Word ; on
+        // le modifie à l'étape 3 (Scénariser).
         return (
-          <ConopsScenarios
-            key={key}
-            product={product}
-            missions={missions ?? []}
-            onChange={onChange}
-            readOnly={readOnly}
-            focusScenarioId={focusScenarioId}
-            onShowOnMap={onShowScenarioOnMap}
-          />
+          <div key={key} className="conops-scenario-summaries">
+            {b.items.map((v) => (
+              <article key={v.id} className="conops-scenario conops-scenario-summary" data-scenario={v.code}>
+                <h4>
+                  {v.code} — {v.title} <small>({scenarioKindLabel(v.kind)}{v.missionName ? `, mission ${v.missionName}` : ''})</small>
+                </h4>
+                {v.rationale && <p><strong>Pourquoi : </strong>{v.rationale}</p>}
+                {(v.hypotheses ?? []).length > 0 && <p><strong>Scénario de rechange de : </strong>{v.hypotheses.join(', ')}</p>}
+                {v.trigger ? <p><strong>Déclencheur : </strong>{v.trigger}</p> : <p className="conops-missing">À compléter — déclencheur</p>}
+                <ol className="conops-list">
+                  {v.steps.map((st, i) => (
+                    <li key={i}>
+                      <strong>{st.actor}</strong> : {st.action || '…'} — <em>{DECISION_LABEL[st.decision]}</em>
+                    </li>
+                  ))}
+                </ol>
+                {v.decisionPoint ? <p><strong>Point de décision : </strong>{v.decisionPoint}</p> : <p className="conops-missing">À compléter — point de décision</p>}
+                {v.outcome ? <p><strong>Résultat attendu : </strong>{v.outcome}</p> : <p className="conops-missing">À compléter — résultat attendu</p>}
+                {v.successCriterion ? <p><strong>Critère de succès : </strong>{v.successCriterion}</p> : <p className="conops-missing">À compléter — critère de succès</p>}
+                {(v.needs ?? []).length > 0 && <p><strong>Besoins révélés : </strong>{v.needs.join(' ; ')}</p>}
+                <p className="conops-hint">
+                  Exigences : {v.specs.join(', ') || 'aucune'} ; tests : {v.tests.join(', ') || 'aucun'}
+                </p>
+              </article>
+            ))}
+            {onGoToStep && <EditLink onClick={() => onGoToStep('scenariser')} step="3. Scénariser" />}
+          </div>
         )
       case 'decisions':
         return (
@@ -216,6 +282,31 @@ export function ConopsPanel({
       </div>
       {exportError && <p className="error">{exportError}</p>}
 
+      {readiness.ready ? (
+        <p className="conops-ready" role="status">
+          ✓ Prêt à valider : toutes les bonnes pratiques sont tenues. Faites-le valider par l’exploitant (annexe D), puis figez la version.
+        </p>
+      ) : (
+        <div className="conops-not-ready" role="status">
+          <strong>Pas encore prêt à valider</strong> — à reprendre :{' '}
+          {readiness.pending.map((p, i) => (
+            <span key={p.step}>
+              {i > 0 && ' · '}
+              {onGoToStep ? (
+                <button type="button" className="conops-edit-link" title={p.labels.join('\n')} onClick={() => onGoToStep(p.step)}>
+                  {stepDef(p.step).number}. {stepDef(p.step).label} ({p.labels.length})
+                </button>
+              ) : (
+                <span title={p.labels.join('\n')}>
+                  {stepDef(p.step).number}. {stepDef(p.step).label} ({p.labels.length})
+                </span>
+              )}
+            </span>
+          ))}
+          . Rien n’est bloquant : vous pouvez faire valider et figer une version de travail.
+        </div>
+      )}
+
       <section className="conops-checklist" aria-label="Liste de vérification du CONOPS">
         <h4>
           Bonnes pratiques : {done}/{checks.length}
@@ -243,7 +334,7 @@ export function ConopsPanel({
   )
 }
 
-// Annexe B : figer le CONOPS validé pour une version du produit, voir si
+// Annexe D : figer le CONOPS validé pour une version du produit, voir si
 // le document vivant a changé depuis, réexporter une version figée.
 function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Product; doc: ConopsDocument; onChange: (p: Product) => void; readOnly: boolean }) {
   const conops = product.conops
@@ -316,5 +407,13 @@ function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Produc
         </ul>
       )}
     </div>
+  )
+}
+
+function EditLink({ onClick, step }: { onClick: () => void; step: string }) {
+  return (
+    <button type="button" className="conops-edit-link" onClick={onClick}>
+      Modifier — étape {step}
+    </button>
   )
 }

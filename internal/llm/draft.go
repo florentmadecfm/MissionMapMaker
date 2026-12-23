@@ -432,6 +432,25 @@ type ConopsScenarioContext struct {
 	Problem           string                  `json:"problem,omitempty"`
 	Missions          []ConopsScenarioMission `json:"missions"`
 	ExistingScenarios []string                `json:"existingScenarios"`
+	// Hypotheses : hypothèses du cadrage (code, énoncé, risque, état) —
+	// une hypothèse à vérifier ou tombée appelle un scénario où elle est
+	// fausse.
+	Hypotheses []ConopsScenarioHypothesis `json:"hypotheses,omitempty"`
+	// Focus : une case de la grille de couverture (mission × famille) —
+	// l'IA ne propose alors que pour elle.
+	Focus *ConopsScenarioFocus `json:"focus,omitempty"`
+}
+
+type ConopsScenarioHypothesis struct {
+	Code   string `json:"code"`
+	Text   string `json:"text"`
+	Risk   string `json:"risk,omitempty"`
+	Status string `json:"status,omitempty"`
+}
+
+type ConopsScenarioFocus struct {
+	Mission string `json:"mission"`
+	Kind    string `json:"kind"`
 }
 
 type ConopsScenarioMission struct {
@@ -454,12 +473,22 @@ type ConopsScenarioActivity struct {
 // (ADR-002) — l'ID, le code SCN-xxx et la résolution de Mission/ActivityRef
 // vers des identifiants sont faits côté frontend à l'acceptation.
 type DraftConopsScenario struct {
-	Title   string                    `json:"title"`
-	Kind    string                    `json:"kind"`
-	Mission string                    `json:"mission"`
-	Trigger string                    `json:"trigger,omitempty"`
-	Steps   []DraftConopsScenarioStep `json:"steps"`
-	Outcome string                    `json:"outcome,omitempty"`
+	Title            string                    `json:"title"`
+	Kind             string                    `json:"kind"`
+	Mission          string                    `json:"mission"`
+	Rationale        string                    `json:"rationale,omitempty"`
+	Trigger          string                    `json:"trigger,omitempty"`
+	Steps            []DraftConopsScenarioStep `json:"steps"`
+	DecisionPoint    *DraftDecisionPoint       `json:"decisionPoint,omitempty"`
+	Outcome          string                    `json:"outcome,omitempty"`
+	SuccessCriterion string                    `json:"successCriterion,omitempty"`
+	Needs            []string                  `json:"needs,omitempty"`
+}
+
+type DraftDecisionPoint struct {
+	Who         string `json:"who,omitempty"`
+	When        string `json:"when,omitempty"`
+	Information string `json:"information,omitempty"`
 }
 
 type DraftConopsScenarioStep struct {
@@ -477,6 +506,49 @@ func normalizeConopsScenarios(list []DraftConopsScenario) []DraftConopsScenario 
 		if list[i].Steps == nil {
 			list[i].Steps = []DraftConopsScenarioStep{}
 		}
+	}
+	return list
+}
+
+// ConopsReviewContext : ce que l'IA reçoit pour la revue contradictoire
+// (« équipe rouge ») du CONOPS d'un produit — le cadrage (problème,
+// limitations, hypothèses), les missions (Cible) et les scénarios retenus,
+// plus les objections déjà relevées (à ne pas répéter).
+type ConopsReviewContext struct {
+	ProductName        string                     `json:"productName"`
+	Problem            string                     `json:"problem,omitempty"`
+	Limitations        string                     `json:"limitations,omitempty"`
+	Hypotheses         []ConopsScenarioHypothesis `json:"hypotheses,omitempty"`
+	Missions           []ConopsScenarioMission    `json:"missions"`
+	Scenarios          []ConopsReviewScenario     `json:"scenarios"`
+	ExistingChallenges []string                   `json:"existingChallenges"`
+}
+
+type ConopsReviewScenario struct {
+	Code             string   `json:"code"`
+	Title            string   `json:"title"`
+	Kind             string   `json:"kind"`
+	Mission          string   `json:"mission,omitempty"`
+	Trigger          string   `json:"trigger,omitempty"`
+	Steps            []string `json:"steps"`
+	DecisionPoint    string   `json:"decisionPoint,omitempty"`
+	Outcome          string   `json:"outcome,omitempty"`
+	SuccessCriterion string   `json:"successCriterion,omitempty"`
+}
+
+// DraftConopsChallenge : objection de la revue contradictoire, à trancher
+// par l'équipe (retenue, acceptée comme risque, écartée).
+type DraftConopsChallenge struct {
+	Title      string `json:"title"`
+	Challenge  string `json:"challenge"`
+	Target     string `json:"target,omitempty"`
+	Category   string `json:"category"`
+	Suggestion string `json:"suggestion,omitempty"`
+}
+
+func normalizeConopsChallenges(list []DraftConopsChallenge) []DraftConopsChallenge {
+	if list == nil {
+		return []DraftConopsChallenge{}
 	}
 	return list
 }

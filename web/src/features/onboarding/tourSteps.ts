@@ -67,7 +67,7 @@ export const TOUR_STEPS: TourStep[] = [
     // depuis l'une d'elles laisserait ProductsScreen sur 'specs' au lieu de
     // 'strategie' (l'effet de bascule ne réagit qu'à un productTab défini,
     // voir ProjectShell.tsx).
-    productTab: 'strategie',
+    productTab: 'cadrer',
   },
   {
     icon: Sparkles,
@@ -110,7 +110,7 @@ export const TOUR_STEPS: TourStep[] = [
     body: 'Depuis la fiche produit (onglet « Spécification et VV »), chaque activité Cible de vos missions peut se relier à une ou plusieurs spécifications (SSS) : la traçabilité vers vos exigences reste visible d’un coup d’œil, ici comme sur la matrice dédiée — sur toutes les missions de ce produit à la fois.',
     target: '.spec-card',
     view: 'products',
-    productTab: 'specs',
+    productTab: 'exiger',
     specSubTab: 'specifications',
   },
   {
@@ -119,7 +119,7 @@ export const TOUR_STEPS: TourStep[] = [
     body: 'Chaque spécification peut être vérifiée par un ou plusieurs scénarios de test, avec leurs étapes détaillées — la vérification et validation, au même endroit que le reste.',
     target: '.spec-card',
     view: 'products',
-    productTab: 'specs',
+    productTab: 'exiger',
     specSubTab: 'tests',
   },
   {

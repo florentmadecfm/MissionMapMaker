@@ -27,6 +27,11 @@ const PROMPT_FIELDS: PromptFieldDef[] = [
     description: 'Situe la rédaction des scénarios opérationnels du CONOPS du produit à partir de ses missions.',
   },
   {
+    key: 'conopsReviewContext',
+    title: 'Revue contradictoire (CONOPS) — contexte & objectif',
+    description: 'Situe la revue « équipe rouge » du CONOPS avant sa rédaction : chercher ce qui peut mal tourner.',
+  },
+  {
     key: 'testScenarioContext',
     title: 'Scénarios de test — contexte & objectif',
     description: 'Situe la tâche de rédaction des scénarios de test V&V.',

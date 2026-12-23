@@ -4110,3 +4110,666 @@ button.us-chip.chip-link:hover:not(:disabled) {
   margin-top: 0.3rem;
   text-align: center;
 }
+
+/* ---------- Parcours CONOPS du produit (journey.ts) ----------
+   Dessiné comme un graphe git en lecture linéaire (demandes
+   utilisateur) : un tronc, un nœud par étape (losange pour la gate de
+   revue), les CONOPS figés en tags de version. */
+.tabs.journey-graph {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0;
+  margin-bottom: 0.8rem;
+  padding-bottom: 0.2rem;
+}
+
+
+.tabs.journey-graph button.journey-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0 0.3rem 0.45rem;
+  border-bottom: none;
+  border-radius: var(--radius-md);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.tabs.journey-graph button.journey-step:hover:not(.active) {
+  background: var(--color-surface-muted);
+}
+
+.tabs.journey-graph button.journey-step.active {
+  background: var(--color-surface-hover);
+}
+
+.journey-rail {
+  position: relative;
+  align-self: stretch;
+  height: 30px;
+  margin-bottom: 0.25rem;
+}
+
+/* Tronc : du nœud de l'étape au nœud suivant (cellule d'à côté). */
+/* Tronc : deux moitiés par étape (entrée à gauche du nœud, sortie à
+   droite), dessinées DANS la cellule de l'étape pour que son fond (étape
+   affichée, survol) ne recouvre jamais la ligne. Les cellules se
+   touchent (gap nul, sans marge) : la ligne est continue. */
+.journey-trunk {
+  position: absolute;
+  top: 14px;
+  height: 2px;
+  background: var(--color-border-strong);
+}
+
+.journey-trunk.in {
+  left: -0.3rem;
+  right: 50%;
+}
+
+.journey-trunk.out {
+  left: 50%;
+  right: -0.3rem;
+}
+
+.journey-trunk.done {
+  background: var(--color-success);
+}
+
+.journey-node {
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+/* Gate de revue : losange (le chiffre reste droit). */
+.journey-node.gate {
+  border-radius: 4px;
+  transform: rotate(45deg) scale(0.9);
+}
+
+.journey-node.gate > span {
+  transform: rotate(-45deg);
+}
+
+.journey-step.state-started .journey-node {
+  border-color: var(--color-warning);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.journey-step.state-complete .journey-node {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: #fff;
+}
+
+.journey-step.active .journey-node {
+  box-shadow:
+    0 0 0 3px var(--color-surface),
+    0 0 0 6px var(--color-primary-border);
+}
+
+.journey-step.active .journey-node:not(.gate) {
+  border-color: var(--color-primary);
+}
+
+.journey-step.state-todo.active .journey-node {
+  color: var(--color-primary);
+}
+
+/* Tags de version (CONOPS figés), à droite du nœud « Rédiger ». */
+.journey-tags {
+  position: absolute;
+  top: 7px;
+  left: calc(50% + 17px);
+  display: flex;
+  gap: 3px;
+  z-index: 2;
+}
+
+.journey-tag {
+  padding: 0 5px 0 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 3px 8px 8px 3px;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+  position: relative;
+}
+
+.journey-tag::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+}
+
+.journey-label {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.journey-step.active .journey-label {
+  color: var(--color-primary);
+}
+
+.journey-subtitle {
+  color: var(--color-text-muted);
+  font-size: 0.68rem;
+  font-weight: 400;
+}
+
+.journey-meta {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: center;
+  min-height: 0.9rem;
+  font-size: 0.66rem;
+  font-weight: 400;
+}
+
+.journey-count {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.journey-progress {
+  color: var(--color-warning);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .journey-subtitle,
+  .journey-meta {
+    display: none;
+  }
+}
+
+.journey-question {
+  margin: 0 0 1rem;
+  padding: 0.55rem 0.8rem;
+  border-left: 3px solid var(--color-primary-border);
+  background: var(--color-primary-bg);
+  border-radius: var(--radius-md);
+}
+
+.journey-footer {
+  display: flex;
+  justify-content: space-between;
+  margin: 1.5rem 0 0.5rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.journey-mission {
+  margin: 1rem 0 1.5rem;
+}
+
+.journey-mission-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.journey-mission-head h3 {
+  margin: 0;
+}
+
+.journey-mission-summary {
+  color: var(--color-text-muted);
+}
+
+.conops-alert {
+  margin: 0.4rem 0 0.8rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-danger-border);
+  border-left: 3px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.conops-alert .conops-edit-link {
+  margin-left: 0.3rem;
+}
+
+/* Étape 3 — grille de couverture mission × famille. */
+.conops-coverage-wrap {
+  overflow-x: auto;
+  margin: 0.6rem 0 1rem;
+}
+
+.conops-coverage {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.conops-coverage caption {
+  caption-side: top;
+  text-align: left;
+  padding-bottom: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.conops-coverage th,
+.conops-coverage td {
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.conops-coverage thead th {
+  background: var(--color-surface-muted);
+  font-weight: 600;
+  cursor: help;
+}
+
+.conops-coverage tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+
+.conops-coverage td.covered {
+  background: var(--color-success-bg);
+}
+
+.conops-coverage td .conops-chip {
+  margin: 0 0.2rem 0.2rem 0;
+  cursor: pointer;
+}
+
+.coverage-actions {
+  display: inline-flex;
+  gap: 0.2rem;
+}
+
+.coverage-actions button {
+  padding: 0 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.conops-decision-point {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+  padding: 0.4rem 0.6rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.conops-decision-point legend {
+  padding: 0 0.3rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.conops-decision-point label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.conops-decision-point small {
+  color: var(--color-text-muted);
+}
+
+.conops-need {
+  display: flex;
+  gap: 0.3rem;
+  margin-bottom: 0.3rem;
+}
+
+.conops-need input {
+  flex: 1;
+}
+
+.conops-need-add {
+  align-self: flex-start;
+}
+
+.conops-discarded {
+  margin-top: 1.2rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--color-border-strong);
+}
+
+.conops-discarded-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.35rem 0;
+  color: var(--color-text-muted);
+}
+
+/* Étape 4 — revue contradictoire et matrice de synchronisation. */
+.conops-challenge {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.conops-challenge.status-retained {
+  border-left-color: var(--color-success);
+}
+
+.conops-challenge.status-risk {
+  border-left-color: var(--color-danger);
+}
+
+.conops-challenge.status-discarded {
+  border-left-color: var(--color-border-strong);
+  opacity: 0.8;
+}
+
+.conops-challenge-target {
+  width: 11rem;
+}
+
+.conops-challenge-title {
+  width: 100%;
+  margin-bottom: 0.3rem;
+  font-weight: 600;
+}
+
+.conops-challenge textarea {
+  width: 100%;
+}
+
+.conops-challenge-decision {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.conops-challenge-decision input {
+  flex: 1;
+}
+
+.sync-matrix-wrap {
+  overflow-x: auto;
+  margin-bottom: 1rem;
+}
+
+.sync-matrix {
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  min-width: 100%;
+}
+
+.sync-matrix th,
+.sync-matrix td {
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--color-border);
+  vertical-align: top;
+  min-width: 7rem;
+}
+
+.sync-matrix thead th {
+  background: var(--color-surface-muted);
+}
+
+.sync-matrix tbody th {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sync-matrix td.empty {
+  background: var(--color-surface-muted);
+}
+
+.sync-matrix td.uncovered {
+  background: var(--color-warning-bg);
+}
+
+.sync-activity {
+  display: block;
+}
+
+.sync-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin-top: 0.25rem;
+}
+
+.sync-decision {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.sync-irritant {
+  color: var(--color-warning);
+  font-weight: 700;
+}
+
+/* Étape 5 — prêt à valider. */
+.conops-ready {
+  margin: 0.6rem 0;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--color-success);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+.conops-not-ready {
+  margin: 0.6rem 0;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--color-warning-border);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
+  font-size: 0.88rem;
+}
+
+.conops-not-ready .conops-edit-link {
+  margin: 0;
+}
+
+/* Étape 6 — besoins révélés → SSS. */
+.revealed-needs-table td:last-child {
+  white-space: nowrap;
+}
+
+.conops-need .conops-chip {
+  align-self: center;
+}
+
+/* Étape 1 — hypothèses qualifiées. */
+.hypothesis-card {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.hypothesis-card.status-verified {
+  border-left-color: var(--color-success);
+}
+
+.hypothesis-card.status-fallen {
+  border-color: var(--color-danger-border);
+  border-left-color: var(--color-danger);
+}
+
+.hypothesis-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.hypothesis-head .danger {
+  margin-left: auto;
+}
+
+.hypothesis-card textarea {
+  width: 100%;
+}
+
+.hypothesis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.hypothesis-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.hypothesis-grid small {
+  color: var(--color-text-muted);
+}
+
+.hypothesis-card .conops-alert {
+  margin: 0.5rem 0 0;
+  font-weight: 500;
+}
+
+.hypothesis-add {
+  align-self: flex-start;
+}
+
+.conops-readonly p {
+  margin: 0.2rem 0;
+  white-space: pre-wrap;
+}
+
+.conops-edit-link {
+  margin-top: 0.2rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.conops-scenario-summary h4 {
+  margin: 0 0 0.3rem;
+}
+
+/* Barre latérale : missions regroupées par produit. */
+.project-list li.project-group {
+  margin-top: 0.6rem;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.project-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.3rem;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+button.project-group-title {
+  cursor: pointer;
+}
+
+button.project-group-title:hover {
+  color: var(--color-primary);
+}
+
+.mission-breadcrumb {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.mission-breadcrumb:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+/* Accueil : produits et leur parcours. */
+.home-products {
+  width: min(560px, 100%);
+  margin: 0.5rem auto 1rem;
+  text-align: left;
+}
+
+.home-journey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.4rem;
+  margin: 0.4rem 0 0.8rem;
+  padding-left: 1.2rem;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.home-product-list {
+  padding: 0;
+  list-style: none;
+}
+
+.home-product-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+

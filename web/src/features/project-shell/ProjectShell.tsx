@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CircleHelp, Map, Menu, Package, Settings, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import type { ActorSummary, Product, Project, ProjectSummary } from '../../api/types'
+import { JOURNEY_STEPS, type JourneyStep } from '../products/journey'
 import { ListFilterInput } from '../../components/ListFilterInput'
 import { Logo } from '../../components/Logo'
 import { Spinner } from '../../components/Spinner'
@@ -197,8 +198,16 @@ export function ProjectShell() {
     if (view !== 'products') {
       setProductFocus(null)
       setConopsFocus(null)
+      setProductEntry(null)
     }
   }, [view])
+  // Étape du parcours CONOPS sur laquelle ouvrir un produit (accueil,
+  // barre latérale, retour depuis une mission) — consommée une fois.
+  const [productEntry, setProductEntry] = useState<{ productId: string; step: JourneyStep } | null>(null)
+  function openProductJourney(productId: string, step: JourneyStep) {
+    setProductEntry({ productId, step })
+    void showProducts()
+  }
   // Scénario opérationnel du CONOPS à montrer : dans l'onglet CONOPS du
   // produit (« Ouvrir dans le CONOPS » depuis le diagramme) ou sur le
   // diagramme Cible de la mission (« Voir sur la carte » depuis le
@@ -747,6 +756,16 @@ export function ProjectShell() {
   const filteredSummaries = missionFilterQuery
     ? summaries.filter((s) => s.name.toLowerCase().includes(missionFilterQuery))
     : summaries
+  // Regroupement par produit, dans l'ordre des produits ; les missions sans
+  // produit (ou d'un produit inconnu) ferment la liste.
+  const missionGroups: { productId: string | null; name: string; missions: ProjectSummary[] }[] = []
+  for (const p of products ?? []) {
+    const own = filteredSummaries.filter((s) => s.productId === p.id)
+    if (own.length > 0) missionGroups.push({ productId: p.id, name: p.name, missions: own })
+  }
+  const grouped = new Set(missionGroups.flatMap((g) => g.missions.map((m) => m.id)))
+  const loose = filteredSummaries.filter((s) => !grouped.has(s.id))
+  if (loose.length > 0) missionGroups.push({ productId: null, name: 'Sans produit', missions: loose })
   // Ignore toute modification pendant la visite guidée : le projet affiché
   // est alors TOUR_DEMO_PROJECT (tourDemoProject.ts), jamais persisté —
   // un onglet reste monté et câblé normalement (aucune complexité en plus
@@ -911,15 +930,33 @@ export function ProjectShell() {
               {filteredSummaries.length === 0 && missionFilterQuery && (
                 <li className="empty">Aucune mission ne correspond à « {missionFilter} ».</li>
               )}
-              {filteredSummaries.map((s) => (
-                <li key={s.id} className={view === 'project' && s.id === project?.id ? 'active' : ''}>
-                  <button type="button" onClick={() => handleOpen(s.id)}>
-                    <span className="project-name-text">{s.name}</span>
-                  </button>
-                  <button type="button" className="danger" onClick={() => handleDelete(s.id, s.name)}>
-                    supprimer
-                  </button>
-                </li>
+              {/* Missions regroupées par produit (parcours CONOPS) : l'en-tête
+                  d'un groupe ouvre le parcours du produit ; les missions
+                  sans produit restent en fin de liste. */}
+              {missionGroups.map((g) => (
+                <Fragment key={g.productId ?? 'none'}>
+                  {missionGroups.length > 1 || g.productId ? (
+                    <li className="project-group">
+                      {g.productId ? (
+                        <button type="button" className="project-group-title" onClick={() => openProductJourney(g.productId!, 'cartographier')} title="Ouvrir le parcours CONOPS du produit">
+                          <Package size={13} aria-hidden="true" /> {g.name}
+                        </button>
+                      ) : (
+                        <span className="project-group-title">{g.name}</span>
+                      )}
+                    </li>
+                  ) : null}
+                  {g.missions.map((s) => (
+                    <li key={s.id} className={view === 'project' && s.id === project?.id ? 'active' : ''}>
+                      <button type="button" onClick={() => handleOpen(s.id)}>
+                        <span className="project-name-text">{s.name}</span>
+                      </button>
+                      <button type="button" className="danger" onClick={() => handleDelete(s.id, s.name)}>
+                        supprimer
+                      </button>
+                    </li>
+                  ))}
+                </Fragment>
               ))}
               {!loading && summaries.length === 0 && <li className="empty">Aucun projet pour l'instant.</li>}
             </ul>
@@ -1084,9 +1121,11 @@ export function ProjectShell() {
             missions={summaries}
             onOpenMission={handleOpen}
             onMissionsChanged={refreshList}
-            initialTab={tourOpen ? TOUR_STEPS[tourStep].productTab : conopsFocus ? 'conops' : productFocus ? 'specs' : undefined}
+            initialTab={
+              tourOpen ? TOUR_STEPS[tourStep].productTab : (productEntry?.step ?? (conopsFocus ? 'scenariser' : productFocus ? 'exiger' : undefined))
+            }
             initialSpecSubTab={tourOpen ? TOUR_STEPS[tourStep].specSubTab : productFocus?.subTab}
-            focusProductId={tourOpen ? undefined : (conopsFocus?.productId ?? productFocus?.productId)}
+            focusProductId={tourOpen ? undefined : (productEntry?.productId ?? conopsFocus?.productId ?? productFocus?.productId)}
             initialConopsScenarioId={tourOpen ? undefined : conopsFocus?.scenarioId}
             initialSpecFocusId={tourOpen ? undefined : productFocus?.itemId}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
@@ -1095,6 +1134,11 @@ export function ProjectShell() {
           <VariantComparisonScreen project={project} onChange={handleComparisonChange} onClose={() => setView('project')} />
         ) : project && workingProject ? (
           <>
+            {project.productId && currentProduct && !tourOpen && (
+              <button type="button" className="mission-breadcrumb" onClick={() => openProductJourney(project.productId!, 'cartographier')}>
+                ‹ Parcours CONOPS du produit « {currentProduct.name} »
+              </button>
+            )}
             <div className="tabs-bar">
               <nav className="tabs">
                 <button type="button" className={tab === 'generer' ? 'active' : ''} onClick={() => setTab('generer')}>
@@ -1287,6 +1331,33 @@ export function ProjectShell() {
           <div className="empty-state">
             <Map size={44} aria-hidden="true" />
             <h2>Bienvenue dans Pulse.MissionMap</h2>
+            {/* Accueil centré produit : chaque produit ouvre son parcours
+                CONOPS (Cadrer → … → Exiger et essayer). */}
+            {products && products.length > 0 && (
+              <div className="home-products">
+                <p>De la carte des missions au CONOPS, en {JOURNEY_STEPS.length} étapes :</p>
+                <ol className="home-journey">
+                  {JOURNEY_STEPS.map((st) => (
+                    <li key={st.id}>{st.label}</li>
+                  ))}
+                </ol>
+                <ul className="home-product-list">
+                  {products.map((p) => {
+                    const count = summaries.filter((m) => m.productId === p.id).length
+                    return (
+                      <li key={p.id}>
+                        <span>
+                          <strong>{p.name}</strong> — {count} mission{count > 1 ? 's' : ''}
+                        </span>
+                        <button type="button" className="btn-primary" onClick={() => openProductJourney(p.id, 'cadrer')}>
+                          Ouvrir le parcours
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
             <p>
               Cartographiez un processus métier — personas, étapes, échanges — en langage naturel ou à la main, avec
               traçabilité vers vos exigences et vos tests.

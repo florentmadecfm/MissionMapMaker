@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 )
@@ -169,5 +170,26 @@ func TestProductValidate_Versions(t *testing.T) {
 	empty.Normalize()
 	if empty.Versions == nil {
 		t.Error("Product.Versions is nil, want empty slice")
+	}
+}
+
+// Lot 2 de la refonte CONOPS : hypothèses qualifiées et limitations
+// enregistrées telles quelles ; une liste absente devient vide (le
+// frontend suppose toujours un tableau).
+func TestProductConops_HypothesesRoundTrip(t *testing.T) {
+	raw := []byte(`{"name":"P","conops":{"limitations":"Pas de travaux","hypotheses":[{"id":"h1","code":"HYP-001","text":"Le Wi-Fi couvre la salle","risk":"Commandes perdues","verification":"Relevé","status":"fallen","scenarioId":"scn1"}]}}`)
+	var p Product
+	if err := json.Unmarshal(raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	p.Normalize()
+	h := p.Conops.Hypotheses
+	if len(h) != 1 || h[0].Status != "fallen" || h[0].ScenarioID != "scn1" || h[0].Verification != "Relevé" || p.Conops.Limitations != "Pas de travaux" {
+		t.Fatalf("hypothèses mal relues : %+v / %q", h, p.Conops.Limitations)
+	}
+	var empty Product
+	empty.Normalize()
+	if empty.Conops.Hypotheses == nil {
+		t.Fatal("Hypotheses doit être une liste vide, pas nil")
 	}
 }

@@ -254,3 +254,89 @@ irritant, alternative ou étape de scénario qui s'y rattache ; cartes de
 la Cible sans ces activités. Les échanges à la frontière restent, vus
 côté produit (activité du produit, sens, échange, partenaire).
 
+### Parcours CONOPS du produit (refonte ergonomique)
+
+Un produit = un CONOPS = un parcours en 6 étapes (`journey.ts`,
+`ProductJourney.tsx`), à la place des anciens onglets Stratégie /
+Spécification et VV / CONOPS :
+
+1. **Cadrer** — stratégie (vision, piliers, KPI, versions) et cadrage du
+   CONOPS (problème, exclusions, limitations, hypothèses qualifiées,
+   risques : `CadragePanel`) ;
+2. **Cartographier** — missions rattachées, et pour chacune ses cartes
+   Actuel et Cible (tableau ou diagramme) ; on les modifie dans la mission ;
+3. **Scénariser** — scénarios opérationnels (éditeur unique côté produit,
+   aussi ouvert dans l'onglet Édition d'une mission) ;
+4. **Éprouver** — relire les scénarios sur la carte ;
+5. **Rédiger** — le document CONOPS : le cadrage et les scénarios y sont en
+   lecture, avec « Modifier — étape n » ; validation, figeage, Word ;
+6. **Exiger et essayer** — SSS, User Stories, tests, Robot Framework.
+
+Chaque contrôle de bonne pratique (`conopsChecklist`) est rattaché à une
+étape (`CHECK_STEP`) : la barre du parcours affiche ✓ ou n/m par étape.
+La barre est dessinée comme un graphe git en lecture linéaire : un tronc,
+un nœud par étape (losange pour la gate de revue « Éprouver »), les
+CONOPS figés en tags de version sur « Rédiger », le nombre d'éléments
+produits sous chaque étape (pas de branches : une seule lecture, de
+gauche à droite).
+
+**Hypothèses qualifiées** (`ProductConops.hypotheses`, étape 1) : énoncé,
+risque si elle est fausse, moyen de vérification, état (à vérifier /
+vérifiée / tombée) et scénario de rechange (`scenarioId`, lien tolérant ;
+le lien vit côté hypothèse, source unique). Les anciennes hypothèses en
+texte libre (`assumptions`) sont reprises à la lecture (`migrateHypotheses`,
+client.ts) en HYP-001… « à vérifier ». Une hypothèse **tombée** affiche une
+alerte sur tout le parcours et au §8 (`fallenAlert`) : le CONOPS est à
+réviser, en partant du scénario de rechange. `limitations` (§1) dit ce que
+le concept subit ou s'interdit.
+
+**Fiche de scénario** (étape 3) : famille d'un CONOPS système (`kind` :
+nominal, load = charge, exception, failure = panne, maintenance ; les
+anciens degraded/exceptional sont relus en exception par
+`normalizeScenarioKind`), pourquoi (`rationale`), déclencheur, étapes,
+point de décision (`decisionPoint` : qui, quand, sur quelle information),
+résultat, critère de succès, besoins révélés (`needs`, chacun pouvant
+porter la SSS qui en naît). Une **option écartée** (`status: discarded` +
+`discardReason`) sort du récit, des cartes (`missionScenarios`), du
+pipeline SSS et des tags Robot Framework, mais reste listée au §6
+« Options écartées ». La **grille de couverture** (`scenarioCoverage`,
+mission × famille) propose « + » et « IA » par case : le contexte IA
+porte alors `focus` (mission, famille) et les hypothèses du cadrage.
+
+**Éprouver** (étape 4, `EprouverStep.tsx`) : revue contradictoire — l'IA
+joue l'équipe rouge (`POST /api/review-conops`, 10e paire de prompts
+personnalisable `conopsReview`/`conopsReviewContext`, outil
+`challenge_conops`) ; chaque objection (`ProductConops.challenges`, codes
+OBJ-001…, catégories panne / situation non couverte / hypothèse fragile /
+point de décision / désynchronisation) se tranche : retenue, acceptée
+comme risque (reprise au §8) ou écartée, avec sa raison. « Traiter par un
+scénario » crée le scénario à rédiger (`scenarioFromChallenge`) et retient
+l'objection. La **matrice de synchronisation** (`syncMatrix`) croise
+acteurs et phases de la Cible : activités, scénarios retenus qui passent,
+décisions humaines (◆), irritants (⚠) ; une case orangée = activités
+qu'aucun scénario ne traverse.
+
+**Rédiger** (étape 5) : le document suit le parcours — §1 mission,
+périmètre, limitations et hypothèses (l'alerte « hypothèse tombée » ouvre
+le §1), §6 fiches de scénario retenues, §8 impacts et risques (dont ceux
+acceptés à la revue), annexes A journal des décisions, B options écartées
+(scénarios et objections, avec leur raison), C matrice de synchronisation
+(sans le hors produit dans le Word), D validation et versions figées. Le
+bandeau « Prêt à valider » (`conopsReadiness`, journey.ts) dit si toutes
+les bonnes pratiques sont tenues (hors la validation elle-même), sinon ce
+qui reste à reprendre, par étape, avec un lien vers elle — sans rien
+bloquer.
+
+**Exiger et essayer** (étape 6) : « Besoins révélés par les scénarios »
+(`RevealedNeeds.tsx`, `revealedNeeds`) liste les besoins des scénarios
+retenus ; « Créer la SSS » (`specFromNeed`) ajoute un besoin partie
+prenante en brouillon (texte du besoin, justification = le scénario), le
+lie au scénario (donc aux User Stories, aux tests et au tag Robot
+Framework `scenario:`) et au besoin (`ConopsNeed.specificationId`, affiché
+« → SSS-00n » dans la fiche). Bonne pratique « Chaque besoin révélé a sa
+SSS ».
+Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
+produits (« Ouvrir le parcours »), la barre latérale range les missions
+sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission
+liée affiche « ‹ Parcours CONOPS du produit » pour y revenir.
+

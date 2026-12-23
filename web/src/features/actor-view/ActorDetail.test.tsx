@@ -48,7 +48,7 @@ function baseProduct(): Product {
     pendingImpactReviewMissionIds: [],
     pendingScopeReviewMissionIds: [],
     versions: [],
-    conops: { assumptions: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
+    conops: { assumptions: [], hypotheses: [], challenges: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
   }
 }
 

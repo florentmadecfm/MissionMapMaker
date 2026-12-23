@@ -442,7 +442,15 @@ export interface ProductConops {
   training?: string
   maintenance?: string
   retirement?: string
+  // Anciennes hypothèses en texte libre : reprises dans `hypotheses` à la
+  // lecture (client.ts) ; conservé pour les versions figées.
   assumptions: string[]
+  // Hypothèses qualifiées (étape 1 — Cadrer).
+  hypotheses: ConopsHypothesis[]
+  // Objections de la revue contradictoire (étape 4 — Éprouver).
+  challenges: ConopsChallenge[]
+  // Ce que le concept subit ou s'interdit (réglementation, budget…).
+  limitations?: string
   risks: string[]
   decisions: ConopsDecision[]
   // Scénarios opérationnels (§6) — codes SCN-001… stables.
@@ -451,6 +459,40 @@ export interface ProductConops {
   snapshots: ConopsSnapshot[]
   validatedBy?: string
   validatedAt?: string
+}
+
+// « Peu d'hypothèses, chacune liée à un risque et à une variante » (état
+// de l'art CONOPS) : énoncé, risque si elle est fausse, moyen de la
+// vérifier, état, scénario de rechange. Une hypothèse « tombée » signale
+// que le CONOPS est à réviser.
+export type HypothesisStatus = 'to_check' | 'verified' | 'fallen'
+
+export interface ConopsHypothesis {
+  id: string
+  code: string
+  text?: string
+  risk?: string
+  verification?: string
+  status?: HypothesisStatus
+  scenarioId?: string
+}
+
+// Objection de la revue contradictoire (« équipe rouge »), tranchée par
+// l'équipe : retenue (prise en compte), acceptée comme risque, écartée.
+export type ChallengeCategory = 'failure' | 'gap' | 'assumption' | 'decision' | 'sync'
+export type ChallengeStatus = 'open' | 'retained' | 'risk' | 'discarded'
+
+export interface ConopsChallenge {
+  id: string
+  code: string
+  title?: string
+  text?: string
+  // Code SCN-xxx ou HYP-xxx visé ; vide = le concept entier.
+  target?: string
+  category?: ChallengeCategory
+  suggestion?: string
+  status?: ChallengeStatus
+  reason?: string
 }
 
 export interface ConopsDecision {
@@ -475,7 +517,24 @@ export interface ConopsSnapshot {
   context: Omit<ProductConops, 'snapshots'>
 }
 
-export type ConopsScenarioKind = 'nominal' | 'degraded' | 'exceptional'
+// Familles d'un CONOPS système (état de l'art) : nominal, charge,
+// exception, panne (mode dégradé), maintenance. Les anciennes valeurs
+// degraded/exceptional sont relues en exception (client.ts).
+export type ConopsScenarioKind = 'nominal' | 'load' | 'exception' | 'failure' | 'maintenance'
+export type ConopsScenarioStatus = 'retained' | 'discarded'
+
+export interface ConopsDecisionPoint {
+  who?: string
+  when?: string
+  information?: string
+}
+
+// Besoin révélé par un scénario ; specificationId = la SSS qui en est née.
+export interface ConopsNeed {
+  id: string
+  text?: string
+  specificationId?: string
+}
 // Qui décide à cette étape : une personne, le système seul, ou le système
 // propose et une personne valide. Vide = déduit du type de l'acteur.
 export type ConopsDecisionShare = 'human' | 'system' | 'shared'
@@ -488,10 +547,18 @@ export interface ConopsScenario {
   title?: string
   kind?: ConopsScenarioKind
   missionId?: string
+  // Pourquoi ce scénario mérite d'être joué.
+  rationale?: string
   trigger?: string
   steps: ConopsScenarioStep[]
+  decisionPoint?: ConopsDecisionPoint
   outcome?: string
+  successCriterion?: string
+  needs?: ConopsNeed[]
   specificationIds: string[]
+  // Vide = retenu ; « discarded » = option écartée, gardée avec sa raison.
+  status?: ConopsScenarioStatus
+  discardReason?: string
 }
 
 export interface ConopsScenarioStep {
@@ -514,15 +581,51 @@ export interface ConopsScenarioContext {
     painPoints: string[]
   }[]
   existingScenarios: string[]
+  hypotheses?: { code: string; text: string; risk?: string; status?: string }[]
+  // Une case de la grille de couverture : mission (nom) × famille.
+  focus?: { mission: string; kind: ConopsScenarioKind }
+}
+
+// Contexte de la revue contradictoire (llm.ConopsReviewContext).
+export interface ConopsReviewContext {
+  productName: string
+  problem?: string
+  limitations?: string
+  hypotheses?: { code: string; text: string; risk?: string; status?: string }[]
+  missions: ConopsScenarioContext['missions']
+  scenarios: {
+    code: string
+    title: string
+    kind: string
+    mission?: string
+    trigger?: string
+    steps: string[]
+    decisionPoint?: string
+    outcome?: string
+    successCriterion?: string
+  }[]
+  existingChallenges: string[]
+}
+
+export interface DraftConopsChallenge {
+  title: string
+  challenge: string
+  target?: string
+  category: string
+  suggestion?: string
 }
 
 export interface DraftConopsScenario {
   title: string
   kind: string
   mission: string
+  rationale?: string
   trigger?: string
   steps: { activityRef?: string; actor?: string; action: string; decision?: string }[]
+  decisionPoint?: ConopsDecisionPoint
   outcome?: string
+  successCriterion?: string
+  needs?: string[]
 }
 
 export interface ProductVersion {
@@ -684,6 +787,9 @@ export interface PromptSettings {
   // conopsScenarios : 9e paire — scénarios opérationnels du CONOPS.
   conopsScenarios: string
   conopsScenariosContext: string
+  // conopsReview : 10e paire — revue contradictoire du CONOPS.
+  conopsReview: string
+  conopsReviewContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -706,6 +812,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     userStoryContext: boolean
     conopsScenarios: boolean
     conopsScenariosContext: boolean
+    conopsReview: boolean
+    conopsReviewContext: boolean
   }
   defaults: PromptSettings
 }

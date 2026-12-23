@@ -85,6 +85,8 @@ type GenerateService struct {
 	// scénarios opérationnels du CONOPS (GenerateConopsScenarios).
 	promptConopsScenarios        string
 	promptConopsScenariosContext string
+	promptConopsReview           string
+	promptConopsReviewContext    string
 }
 
 // PromptInfo est le texte actuellement utilisé pour un skill ou un prompt
@@ -131,6 +133,8 @@ type PromptOverrides struct {
 	// ConopsScenarios/ConopsScenariosContext : 9e paire personnalisable.
 	ConopsScenarios        string
 	ConopsScenariosContext string
+	ConopsReview           string
+	ConopsReviewContext    string
 }
 
 // PromptSet est l'état actuel (texte effectif + personnalisé ou non) des 4
@@ -152,6 +156,8 @@ type PromptSet struct {
 	UserStoryContext          PromptInfo
 	ConopsScenarios           PromptInfo
 	ConopsScenariosContext    PromptInfo
+	ConopsReview              PromptInfo
+	ConopsReviewContext       PromptInfo
 }
 
 // effectiveSystemPrompt concatène la couche "Prompt" (contexte + objectif)
@@ -249,6 +255,8 @@ func (s *GenerateService) SetPrompts(overrides PromptOverrides) {
 	s.promptUserStoryContext = overrides.UserStoryContext
 	s.promptConopsScenarios = overrides.ConopsScenarios
 	s.promptConopsScenariosContext = overrides.ConopsScenariosContext
+	s.promptConopsReview = overrides.ConopsReview
+	s.promptConopsReviewContext = overrides.ConopsReviewContext
 }
 
 // Prompts renvoie l'état actuel (texte effectif + personnalisé ou non) des
@@ -273,6 +281,8 @@ func (s *GenerateService) Prompts() PromptSet {
 		UserStoryContext:          resolvePrompt(s.promptUserStoryContext, llm.DefaultUserStoryContextPrompt),
 		ConopsScenarios:           resolvePrompt(s.promptConopsScenarios, llm.DefaultConopsScenariosPrompt),
 		ConopsScenariosContext:    resolvePrompt(s.promptConopsScenariosContext, llm.DefaultConopsScenariosContextPrompt),
+		ConopsReview:              resolvePrompt(s.promptConopsReview, llm.DefaultConopsReviewPrompt),
+		ConopsReviewContext:       resolvePrompt(s.promptConopsReviewContext, llm.DefaultConopsReviewContextPrompt),
 	}
 }
 
@@ -444,6 +454,24 @@ func (s *GenerateService) GenerateConopsScenarios(ctx context.Context, conopsCon
 	defer cancel()
 	return generator.GenerateConopsScenarios(ctx, conopsContext, effectiveSystemPrompt(prompts.ConopsScenariosContext, prompts.ConopsScenarios))
 }
+
+// ReviewConops mène la revue contradictoire du CONOPS d'un produit : il
+// faut au moins un scénario retenu à éprouver.
+func (s *GenerateService) ReviewConops(ctx context.Context, reviewContext llm.ConopsReviewContext) ([]llm.DraftConopsChallenge, error) {
+	if len(reviewContext.Scenarios) == 0 {
+		return nil, errEmptyReviewContext
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	defer cancel()
+	return generator.ReviewConops(ctx, reviewContext, effectiveSystemPrompt(prompts.ConopsReviewContext, prompts.ConopsReview))
+}
+
+var errEmptyReviewContext = &validationError{"aucun scénario retenu à éprouver : rédigez au moins un scénario opérationnel (étape 3)"}
 
 var errEmptyConopsContext = &validationError{"aucune activité Cible dans les missions du produit : décrivez au moins une mission avec sa Cible"}
 

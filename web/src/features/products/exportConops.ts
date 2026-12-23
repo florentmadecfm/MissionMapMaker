@@ -1,12 +1,15 @@
 import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx'
 import type { Product, ProductConops, Project } from '../../api/types'
-import { DECISION_LABEL, SCENARIO_KIND_LABEL, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
+import { DECISION_LABEL, scenarioKindLabel, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
 import { versionState } from './productVersions'
 
 type Docx = typeof import('docx')
 
 // Carte d'une mission prête à insérer : image PNG (data URI) et sa taille
 // en pixels, indexée par mapKey(missionId, variant).
+
+// Sans point final, pour composer une phrase.
+const bareText = (t: string) => t.trim().replace(/[.;]+$/, '')
 export interface MissionMapImage {
   data: string
   width: number
@@ -101,6 +104,8 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
     }
     case 'missing':
       return missing(docx, b.text)
+    case 'alert':
+      return [new docx.Paragraph({ spacing: { before: 80, after: 120 }, children: [new docx.TextRun({ text: `⚠ ${b.text}`, bold: true, color: 'B5342B' })] })]
     case 'field': {
       const value = conops[b.field]?.trim()
       if (!value) return missing(docx, b.label)
@@ -110,7 +115,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       ]
     }
     case 'listField': {
-      const items = conops[b.field].filter((x) => x.trim())
+      const items = (conops[b.field] ?? []).filter((x) => x.trim())
       if (items.length === 0) return missing(docx, b.label)
       // Numérotées (H1, H2… / R1, R2…) plutôt qu'à puces : on peut s'y
       // référer en revue.
@@ -154,9 +159,12 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
         const path = images.get(scenarioMapKey(v.id))
         return [
           new docx.Paragraph({
-            text: `${v.code} — ${v.title} (${SCENARIO_KIND_LABEL[v.kind]}${v.missionName ? `, mission ${v.missionName}` : ''})`,
+            text: `${v.code} — ${v.title} (${scenarioKindLabel(v.kind)}${v.missionName ? `, mission ${v.missionName}` : ''})`,
             heading: docx.HeadingLevel.HEADING_2,
           }),
+          // Champs ajoutés au lot 3 : absents des versions figées avant lui.
+          ...(v.rationale ? [label('Pourquoi ce scénario', v.rationale)] : []),
+          ...((v.hypotheses ?? []).length > 0 ? [label('Scénario de rechange de', v.hypotheses.join(', '))] : []),
           label('Déclencheur', v.trigger),
           // Parcours du scénario sur la carte Cible (étapes numérotées).
           ...(path ? imageWithCaption(docx, path, `Parcours de ${v.code} sur la carte Cible de la mission${v.missionName ? ` « ${v.missionName} »` : ''}`) : []),
@@ -172,7 +180,10 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
                   }),
               )
             : missing(docx, 'aucune étape')),
+          ...(v.decisionPoint !== undefined ? [label('Point de décision', v.decisionPoint)] : []),
           label('Résultat attendu', v.outcome),
+          ...(v.successCriterion !== undefined ? [label('Critère de succès', v.successCriterion)] : []),
+          ...((v.needs ?? []).length > 0 ? [label('Besoins révélés', `${v.needs.map(bareText).join(' ; ')}.`)] : []),
           new docx.Paragraph({
             children: [
               new docx.TextRun({

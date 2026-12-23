@@ -1,6 +1,6 @@
 import { api } from '../../api/client'
 import { awaitsSpecification } from './productVersions'
-import { DECISION_LABEL, SCENARIO_KIND_LABEL } from './conops'
+import { DECISION_LABEL, isRetained, scenarioKindLabel } from './conops'
 import { classifyGenerationError } from '../../api/generationErrors'
 import type {
   ActivityRef,
@@ -286,17 +286,17 @@ export interface SpecPipelineResult extends ProductCollections {
 }
 
 // Scénarios du CONOPS dont une étape parcourt l'activité : une ligne par
-// étape, « SCN-002 (Dégradé) « Paiement refusé » — Caisse : refuse le
+// étape, « SCN-002 (Exception) « Paiement refusé » — Caisse : refuse le
 // paiement (le système décide) ».
 // Étape sans acteur ni action saisis : ceux de l'activité (row), comme à
 // l'écran (stepActorName/stepActionText).
 export function scenarioHints(scenarios: ConopsScenario[], activityId: string, actorName = '', activityName = ''): string[] {
-  return scenarios.flatMap((sc) =>
+  return scenarios.filter(isRetained).flatMap((sc) =>
     sc.steps
       .filter((st) => st.activityId === activityId)
       .map(
         (st) =>
-          `${sc.code} (${SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']}) « ${sc.title?.trim() || 'sans titre'} » — ${st.actor?.trim() || actorName || '?'} : ${st.action?.trim() || activityName || '…'}${
+          `${sc.code} (${scenarioKindLabel(sc.kind)}) « ${sc.title?.trim() || 'sans titre'} » — ${st.actor?.trim() || actorName || '?'} : ${st.action?.trim() || activityName || '…'}${
             st.decision ? ` (${DECISION_LABEL[st.decision]})` : ''
           }`,
       ),

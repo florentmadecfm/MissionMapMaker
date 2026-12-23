@@ -189,7 +189,7 @@ describe('scénarios du CONOPS en contexte des SSS', () => {
           id: 's',
           code: 'SCN-002',
           title: 'Paiement refusé',
-          kind: 'degraded',
+          kind: 'exception',
           steps: [
             { id: '1', activityId: 'act1', actor: 'Caisse', action: 'Refuse le paiement', decision: 'system' },
             { id: '2', activityId: 'autre', actor: 'Client', action: 'Paie en espèces' },
@@ -204,7 +204,7 @@ describe('scénarios du CONOPS en contexte des SSS', () => {
       {
         name: 'A',
         actorName: 'Client',
-        scenarios: ['SCN-002 (Dégradé) « Paiement refusé » — Caisse : Refuse le paiement (le système décide)', 'SCN-002 (Dégradé) « Paiement refusé » — Client : A'],
+        scenarios: ['SCN-002 (Exception) « Paiement refusé » — Caisse : Refuse le paiement (le système décide)', 'SCN-002 (Exception) « Paiement refusé » — Client : A'],
       },
     ])
   })

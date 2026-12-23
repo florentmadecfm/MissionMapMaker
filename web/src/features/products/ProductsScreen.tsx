@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2 } from 'lucide-react'
 import { api } from '../../api/client'
 import type { Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
@@ -11,10 +11,19 @@ import { ProductSpecVVPanel } from './ProductSpecVVPanel'
 import { VisionRefinementModal } from './VisionRefinementModal'
 import { ProductVersionsEditor } from './ProductVersionsEditor'
 import { ConopsPanel } from './ConopsPanel'
+import { ConopsScenarios } from './ConopsScenarios'
+import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, statedHypotheses } from './conops'
+import { journeyStatus, type JourneyStep } from './journey'
+import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
+import { EprouverStep } from './EprouverStep'
+import { RevealedNeeds } from './RevealedNeeds'
+import { CadragePanel } from './CadragePanel'
 import { versionUsage } from './productVersions'
 import { clearVersionInMissions, loadMissions } from './versionMissions'
 
-export type ProductTab = 'strategie' | 'specs' | 'conops'
+// Étape du parcours CONOPS du produit (journey.ts) — remplace les anciens
+// onglets Stratégie / Spécification et VV / CONOPS.
+export type ProductTab = JourneyStep
 
 interface Props {
   // Tenu à jour par ProjectShell.tsx (rafraîchi après chaque création/
@@ -102,7 +111,7 @@ export function ProductsScreen({
   // piliers, KPI, missions rattachées) / Spécification et VV (déplacé
   // depuis l'onglet Spécifications d'une mission, ProductSpecVVPanel.tsx)
   // — 'strategie' par défaut, le cas d'usage le plus courant.
-  const [productTab, setProductTab] = useState<ProductTab>('strategie')
+  const [productTab, setProductTab] = useState<ProductTab>('cadrer')
   const [newName, setNewName] = useState('')
   const [creatingOpen, setCreatingOpen] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -349,7 +358,10 @@ export function ProductsScreen({
   // récent ou par un changement de produit est ignoré.
   const [missionsLoadedFor, setMissionsLoadedFor] = useState<string | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
-  const needsMissions = kpiView === 'impact' || productTab === 'conops'
+  // Toutes les étapes du parcours s'appuient sur les missions liées (et
+  // l'état d'avancement de chacune en dépend) : chargées dès qu'un produit
+  // est affiché.
+  const needsMissions = true
   useEffect(() => {
     if (!needsMissions) return
     const onFocus = () => {
@@ -390,6 +402,14 @@ export function ProductsScreen({
     }
   }, [needsMissions, selectedId, missions, refreshTick])
   const missionsReady = missionsLoadedFor === selectedId
+  // Missions liées complètes (démo de la visite guidée, sinon chargées),
+  // document CONOPS assemblé et état d'avancement des étapes du parcours.
+  const missionList = demoMissionProjects ?? (missionsReady ? missionProjects : null)
+  const conopsDoc = useMemo(() => (draft && missionList ? buildConops(draft, missionList) : null), [draft, missionList])
+  const stepStatus = useMemo(
+    () => (draft && missionList && conopsDoc ? journeyStatus(conopsChecklist(draft, missionList, conopsDoc)) : null),
+    [draft, missionList, conopsDoc],
+  )
 
   // Marque le brouillon "sale" avant de l'appliquer — à utiliser pour
   // toute modification déclenchée par l'utilisateur (ajout/retrait de
@@ -592,6 +612,56 @@ export function ProductsScreen({
   // depuis ici est un geste déjà possible depuis ProjectEditor.tsx, pas
   // de raison de le masquer ici).
   const linkableMissions = draft ? missions.filter((m) => m.productId !== draft.id) : []
+  // Missions rattachées (lier/délier) : en tête de l'étape Cartographier.
+  const missionsLinkSection = draft ? (
+          <section className="actor-mission-section">
+            <h3>Missions rattachées</h3>
+            {linkedMissions.length === 0 ? (
+              <p className="placeholder">Aucune mission rattachée à ce produit pour l'instant.</p>
+            ) : (
+              <ul className="item-list">
+                {linkedMissions.map((m) => (
+                  <li key={m.id}>
+                    <span>{m.name}</span>
+                    <div className="item-list-actions">
+                      <button type="button" onClick={() => onOpenMission(m.id)}>
+                        Ouvrir cette mission
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => handleUnlinkMission(m.id)}
+                        disabled={unlinkingId === m.id}
+                      >
+                        {unlinkingId === m.id ? 'Déliaison…' : 'Délier'}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {linkableMissions.length > 0 && (
+              <div className="add-item-row">
+                <select value={linkTargetId} onChange={(e) => setLinkTargetId(e.target.value)}>
+                  <option value="">Lier une mission…</option>
+                  {linkableMissions.map((m) => {
+                    const otherProductName = m.productId ? products.find((p) => p.id === m.productId)?.name : undefined
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                        {otherProductName ? ` — déjà liée à « ${otherProductName} »` : ''}
+                      </option>
+                    )
+                  })}
+                </select>
+                <button type="button" onClick={handleLinkMission} disabled={!linkTargetId || linking}>
+                  {linking ? 'Liaison…' : 'Lier'}
+                </button>
+              </div>
+            )}
+            {linkError && <p className="error">{linkError}</p>}
+          </section>
+  ) : null
 
   return (
     <div className="products-screen">
@@ -648,33 +718,100 @@ export function ProductsScreen({
           </div>
           {draft.name.trim() === '' && <p className="error">Le nom du produit ne peut pas être vide.</p>}
 
-          <nav className="tabs">
-            <button type="button" className={productTab === 'strategie' ? 'active' : ''} onClick={() => setProductTab('strategie')}>
-              Stratégie
-            </button>
-            <button type="button" className={productTab === 'specs' ? 'active' : ''} onClick={() => setProductTab('specs')}>
-              Spécification et VV
-              {draft.specifications.length > 0 ? ` (${draft.specifications.length})` : ''}
-            </button>
-            <button type="button" className={productTab === 'conops' ? 'active' : ''} onClick={() => setProductTab('conops')}>
-              CONOPS
-            </button>
-          </nav>
+          <JourneyNav
+            current={productTab}
+            onSelect={setProductTab}
+            status={stepStatus}
+            items={{
+              cadrer: itemsOf(
+                statedHypotheses(draft.conops).map((h) => h.code),
+                'hypothèse',
+                'hypothèses',
+              ),
+              cartographier: itemsOf(
+                (missionList ?? []).map((m) => m.name),
+                'mission',
+                'missions',
+              ),
+              scenariser: itemsOf(
+                retainedScenarios(draft.conops).map((s) => s.code),
+                'scénario',
+                'scénarios',
+              ),
+              exiger: itemsOf(
+                draft.specifications.map((s) => s.code),
+                'exigence',
+                'exigences',
+              ),
+            }}
+            tags={draft.conops.snapshots.map((s, i) => s.versionName?.trim() || `V${i + 1}`)}
+          />
+          <StepIntro step={productTab} />
+          {fallenAlert(draft) && (
+            <p className="conops-alert journey-alert" role="alert">
+              ⚠ {fallenAlert(draft)}{' '}
+              {productTab !== 'cadrer' && (
+                <button type="button" className="conops-edit-link" onClick={() => setProductTab('cadrer')}>
+                  Voir les hypothèses — étape 1. Cadrer
+                </button>
+              )}
+            </p>
+          )}
+          {missionsError && <p className="error">Missions liées illisibles : {missionsError}</p>}
 
-          {productTab === 'conops' && (
+          {productTab === 'cartographier' && (
+            <CartographierStep
+              product={draft}
+              missions={missionList}
+              doc={conopsDoc}
+              onOpenMission={demoMissionProjects ? undefined : (missionId, target) => onOpenMission(missionId, { target })}
+              linking={missionsLinkSection}
+            />
+          )}
+
+          {productTab === 'scenariser' && (
+            <div className="journey-step-body conops">
+              {missionList ? (
+                <ConopsScenarios
+                  product={draft}
+                  missions={missionList}
+                  onChange={setDraftDirty}
+                  readOnly={demoMissionProjects !== undefined}
+                  focusScenarioId={initialConopsScenarioId}
+                  onShowOnMap={demoMissionProjects ? undefined : (missionId, scenarioId) => onOpenMission(missionId, { target: true, scenarioId })}
+                />
+              ) : (
+                <p className="placeholder">Chargement des missions liées…</p>
+              )}
+            </div>
+          )}
+
+          {productTab === 'eprouver' && (
+            <EprouverStep
+              product={draft}
+              missions={missionList}
+              onChange={setDraftDirty}
+              readOnly={demoMissionProjects !== undefined}
+              onShowScenarioOnMap={demoMissionProjects ? undefined : (missionId, scenarioId) => onOpenMission(missionId, { target: true, scenarioId })}
+            />
+          )}
+
+          {productTab === 'rediger' && (
             <ConopsPanel
               product={draft}
               onChange={setDraftDirty}
-              missions={demoMissionProjects ?? (missionsReady ? missionProjects : null)}
+              missions={missionList}
               missionsError={missionsError}
               refreshing={loadingMissions && missionsReady}
-              focusScenarioId={initialConopsScenarioId}
-              onShowScenarioOnMap={demoMissionProjects ? undefined : (missionId, scenarioId) => onOpenMission(missionId, { target: true, scenarioId })}
+              onGoToStep={setProductTab}
               readOnly={demoMissionProjects !== undefined}
             />
           )}
 
-          {productTab === 'specs' && (
+          {productTab === 'exiger' && (
+            <RevealedNeeds product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
+          )}
+          {productTab === 'exiger' && (
             <ProductSpecVVPanel
               product={draft}
               onChange={setDraftDirty}
@@ -687,8 +824,9 @@ export function ProductsScreen({
             />
           )}
 
-          {productTab === 'strategie' && (
+          {productTab === 'cadrer' && (
             <>
+          <CadragePanel product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
           <section className="actor-mission-section">
             <h3>Vision</h3>
             <textarea
@@ -929,55 +1067,10 @@ export function ProductsScreen({
             </div>
           </section>
 
-          <section className="actor-mission-section">
-            <h3>Missions rattachées</h3>
-            {linkedMissions.length === 0 ? (
-              <p className="placeholder">Aucune mission rattachée à ce produit pour l'instant.</p>
-            ) : (
-              <ul className="item-list">
-                {linkedMissions.map((m) => (
-                  <li key={m.id}>
-                    <span>{m.name}</span>
-                    <div className="item-list-actions">
-                      <button type="button" onClick={() => onOpenMission(m.id)}>
-                        Ouvrir cette mission
-                      </button>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => handleUnlinkMission(m.id)}
-                        disabled={unlinkingId === m.id}
-                      >
-                        {unlinkingId === m.id ? 'Déliaison…' : 'Délier'}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {linkableMissions.length > 0 && (
-              <div className="add-item-row">
-                <select value={linkTargetId} onChange={(e) => setLinkTargetId(e.target.value)}>
-                  <option value="">Lier une mission…</option>
-                  {linkableMissions.map((m) => {
-                    const otherProductName = m.productId ? products.find((p) => p.id === m.productId)?.name : undefined
-                    return (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                        {otherProductName ? ` — déjà liée à « ${otherProductName} »` : ''}
-                      </option>
-                    )
-                  })}
-                </select>
-                <button type="button" onClick={handleLinkMission} disabled={!linkTargetId || linking}>
-                  {linking ? 'Liaison…' : 'Lier'}
-                </button>
-              </div>
-            )}
-            {linkError && <p className="error">{linkError}</p>}
-          </section>
             </>
           )}
+
+          <StepFooter step={productTab} onSelect={setProductTab} />
 
           {/* Pas de bouton "Enregistrer" (demande utilisateur) : toute
               modification d'un champ est enregistrée automatiquement après

@@ -33,9 +33,10 @@ export interface ScenarioOverlay {
   offMap: ScenarioStepOnMap[]
 }
 
-// Scénarios d'une mission, dans l'ordre du CONOPS.
+// Scénarios retenus d'une mission, dans l'ordre du CONOPS (une option
+// écartée ne se montre pas sur la carte).
 export function missionScenarios(product: Pick<Product, 'conops'> | null | undefined, missionId: string): ConopsScenario[] {
-  return (product?.conops?.scenarios ?? []).filter((sc) => sc.missionId === missionId)
+  return (product?.conops?.scenarios ?? []).filter((sc) => sc.missionId === missionId && sc.status !== 'discarded')
 }
 
 // mission : le vrai projet (avec sa Cible), pour relire acteur, libellé et

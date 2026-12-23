@@ -1,12 +1,23 @@
 import * as docx from 'docx'
 import { describe, expect, it } from 'vitest'
-import type { Activity, Actor, Product, Project } from '../../api/types'
+import type { Activity, Actor, ConopsHypothesis, Product, Project } from '../../api/types'
+import { migrateHypotheses, normalizeScenarioKind } from '../../api/client'
 import {
   buildConops,
   conopsChecklist,
   conopsFingerprint,
   conopsScenarioContext,
+  challengesFromDrafts,
+  conopsReviewContext,
   effectiveDecision,
+  fallenAlert,
+  revealedNeeds,
+  scenarioFromChallenge,
+  specFromNeed,
+  syncMatrix,
+  scenarioCoverage,
+  scenarioKindLabel,
+  newHypothesis,
   stepActionText,
   stepActorName,
   freezeConops,
@@ -17,6 +28,7 @@ import {
   type ConopsBlock,
 } from './conops'
 import { buildConopsDocx, mapKey } from './exportConops'
+import { conopsReadiness } from './journey'
 
 const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
   ({ id, name, color: '#000', description: '', subLanes: 0, about: '', bio: '', goals: [], painPoints: [], ...extra }) as Actor
@@ -64,7 +76,7 @@ const product = {
   ],
   specifications: [{ id: 's1', code: 'SSS-001', text: 'Le client doit pouvoir commander depuis sa table.' }],
   testScenarios: [{ id: 'tc1', code: 'TC-001', specificationId: 's1' }],
-  conops: { assumptions: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
+  conops: { assumptions: [], hypotheses: [], challenges: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
 } as unknown as Product
 
 const section = (id: string) => buildConops(product, [mission]).sections.find((s) => s.id === id)!
@@ -75,7 +87,8 @@ describe('buildConops', () => {
   it('annonce le niveau OpsCon et suit les 9 sections + annexes', () => {
     const doc = buildConops(product, [mission])
     expect(doc.level).toContain('OpsCon')
-    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B'])
+    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D'])
+    expect(doc.sections.slice(-4).map((s) => s.id)).toEqual(['decisions', 'discarded', 'sync', 'validation'])
   })
 
   it('§1 : effets attendus (KPI), périmètre par version, exclusions « Hors produit »', () => {
@@ -216,6 +229,83 @@ describe('conopsChecklist', () => {
   })
 })
 
+describe('hypothèses qualifiées (étape 1 — Cadrer)', () => {
+  const withHypotheses = (hypotheses: ConopsHypothesis[], extra: Partial<Product['conops']> = {}) =>
+    ({
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: [{ id: 'scn1', code: 'SCN-004', title: 'Commande au comptoir', steps: [], specificationIds: [] }],
+        hypotheses,
+        ...extra,
+      },
+    }) as Product
+  const wifi: ConopsHypothesis = { id: 'h1', code: 'HYP-001', text: 'Le Wi-Fi couvre la salle.', risk: 'Commandes perdues', verification: 'Relevé sur site', status: 'verified' }
+  const phone: ConopsHypothesis = { id: 'h2', code: 'HYP-002', text: 'Les clients ont un smartphone', status: 'to_check' }
+
+  it('§1 : tableau énoncé, risque, vérification, état, scénario de rechange ; « ? » quand il manque', () => {
+    const p = withHypotheses([wifi, { ...phone, scenarioId: 'scn1' }, { id: 'h3', code: 'HYP-003', text: '  ' }])
+    const blocks = buildConops(p, [mission]).sections.find((s) => s.id === 'mission')!.blocks
+    const table = blocks.find((b) => b.kind === 'table' && b.headers[0] === 'Hypothèse')
+    expect(table && table.kind === 'table' && table.rows).toEqual([
+      ['HYP-001 — Le Wi-Fi couvre la salle.', 'Commandes perdues', 'Relevé sur site', 'Vérifiée', '—'],
+      ['HYP-002 — Les clients ont un smartphone', '?', '?', 'À vérifier', 'SCN-004'],
+    ])
+    expect(table && table.kind === 'table' && table.edit).toBe('cadrer')
+    expect(blocks.some((b) => b.kind === 'alert')).toBe(false)
+  })
+
+  it('hypothèse tombée : alerte « CONOPS à réviser » avec le scénario de rechange, dans l’onglet et le Word', () => {
+    const p = withHypotheses([wifi, { ...phone, status: 'fallen', scenarioId: 'scn1' }])
+    expect(fallenAlert(p)).toBe(
+      'Hypothèse tombée : HYP-002 (Les clients ont un smartphone). Le CONOPS est à réviser — en partant du scénario de rechange SCN-004.',
+    )
+    for (const document of [false, true]) {
+      // En tête du §1 : tout le document en dépend.
+      const blocks = buildConops(p, [mission], { document }).sections.find((s) => s.id === 'mission')!.blocks
+      expect(blocks[0].kind).toBe('alert')
+      expect(blocks.filter((b) => b.kind === 'alert')).toHaveLength(1)
+    }
+    const checks = Object.fromEntries(conopsChecklist(p, [mission], buildConops(p, [mission])).map((c) => [c.id, c.ok]))
+    expect(checks).toMatchObject({ fallenHypotheses: false, hypotheses: false, risks: true })
+  })
+
+  it('vérification : chaque hypothèse avec un risque et un moyen de vérification', () => {
+    const ok = withHypotheses([wifi])
+    const checks = Object.fromEntries(conopsChecklist(ok, [mission], buildConops(ok, [mission])).map((c) => [c.id, c.ok]))
+    expect(checks).toMatchObject({ hypotheses: true, fallenHypotheses: true, risks: true })
+    const none = Object.fromEntries(conopsChecklist(product, [mission], buildConops(product, [mission])).map((c) => [c.id, c.ok]))
+    expect(none).toMatchObject({ hypotheses: false, fallenHypotheses: true, risks: false })
+  })
+
+  it('§1 : limitations à compléter dans l’onglet, absentes du Word tant qu’elles sont vides', () => {
+    const fields = (p: Product, document: boolean) =>
+      buildConops(p, [mission], { document })
+        .sections.find((s) => s.id === 'mission')!
+        .blocks.filter((b) => b.kind === 'field')
+        .map((b) => (b.kind === 'field' ? b.field : ''))
+    expect(fields(product, false)).toContain('limitations')
+    expect(fields(product, true)).not.toContain('limitations')
+    expect(fields(withHypotheses([], { limitations: 'Pas de travaux en salle.' }), true)).toContain('limitations')
+  })
+
+  it('reprise des anciennes hypothèses (texte libre) : HYP-001… « à vérifier », sans doublon', () => {
+    expect(migrateHypotheses(undefined, ['Le réseau tient', ' ', 'Personnel formé'])).toEqual({
+      hypotheses: [
+        { id: 'hyp_m1', code: 'HYP-001', text: 'Le réseau tient', status: 'to_check' },
+        { id: 'hyp_m2', code: 'HYP-002', text: 'Personnel formé', status: 'to_check' },
+      ],
+      assumptions: [],
+    })
+    expect(migrateHypotheses([wifi], ['Ancienne'])).toEqual({ hypotheses: [wifi], assumptions: [] })
+    expect(migrateHypotheses(undefined, undefined)).toEqual({ hypotheses: [], assumptions: [] })
+  })
+
+  it('nouvelle hypothèse : code suivant le plus grand déjà attribué', () => {
+    expect(newHypothesis([wifi, { ...phone, code: 'HYP-007' }])).toMatchObject({ code: 'HYP-008', status: 'to_check' })
+  })
+})
+
 describe('export Word', () => {
   it('produit un .docx qui contient le titre, le niveau et les « À compléter »', async () => {
     const doc = buildConops(product, [mission])
@@ -300,7 +390,7 @@ describe('scénarios opérationnels', () => {
     ])
   })
 
-  it('§6, §3 et vérification : récit, traçabilité SSS → tests, qui décide quoi, dégradé par mission', () => {
+  it('§6, §3 et vérification : récit, traçabilité SSS → tests, qui décide quoi, couverture par mission', () => {
     const scenario = scenarioFromPath(mission, [])
     const withLinks = { ...scenario, specificationIds: ['s1', 'supprimée'], steps: scenario.steps }
     const p = { ...product, conops: { ...product.conops, scenarios: [withLinks] } } as Product
@@ -309,9 +399,111 @@ describe('scénarios opérationnels', () => {
     expect(block?.kind === 'scenarios' && block.items[0]).toMatchObject({ code: 'SCN-001', missionName: 'Service en salle', specs: ['SSS-001'], tests: ['TC-001'] })
     expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toContain('Caisse : 1 étape(s) où le système décide')
     const checks = Object.fromEntries(conopsChecklist(p, [mission], doc).map((c) => [c.id, c.ok]))
-    expect(checks).toMatchObject({ scenarios: false, degraded: false })
-    const degraded = { ...p, conops: { ...p.conops, scenarios: [withLinks, { ...withLinks, id: 'd', code: 'SCN-002', kind: 'degraded' as const }] } } as Product
-    expect(conopsChecklist(degraded, [mission], doc).find((c) => c.id === 'degraded')?.ok).toBe(true)
+    expect(checks).toMatchObject({ scenarios: false, coverage: false, scenarioDetails: false })
+    const covered = { ...p, conops: { ...p.conops, scenarios: [withLinks, { ...withLinks, id: 'd', code: 'SCN-002', kind: 'failure' as const }] } } as Product
+    expect(conopsChecklist(covered, [mission], doc).find((c) => c.id === 'coverage')?.ok).toBe(true)
+    // Écarté, le scénario de panne ne couvre plus rien.
+    const discarded = { ...covered, conops: { ...covered.conops, scenarios: [withLinks, { ...covered.conops.scenarios[1], status: 'discarded' as const }] } } as Product
+    expect(conopsChecklist(discarded, [mission], doc).find((c) => c.id === 'coverage')?.ok).toBe(false)
+  })
+
+  it('fiche complète : déclencheur, point de décision, résultat, critère de succès ; option écartée motivée', () => {
+    const full = {
+      ...scenarioFromPath(mission, []),
+      rationale: 'Le plus fréquent',
+      trigger: 'Un client s’assoit',
+      decisionPoint: { who: 'Chef de salle', when: 'à la réception du refus.', information: 'le motif affiché' },
+      outcome: 'La commande part en cuisine',
+      successCriterion: 'En moins de 2 minutes',
+      needs: [{ id: 'n1', text: 'Connaître le motif d’un refus' }, { id: 'n2', text: ' ' }],
+    }
+    const option = { ...scenarioFromPath(mission, [full]), title: 'Commande par téléphone', status: 'discarded' as const }
+    const p = { ...product, conops: { ...product.conops, scenarios: [full, option] } } as Product
+    const doc = buildConops(p, [mission])
+    const blocks = doc.sections.find((s) => s.id === 'scenarios')!.blocks
+    const views = (blocks.find((b) => b.kind === 'scenarios') as Extract<ConopsBlock, { kind: 'scenarios' }>).items
+    // L'option écartée sort du récit et passe dans l'annexe B « Options écartées ».
+    expect(views.map((v) => v.code)).toEqual(['SCN-001'])
+    expect(blocks.some((b) => b.kind === 'table')).toBe(false)
+    expect(views[0]).toMatchObject({
+      rationale: 'Le plus fréquent',
+      decisionPoint: 'Chef de salle décide, à la réception du refus, sur la base de : le motif affiché.',
+      successCriterion: 'En moins de 2 minutes',
+      needs: ['Connaître le motif d’un refus'],
+    })
+    const table = doc.sections.find((s) => s.id === 'discarded')!.blocks.find((b) => b.kind === 'table')
+    expect(table && table.kind === 'table' && table.rows).toEqual([['SCN-002 — Commande par téléphone', 'Nominal', '?']])
+    const check = () => conopsChecklist(p, [mission], doc).find((c) => c.id === 'scenarioDetails')?.ok
+    expect(check()).toBe(false)
+    p.conops.scenarios[1] = { ...option, discardReason: 'Pas de standard téléphonique' }
+    expect(check()).toBe(true)
+  })
+
+  it('grille de couverture : scénarios retenus par mission et par famille', () => {
+    const p = {
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: [
+          { ...scenarioFromPath(mission, []), id: 'a', code: 'SCN-001' },
+          { ...scenarioFromPath(mission, []), id: 'b', code: 'SCN-002', kind: 'load' as const },
+          { ...scenarioFromPath(mission, []), id: 'c', code: 'SCN-003', kind: 'load' as const, status: 'discarded' as const },
+        ],
+      },
+    } as Product
+    const [row] = scenarioCoverage(p, [mission])
+    expect(Object.fromEntries(Object.entries(row.cells).map(([k, list]) => [k, list.map((sc) => sc.code)]))).toEqual({
+      nominal: ['SCN-001'],
+      load: ['SCN-002'],
+      exception: [],
+      failure: [],
+      maintenance: [],
+    })
+  })
+
+  it('familles : anciens types relus en exception, valeur inconnue en nominal ; libellés des versions figées', () => {
+    expect(normalizeScenarioKind('degraded')).toBe('exception')
+    expect(normalizeScenarioKind('exceptional')).toBe('exception')
+    expect(normalizeScenarioKind('failure')).toBe('failure')
+    expect(normalizeScenarioKind('bizarre')).toBe('nominal')
+    expect(normalizeScenarioKind(undefined)).toBeUndefined()
+    expect(scenarioKindLabel('degraded')).toBe('Dégradé')
+    expect(scenarioKindLabel('maintenance')).toBe('Maintenance')
+  })
+
+  it('IA par case de la grille : focus, hypothèses et scénarios existants (écartés compris) dans le contexte ; fiche reprise des brouillons', () => {
+    const existing = { ...scenarioFromPath(mission, []), status: 'discarded' as const }
+    const p = {
+      ...product,
+      conops: { ...product.conops, scenarios: [existing], hypotheses: [{ id: 'h', code: 'HYP-001', text: 'Le Wi-Fi tient', status: 'fallen' as const }] },
+    } as Product
+    const ctx = conopsScenarioContext(p, [mission], { missionId: 'm1', kind: 'failure' })
+    expect(ctx.focus).toEqual({ mission: 'Service en salle', kind: 'failure' })
+    expect(ctx.hypotheses).toEqual([{ code: 'HYP-001', text: 'Le Wi-Fi tient', status: 'Tombée' }])
+    expect(ctx.existingScenarios).toEqual(['SCN-001 — Service en salle — déroulé nominal (Nominal, Service en salle, écartée)'])
+    const [sc] = scenariosFromDrafts(
+      [
+        {
+          title: 'Wi-Fi en panne',
+          kind: 'failure',
+          mission: 'Service en salle',
+          rationale: 'HYP-001 est tombée',
+          steps: [],
+          decisionPoint: { who: 'Serveur', when: 'quand la tablette ne répond plus' },
+          successCriterion: 'Aucune commande perdue',
+          needs: ['Prendre une commande sans réseau', ' '],
+        },
+      ],
+      [mission],
+      [],
+    )
+    expect(sc).toMatchObject({
+      kind: 'failure',
+      rationale: 'HYP-001 est tombée',
+      decisionPoint: { who: 'Serveur', when: 'quand la tablette ne répond plus' },
+      successCriterion: 'Aucune commande perdue',
+    })
+    expect(sc.needs?.map((n) => n.text)).toEqual(['Prendre une commande sans réseau'])
   })
 
   it('SSS proposées : celles tracées par les activités des étapes', () => {
@@ -359,5 +551,157 @@ describe('versions validées', () => {
     const reordered = { problem: '', ...product.conops, scenarios: [], assumptions: [] }
     expect(conopsFingerprint(JSON.parse(JSON.stringify(doc)), snapshotContext(reordered))).toBe(base)
     expect(conopsFingerprint(doc, snapshotContext({ ...product.conops, problem: 'Attente' }))).not.toBe(base)
+  })
+})
+
+describe('éprouver (étape 4)', () => {
+  const nominal = { ...scenarioFromPath(mission, []), trigger: 'Un client s’assoit', decisionPoint: { who: 'Client' } }
+  const discarded = { ...scenarioFromPath(mission, [nominal]), status: 'discarded' as const }
+  const base = { ...product, conops: { ...product.conops, scenarios: [nominal, discarded], limitations: 'Pas de travaux' } } as Product
+
+  it('contexte de la revue : cadrage, scénarios retenus en clair, objections déjà relevées', () => {
+    const p = { ...base, conops: { ...base.conops, challenges: [{ id: 'c', code: 'OBJ-001', title: 'Pas de repli', status: 'risk' as const }] } } as Product
+    const ctx = conopsReviewContext(p, [mission])
+    expect(ctx.limitations).toBe('Pas de travaux')
+    expect(ctx.scenarios.map((sc) => sc.code)).toEqual(['SCN-001'])
+    expect(ctx.scenarios[0]).toMatchObject({ kind: 'Nominal', trigger: 'Un client s’assoit', decisionPoint: 'Client décide.' })
+    expect(ctx.scenarios[0].steps[0]).toBe('Client : Scanner le QR code (une personne décide)')
+    expect(ctx.existingChallenges).toEqual(['OBJ-001 — Pas de repli (Acceptée comme risque)'])
+  })
+
+  it('objections de l’IA : codes à la suite, catégorie inconnue neutralisée', () => {
+    const out = challengesFromDrafts(
+      [
+        { title: 'Pas de repli caisse', challenge: 'Si la caisse tombe…', category: 'failure', target: 'SCN-001', suggestion: 'Ajouter un scénario de panne' },
+        { title: 'Flou', challenge: '…', category: 'bizarre' },
+      ],
+      [{ id: 'x', code: 'OBJ-003' }],
+    )
+    expect(out.map((c) => [c.code, c.category, c.status, c.target])).toEqual([
+      ['OBJ-004', 'failure', 'open', 'SCN-001'],
+      ['OBJ-005', undefined, 'open', undefined],
+    ])
+  })
+
+  it('traiter par un scénario : famille déduite, mission du scénario visé, raison = l’objection', () => {
+    const sc = scenarioFromChallenge({ id: 'c', code: 'OBJ-001', title: 'Caisse en panne', text: 'Aucun repli.', category: 'failure', target: 'SCN-001', suggestion: 'Encaisser à la main' }, base, [mission])
+    expect(sc).toMatchObject({ code: 'SCN-003', kind: 'failure', missionId: 'm1', title: 'Caisse en panne' })
+    expect(sc.rationale).toBe('Objection OBJ-001 de la revue contradictoire : Aucun repli. Piste : Encaisser à la main')
+  })
+
+  it('matrice de synchronisation : activités, scénarios retenus, décisions humaines, irritants par acteur × phase', () => {
+    const withPain = {
+      ...mission,
+      target: { ...mission.target!, activities: mission.target!.activities.map((a) => (a.id === 't3' ? { ...a, painPoints: [{ id: 'p', text: 'Lent' }] } : a)) },
+    } as Project
+    const m = syncMatrix(base, withPain)!
+    expect(m.phases.map((p) => p.name)).toEqual(['Commande', 'Paiement'])
+    expect(m.cell('a1', 'p1')).toEqual({ activities: ['Scanner le QR code'], scenarios: ['SCN-001'], decisions: 1, irritants: 0 })
+    // Le système décide seul : pas une décision humaine ; l'option écartée ne compte pas.
+    expect(m.cell('a2', 'p2')).toEqual({ activities: ['Encaisser'], scenarios: ['SCN-001'], decisions: 0, irritants: 0 })
+    expect(m.cell('a1', 'p2')).toEqual({ activities: ['Payer à table'], scenarios: ['SCN-001'], decisions: 1, irritants: 1 })
+    // Case sans activité : vide.
+    expect(m.cell('a2', 'p1')).toEqual({ activities: [], scenarios: [], decisions: 0, irritants: 0 })
+  })
+
+  it('vérification et §8 : chaque objection tranchée ; les risques acceptés repris au §8', () => {
+    const p = {
+      ...base,
+      conops: {
+        ...base.conops,
+        challenges: [
+          { id: 'a', code: 'OBJ-001', title: 'Pas de repli', text: 'La caisse peut tomber.', status: 'risk' as const, reason: 'Panne rare, caisse de secours' },
+          { id: 'b', code: 'OBJ-002', title: 'Flou', status: 'open' as const },
+        ],
+      },
+    } as Product
+    const doc = buildConops(p, [mission])
+    const review = () => conopsChecklist(p, [mission], doc).find((c) => c.id === 'review')?.ok
+    expect(review()).toBe(false)
+    p.conops.challenges[1] = { ...p.conops.challenges[1], status: 'discarded', reason: 'Hors périmètre' }
+    expect(review()).toBe(true)
+    const tables = doc.sections.find((s) => s.id === 'impacts')!.blocks.filter((b) => b.kind === 'table')
+    expect(tables.some((t) => t.kind === 'table' && t.rows[0][0] === 'OBJ-001 — Pas de repli : La caisse peut tomber' && t.rows[0][1] === 'Panne rare, caisse de secours')).toBe(true)
+  })
+})
+
+describe('rédiger (étape 5)', () => {
+  it('annexe C : matrice de synchronisation par mission ; le Word retire le hors produit', () => {
+    const p = { ...product, conops: { ...product.conops, scenarios: [scenarioFromPath(mission, [])] } } as Product
+    const rows = (document: boolean) => {
+      const t = buildConops(p, [mission], { document }).sections.find((s) => s.id === 'sync')!.blocks.find((b) => b.kind === 'table')
+      return t && t.kind === 'table' ? [t.headers, ...t.rows] : []
+    }
+    expect(rows(false)).toEqual([
+      ['Acteur', 'Commande', 'Paiement'],
+      ['Client', 'Scanner le QR code\nScénarios : SCN-001\n1 décision humaine', 'Payer à table\nScénarios : SCN-001\n1 décision humaine'],
+      ['Caisse', '—', 'Encaisser\nScénarios : SCN-001'],
+    ])
+    // « Encaisser » est hors produit : la Caisse n'a plus de ligne dans le Word.
+    expect(rows(true).map((r) => r[0])).toEqual(['Acteur', 'Client'])
+  })
+
+  it('annexe B : scénarios et objections écartés avec leur raison ; vide, une phrase', () => {
+    const empty = buildConops(product, [mission]).sections.find((s) => s.id === 'discarded')!.blocks
+    expect(empty).toEqual([{ kind: 'paragraph', text: 'Aucune option ni objection écartée.' }])
+    const p = {
+      ...product,
+      conops: { ...product.conops, challenges: [{ id: 'c', code: 'OBJ-001', title: 'Flou', status: 'discarded' as const, reason: 'Hors périmètre' }] },
+    } as Product
+    expect(texts(buildConops(p, [mission]).sections.find((s) => s.id === 'discarded')!.blocks)).toEqual([
+      'Objections écartées à la revue contradictoire',
+      'OBJ-001 — Flou',
+      'Hors périmètre',
+    ])
+  })
+
+  it('prêt à valider : tout est tenu sauf la validation ; sinon, ce qui reste par étape', () => {
+    const ok = (id: string) => ({ id, label: id, ok: true, hint: '' })
+    const ko = (id: string) => ({ id, label: `${id} ?`, ok: false, hint: '' })
+    expect(conopsReadiness([ok('problem'), ok('review'), ko('validation')])).toEqual({ ready: true, pending: [] })
+    expect(conopsReadiness([ko('review'), ko('problem'), ko('coverage'), ko('scenarios'), ko('inconnu')]).pending).toEqual([
+      { step: 'cadrer', labels: ['problem ?'] },
+      { step: 'scenariser', labels: ['coverage ?', 'scenarios ?'] },
+      { step: 'eprouver', labels: ['review ?'] },
+      { step: 'rediger', labels: ['inconnu ?'] },
+    ])
+  })
+})
+
+describe('exiger et essayer (étape 6)', () => {
+  const sc = {
+    ...scenarioFromPath(mission, []),
+    title: 'Paiement refusé',
+    needs: [
+      { id: 'n1', text: 'connaître le motif du refus' },
+      { id: 'n2', text: ' ' },
+    ],
+  }
+  const option = { ...scenarioFromPath(mission, [sc]), status: 'discarded' as const, needs: [{ id: 'n3', text: 'Écarté' }] }
+  const p = { ...product, conops: { ...product.conops, scenarios: [sc, option] } } as Product
+
+  it('besoins révélés : ceux des scénarios retenus, non vides', () => {
+    expect(revealedNeeds(p).map((n) => [n.scenario.code, n.need.text, n.spec?.code])).toEqual([['SCN-001', 'connaître le motif du refus', undefined]])
+  })
+
+  it('« Créer la SSS » : brouillon justifié par le scénario, lié au scénario et au besoin ; la vérification suit', () => {
+    const check = (x: Product) => conopsChecklist(x, [mission], buildConops(x, [mission])).find((c) => c.id === 'needs')?.ok
+    expect(check(p)).toBe(false)
+    const next = specFromNeed(p, sc.id, 'n1')
+    const spec = next.specifications.at(-1)!
+    expect(spec).toMatchObject({
+      code: 'SSS-002',
+      type: 'StakeholderNeed',
+      text: 'Connaître le motif du refus',
+      rationale: 'Besoin révélé par le scénario SCN-001 « Paiement refusé » du CONOPS.',
+      status: 'draft',
+    })
+    const linked = next.conops.scenarios[0]
+    expect(linked.specificationIds).toContain(spec.id)
+    expect(linked.needs![0].specificationId).toBe(spec.id)
+    expect(revealedNeeds(next)[0].spec?.code).toBe('SSS-002')
+    expect(check(next)).toBe(true)
+    // Besoin vide ou inconnu : rien ne change.
+    expect(specFromNeed(p, sc.id, 'n2')).toBe(p)
   })
 })
