@@ -14,7 +14,8 @@ import {
   revealedNeeds,
   scenarioFromChallenge,
   specFromNeed,
-  syncMatrix,
+  missingSheetFields,
+  scenarioIndicators,
   scenarioCoverage,
   scenarioKindLabel,
   newHypothesis,
@@ -87,8 +88,8 @@ describe('buildConops', () => {
   it('annonce le niveau OpsCon et suit les 9 sections + annexes', () => {
     const doc = buildConops(product, [mission])
     expect(doc.level).toContain('OpsCon')
-    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D'])
-    expect(doc.sections.slice(-4).map((s) => s.id)).toEqual(['decisions', 'discarded', 'sync', 'validation'])
+    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C'])
+    expect(doc.sections.slice(-3).map((s) => s.id)).toEqual(['decisions', 'discarded', 'validation'])
   })
 
   it('§1 : effets attendus (KPI), périmètre par version, exclusions « Hors produit »', () => {
@@ -589,21 +590,6 @@ describe('éprouver (étape 4)', () => {
     expect(sc.rationale).toBe('Objection OBJ-001 de la revue contradictoire : Aucun repli. Piste : Encaisser à la main')
   })
 
-  it('matrice de synchronisation : activités, scénarios retenus, décisions humaines, irritants par acteur × phase', () => {
-    const withPain = {
-      ...mission,
-      target: { ...mission.target!, activities: mission.target!.activities.map((a) => (a.id === 't3' ? { ...a, painPoints: [{ id: 'p', text: 'Lent' }] } : a)) },
-    } as Project
-    const m = syncMatrix(base, withPain)!
-    expect(m.phases.map((p) => p.name)).toEqual(['Commande', 'Paiement'])
-    expect(m.cell('a1', 'p1')).toEqual({ activities: ['Scanner le QR code'], scenarios: ['SCN-001'], decisions: 1, irritants: 0 })
-    // Le système décide seul : pas une décision humaine ; l'option écartée ne compte pas.
-    expect(m.cell('a2', 'p2')).toEqual({ activities: ['Encaisser'], scenarios: ['SCN-001'], decisions: 0, irritants: 0 })
-    expect(m.cell('a1', 'p2')).toEqual({ activities: ['Payer à table'], scenarios: ['SCN-001'], decisions: 1, irritants: 1 })
-    // Case sans activité : vide.
-    expect(m.cell('a2', 'p1')).toEqual({ activities: [], scenarios: [], decisions: 0, irritants: 0 })
-  })
-
   it('vérification et §8 : chaque objection tranchée ; les risques acceptés repris au §8', () => {
     const p = {
       ...base,
@@ -626,21 +612,6 @@ describe('éprouver (étape 4)', () => {
 })
 
 describe('rédiger (étape 5)', () => {
-  it('annexe C : matrice de synchronisation par mission ; le Word retire le hors produit', () => {
-    const p = { ...product, conops: { ...product.conops, scenarios: [scenarioFromPath(mission, [])] } } as Product
-    const rows = (document: boolean) => {
-      const t = buildConops(p, [mission], { document }).sections.find((s) => s.id === 'sync')!.blocks.find((b) => b.kind === 'table')
-      return t && t.kind === 'table' ? [t.headers, ...t.rows] : []
-    }
-    expect(rows(false)).toEqual([
-      ['Acteur', 'Commande', 'Paiement'],
-      ['Client', 'Scanner le QR code\nScénarios : SCN-001\n1 décision humaine', 'Payer à table\nScénarios : SCN-001\n1 décision humaine'],
-      ['Caisse', '—', 'Encaisser\nScénarios : SCN-001'],
-    ])
-    // « Encaisser » est hors produit : la Caisse n'a plus de ligne dans le Word.
-    expect(rows(true).map((r) => r[0])).toEqual(['Acteur', 'Client'])
-  })
-
   it('annexe B : scénarios et objections écartés avec leur raison ; vide, une phrase', () => {
     const empty = buildConops(product, [mission]).sections.find((s) => s.id === 'discarded')!.blocks
     expect(empty).toEqual([{ kind: 'paragraph', text: 'Aucune option ni objection écartée.' }])
@@ -703,5 +674,35 @@ describe('exiger et essayer (étape 6)', () => {
     expect(check(next)).toBe(true)
     // Besoin vide ou inconnu : rien ne change.
     expect(specFromNeed(p, sc.id, 'n2')).toBe(p)
+  })
+})
+
+describe('vue d’ensemble des scénarios (étape 3)', () => {
+  it('fiche : ce qui manque pour être complète', () => {
+    expect(missingSheetFields({ id: 's', code: 'SCN-001', steps: [], specificationIds: [] })).toEqual(['déclencheur', 'point de décision', 'résultat', 'critère de succès'])
+    expect(
+      missingSheetFields({ id: 's', code: 'SCN-001', steps: [], specificationIds: [], trigger: 'x', decisionPoint: { who: 'Client' }, outcome: 'y', successCriterion: 'z' }),
+    ).toEqual([])
+  })
+
+  it('indicateurs : retenus, missions couvertes, activités du produit parcourues, fiches, besoins', () => {
+    const nominal = { ...scenarioFromPath(mission, []), trigger: 'x', decisionPoint: { who: 'Client' }, outcome: 'y', successCriterion: 'z', needs: [{ id: 'n', text: 'Voir sa note' }] }
+    const failure = { ...scenarioFromPath(mission, [nominal]), kind: 'failure' as const, steps: [], status: 'discarded' as const }
+    const p = { ...product, conops: { ...product.conops, scenarios: [nominal, failure] } } as Product
+    // Activités du produit = celles situées dans une version (t1, t3) ; le
+    // nominal passe par t1, t2 et t3.
+    expect(scenarioIndicators(p, [mission])).toEqual({
+      retained: 1,
+      discarded: 1,
+      missionsCovered: 0,
+      missionsTotal: 1,
+      activitiesTraversed: 2,
+      activitiesTotal: 2,
+      complete: 1,
+      needs: 1,
+      needsWithSpec: 0,
+    })
+    const covered = { ...p, conops: { ...p.conops, scenarios: [nominal, { ...failure, status: undefined }] } } as Product
+    expect(scenarioIndicators(covered, [mission])).toMatchObject({ retained: 2, missionsCovered: 1, complete: 1 })
   })
 })

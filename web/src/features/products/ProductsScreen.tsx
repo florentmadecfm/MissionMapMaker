@@ -14,7 +14,7 @@ import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
 import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
-import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type MissionWorkspace, type MissionWorkspaceMode } from './ProductJourney'
+import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type CartoMode, type MissionWorkspace } from './ProductJourney'
 import type { SpecVVItemKind } from './traceability'
 import { EprouverStep } from './EprouverStep'
 import { RevealedNeeds } from './RevealedNeeds'
@@ -119,7 +119,7 @@ export function ProductsScreen({
   const [productTab, setProductTab] = useState<ProductTab>('cadrer')
   // Sous-menu de l'étape Cartographier : vue d'ensemble des missions, ou
   // diagramme / édition d'une mission sans quitter le parcours.
-  const [cartoMode, setCartoMode] = useState<'overview' | MissionWorkspaceMode>('overview')
+  const [cartoMode, setCartoMode] = useState<CartoMode>('map')
   const [cartoMissionId, setCartoMissionId] = useState<string | null>(null)
   // Retours du diagramme vers le parcours (« Ouvrir dans le CONOPS »,
   // puce SSS) : changement d'étape et élément à montrer, ici même.
@@ -210,14 +210,14 @@ export function ProductsScreen({
   const cartoTargetId = cartoMissionId && productMissionIds.includes(cartoMissionId) ? cartoMissionId : (productMissionIds[0] ?? null)
   const workspaceLoadedId = missionWorkspace?.loadedId ?? null
   useEffect(() => {
-    if (!missionWorkspace || productTab !== 'cartographier' || cartoMode === 'overview' || !cartoTargetId) return
+    if (!missionWorkspace || productTab !== 'cartographier' || cartoMode === 'map' || !cartoTargetId) return
     if (workspaceLoadedId !== cartoTargetId) void missionWorkspace.load(cartoTargetId)
     // missionWorkspace : nouvel objet à chaque rendu du shell ; seuls la
     // mission visée et le mode comptent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceLoadedId, cartoTargetId, cartoMode, productTab])
   useEffect(() => {
-    setCartoMode('overview')
+    setCartoMode('map')
     setCartoMissionId(null)
   }, [selectedId])
   useEffect(() => {
@@ -647,55 +647,48 @@ export function ProductsScreen({
   // depuis ici est un geste déjà possible depuis ProjectEditor.tsx, pas
   // de raison de le masquer ici).
   const linkableMissions = draft ? missions.filter((m) => m.productId !== draft.id) : []
-  // Missions rattachées (lier/délier) : en tête de l'étape Cartographier.
-  const missionsLinkSection = draft ? (
-          <section className="actor-mission-section">
-            <h3>Missions rattachées</h3>
-            {linkedMissions.length === 0 ? (
-              <p className="placeholder">Aucune mission rattachée à ce produit pour l'instant.</p>
-            ) : (
-              <ul className="item-list">
-                {linkedMissions.map((m) => (
-                  <li key={m.id}>
-                    <span>{m.name}</span>
-                    <div className="item-list-actions">
-                      <button type="button" onClick={() => onOpenMission(m.id)}>
-                        Ouvrir cette mission
-                      </button>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => handleUnlinkMission(m.id)}
-                        disabled={unlinkingId === m.id}
-                      >
-                        {unlinkingId === m.id ? 'Déliaison…' : 'Délier'}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {linkableMissions.length > 0 && (
-              <div className="add-item-row">
-                <select value={linkTargetId} onChange={(e) => setLinkTargetId(e.target.value)}>
-                  <option value="">Lier une mission…</option>
-                  {linkableMissions.map((m) => {
-                    const otherProductName = m.productId ? products.find((p) => p.id === m.productId)?.name : undefined
-                    return (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                        {otherProductName ? ` — déjà liée à « ${otherProductName} »` : ''}
-                      </option>
-                    )
-                  })}
-                </select>
-                <button type="button" onClick={handleLinkMission} disabled={!linkTargetId || linking}>
-                  {linking ? 'Liaison…' : 'Lier'}
+  // Missions rattachées (lier/délier) : panneau repliable de l'étape
+  // Cartographier. Plus de « Ouvrir cette mission » : la mission se voit
+  // et se modifie dans l'étape même (onglets, sous-onglets).
+  const missionsManage = draft ? (
+    <>
+      {linkedMissions.length === 0 ? (
+        <p className="placeholder">Aucune mission rattachée à ce produit pour l'instant : rattachez-en une pour la cartographier.</p>
+      ) : (
+        <ul className="item-list">
+          {linkedMissions.map((m) => (
+            <li key={m.id}>
+              <span>{m.name}</span>
+              <div className="item-list-actions">
+                <button type="button" className="danger" onClick={() => handleUnlinkMission(m.id)} disabled={unlinkingId === m.id}>
+                  {unlinkingId === m.id ? 'Déliaison…' : 'Délier'}
                 </button>
               </div>
-            )}
-            {linkError && <p className="error">{linkError}</p>}
-          </section>
+            </li>
+          ))}
+        </ul>
+      )}
+      {linkableMissions.length > 0 && (
+        <div className="add-item-row">
+          <select value={linkTargetId} onChange={(e) => setLinkTargetId(e.target.value)} aria-label="Mission à rattacher">
+            <option value="">Lier une mission…</option>
+            {linkableMissions.map((m) => {
+              const otherProductName = m.productId ? products.find((p) => p.id === m.productId)?.name : undefined
+              return (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                  {otherProductName ? ` — déjà liée à « ${otherProductName} »` : ''}
+                </option>
+              )
+            })}
+          </select>
+          <button type="button" onClick={handleLinkMission} disabled={!linkTargetId || linking}>
+            {linking ? 'Liaison…' : 'Lier'}
+          </button>
+        </div>
+      )}
+      {linkError && <p className="error">{linkError}</p>}
+    </>
   ) : null
 
   return (
@@ -794,70 +787,35 @@ export function ProductsScreen({
           )}
           {missionsError && <p className="error">Missions liées illisibles : {missionsError}</p>}
 
-          {productTab === 'cartographier' && missionWorkspace && linkedMissions.length > 0 && (
-            <div className="journey-subnav" role="tablist" aria-label="Cartographier">
-              {(['overview', 'diagram', 'edition'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="tab"
-                  aria-selected={cartoMode === m}
-                  className={cartoMode === m ? 'active' : ''}
-                  onClick={() => setCartoMode(m)}
-                >
-                  {m === 'overview' ? 'Vue d’ensemble' : m === 'diagram' ? 'Diagramme' : 'Édition'}
-                </button>
-              ))}
-              {cartoMode !== 'overview' &&
-                (linkedMissions.length > 1 ? (
-                  <label className="journey-subnav-mission">
-                    Mission
-                    <select aria-label="Mission à cartographier" value={cartoTargetId ?? ''} onChange={(e) => setCartoMissionId(e.target.value)}>
-                      {linkedMissions.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <span className="journey-subnav-mission">Mission « {linkedMissions[0].name} »</span>
-                ))}
-            </div>
-          )}
-          {productTab === 'cartographier' && (cartoMode === 'overview' || !missionWorkspace) && (
+          {productTab === 'cartographier' && (
             <CartographierStep
               product={draft}
               missions={missionList}
               doc={conopsDoc}
-              onEditMission={
+              missionTabs={linkedMissions.map((m) => ({ id: m.id, name: m.name }))}
+              selectedId={cartoTargetId}
+              onSelect={setCartoMissionId}
+              mode={missionWorkspace ? cartoMode : 'map'}
+              onMode={setCartoMode}
+              workspace={
                 missionWorkspace
-                  ? (missionId, mode) => {
-                      setCartoMissionId(missionId)
-                      setCartoMode(mode)
-                    }
+                  ? cartoTargetId && missionWorkspace.loadedId === cartoTargetId
+                    ? missionWorkspace.render(cartoMode === 'map' ? 'diagram' : cartoMode, {
+                        onOpenScenario: (scenarioId) => {
+                          setLocalScenarioFocus(scenarioId)
+                          setProductTab('scenariser')
+                        },
+                        onOpenProductItem: (subTab, itemId) => {
+                          setLocalSpecFocus({ subTab, itemId })
+                          setProductTab('exiger')
+                        },
+                      })
+                    : <p className="placeholder">Chargement de la mission…</p>
                   : undefined
               }
-              linking={missionsLinkSection}
+              manage={missionsManage}
             />
           )}
-          {productTab === 'cartographier' &&
-            cartoMode !== 'overview' &&
-            missionWorkspace &&
-            (cartoTargetId && missionWorkspace.loadedId === cartoTargetId ? (
-              missionWorkspace.render(cartoMode, {
-                onOpenScenario: (scenarioId) => {
-                  setLocalScenarioFocus(scenarioId)
-                  setProductTab('scenariser')
-                },
-                onOpenProductItem: (subTab, itemId) => {
-                  setLocalSpecFocus({ subTab, itemId })
-                  setProductTab('exiger')
-                },
-              })
-            ) : (
-              <p className="placeholder">Chargement de la mission…</p>
-            ))}
 
           {productTab === 'scenariser' && (
             <div className="journey-step-body conops">

@@ -284,7 +284,7 @@ export function ConopsPanel({
 
       {readiness.ready ? (
         <p className="conops-ready" role="status">
-          ✓ Prêt à valider : toutes les bonnes pratiques sont tenues. Faites-le valider par l’exploitant (annexe D), puis figez la version.
+          ✓ Prêt à valider : toutes les bonnes pratiques sont tenues. Faites-le valider par l’exploitant (annexe C), puis figez la version.
         </p>
       ) : (
         <div className="conops-not-ready" role="status">
@@ -334,7 +334,7 @@ export function ConopsPanel({
   )
 }
 
-// Annexe D : figer le CONOPS validé pour une version du produit, voir si
+// Annexe C : figer le CONOPS validé pour une version du produit, voir si
 // le document vivant a changé depuis, réexporter une version figée.
 function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Product; doc: ConopsDocument; onChange: (p: Product) => void; readOnly: boolean }) {
   const conops = product.conops

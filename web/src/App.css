@@ -3942,18 +3942,6 @@ button.us-chip.chip-link:hover:not(:disabled) {
   text-align: right;
 }
 
-.conops-step {
-  display: grid;
-  grid-template-columns: 1.6rem minmax(10rem, 1.2fr) minmax(7rem, 0.8fr) minmax(12rem, 2fr) minmax(10rem, 1.2fr) auto;
-  gap: 0.4rem;
-  align-items: center;
-  margin-bottom: 0.35rem;
-}
-
-.conops-step-actions {
-  display: flex;
-  gap: 0.2rem;
-}
 
 .conops-links {
   display: flex;
@@ -4466,6 +4454,12 @@ button.us-chip.chip-link:hover:not(:disabled) {
   border-top: 1px dashed var(--color-border-strong);
 }
 
+.scenarios-overview .conops-discarded {
+  margin-top: 0;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--color-border);
+}
+
 .conops-discarded-item {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto;
@@ -4682,7 +4676,7 @@ button.us-chip.chip-link:hover:not(:disabled) {
 .journey-step-body.eprouver {
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
+  gap: 2rem;
 }
 
 .journey-step-body.eprouver > .actor-mission-section {
@@ -4708,9 +4702,16 @@ button.us-chip.chip-link:hover:not(:disabled) {
 .journey-step-body.eprouver .conops-challenge {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  margin: 0;
-  padding: 0.9rem 1rem;
+  gap: 0.6rem;
+  margin: 0.4rem 0;
+  padding: 1rem 1.1rem;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Tuiles d'objection bien séparées (retour utilisateur : « elles sont
+   collées »). */
+.journey-step-body.eprouver .conops-challenge + .conops-challenge {
+  margin-top: 0.9rem;
 }
 
 .journey-step-body.eprouver .conops-challenge .hypothesis-head,
@@ -4735,7 +4736,7 @@ button.us-chip.chip-link:hover:not(:disabled) {
 }
 
 .journey-step-body.eprouver .item-list {
-  gap: 0.5rem;
+  gap: 0.75rem;
   margin: 0;
 }
 
@@ -4749,6 +4750,474 @@ button.us-chip.chip-link:hover:not(:disabled) {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Étape 2 — onglets de missions, sous-onglets Carte / Diagramme /
+   Édition, bascule Actuel / Cible dans le même espace. */
+.carto-missions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.carto-mission-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.carto-mission-tabs > button {
+  margin-bottom: -1px;
+  padding: 0.55rem 1rem;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.carto-mission-tabs > button:hover:not(.active) {
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+}
+
+.carto-mission-tabs > button.active {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.carto-manage {
+  margin-bottom: 0.4rem;
+  font-size: 0.86rem;
+}
+
+.carto-manage > summary {
+  cursor: pointer;
+  color: var(--color-text-muted);
+}
+
+.carto-manage[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
+.carto-manage-body {
+  min-width: min(420px, 90vw);
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.carto-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.carto-toolbar .journey-subnav {
+  margin: 0;
+}
+
+.carto-map-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.carto-map-head .journey-mission-summary {
+  margin: 0;
+}
+
+.variant-switch {
+  display: inline-flex;
+  padding: 0.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+}
+
+.variant-switch > button {
+  padding: 0.3rem 0.9rem;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.variant-switch > button.active {
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-primary);
+}
+
+.variant-switch > button:disabled {
+  opacity: 0.5;
+}
+
+/* Étape 3 — vue d'ensemble des scénarios. */
+.scenarios-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.scenario-indicators {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+}
+
+.scenario-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.scenario-indicator.ok {
+  border-top-color: var(--color-success);
+}
+
+.scenario-indicator-value {
+  font-size: 1.45rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.scenario-indicator-label {
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+.scenario-indicator small {
+  color: var(--color-text-muted);
+  font-size: 0.74rem;
+}
+
+.scenarios-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.scenarios-actions-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scenarios-ia-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.scenarios-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.scenarios-block > h4 {
+  margin: 0;
+}
+
+.scenarios-block .conops-hint,
+.scenarios-block .conops-coverage-wrap,
+.scenarios-block .conops-table-wrap {
+  margin: 0;
+}
+
+.conops-coverage td.missing {
+  background: var(--color-warning-bg);
+}
+
+.coverage-none {
+  color: var(--color-text-faint);
+  font-size: 0.8rem;
+}
+
+.conops-coverage td.missing .coverage-none {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.scenarios-table tbody tr {
+  cursor: pointer;
+}
+
+.scenarios-table tbody tr:hover {
+  background: var(--color-primary-bg);
+}
+
+.sheet-ok {
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+.sheet-todo {
+  color: var(--color-warning);
+  font-size: 0.82rem;
+}
+
+/* Étape 3 — page d'un scénario. */
+.scenario-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.scenario-page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.scenario-page-position {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.scenario-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.scenario-code {
+  font-size: 1.05rem;
+}
+
+.scenario-title-input {
+  flex: 1 1 260px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.scenario-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.consult-menu {
+  position: relative;
+}
+
+.consult-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  padding: 0.3rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md, var(--shadow-sm));
+}
+
+.consult-menu-list > button {
+  justify-content: flex-start;
+  padding: 0.5rem 0.7rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+}
+
+.consult-menu-list > button:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.consult-panel {
+  padding: 0.8rem 1rem 1rem;
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.consult-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.consult-panel h5 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.scenario-blocks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.scenario-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Identification, déroulé (tableau d'étapes) et besoins révélés en
+   pleine largeur ; point de décision et résultat côte à côte. */
+.scenario-block:nth-child(1),
+.scenario-block:nth-child(2),
+.scenario-block:nth-child(5) {
+  grid-column: 1 / -1;
+}
+
+.scenario-block > h4 {
+  margin: 0;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.scenario-block .conops-field {
+  margin: 0;
+}
+
+.scenario-block-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.scenario-block-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.scenario-block-row small {
+  color: var(--color-text-muted);
+}
+
+.scenario-steps {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.scenario-steps th {
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.scenario-steps td {
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.scenario-steps td select,
+.scenario-steps td input {
+  width: 100%;
+  min-width: 0;
+}
+
+.scenario-steps .conops-step-n {
+  width: 2rem;
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+
+.scenario-steps .conops-step-actions {
+  white-space: nowrap;
+  width: 1%;
+}
+
+.scenario-steps .conops-step-actions button + button {
+  margin-left: 0.2rem;
+}
+
+.scenario-steps th:nth-child(2),
+.scenario-steps th:nth-child(5) {
+  width: 22%;
+}
+
+.scenario-steps th:nth-child(3) {
+  width: 14%;
+}
+
+.scenario-add-step {
+  align-self: flex-start;
+}
+
+.scenario-block .conops-decision-point {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+@media (max-width: 900px) {
+  .scenario-blocks {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Étape 1 — hypothèses qualifiées. */

@@ -298,10 +298,17 @@ point de décision (`decisionPoint` : qui, quand, sur quelle information),
 résultat, critère de succès, besoins révélés (`needs`, chacun pouvant
 porter la SSS qui en naît). Une **option écartée** (`status: discarded` +
 `discardReason`) sort du récit, des cartes (`missionScenarios`), du
-pipeline SSS et des tags Robot Framework, mais reste listée au §6
-« Options écartées ». La **grille de couverture** (`scenarioCoverage`,
-mission × famille) propose « + » et « IA » par case : le contexte IA
-porte alors `focus` (mission, famille) et les hypothèses du cadrage.
+pipeline SSS et des tags Robot Framework, mais reste listée en annexe B
+« Options écartées ». L'étape 3 se lit en deux temps
+(`ConopsScenarios.tsx`) : une **vue d'ensemble** — indicateurs
+(`scenarioIndicators` : scénarios retenus, missions couvertes, activités
+du produit parcourues, fiches complètes, besoins révélés), couverture
+mission × famille (`scenarioCoverage`, case orangée = à couvrir), tableau
+des scénarios, options écartées — puis la **page d'un scénario** (fiche en
+blocs, tableau d'étapes à en-têtes ; exigences et tests liés, carte et
+lecture pas à pas dans le menu « Consulter »). La proposition IA vise
+l'ensemble ou une case mission × famille (contexte `focus`), avec les
+hypothèses du cadrage.
 
 **Éprouver** (étape 4, `EprouverStep.tsx`) : revue contradictoire — l'IA
 joue l'équipe rouge (`POST /api/review-conops`, 10e paire de prompts
@@ -311,17 +318,17 @@ OBJ-001…, catégories panne / situation non couverte / hypothèse fragile /
 point de décision / désynchronisation) se tranche : retenue, acceptée
 comme risque (reprise au §8) ou écartée, avec sa raison. « Traiter par un
 scénario » crée le scénario à rédiger (`scenarioFromChallenge`) et retient
-l'objection. La **matrice de synchronisation** (`syncMatrix`) croise
-acteurs et phases de la Cible : activités, scénarios retenus qui passent,
-décisions humaines (◆), irritants (⚠) ; une case orangée = activités
-qu'aucun scénario ne traverse.
+l'objection. Pas de matrice de synchronisation : retirée car les mission
+maps sont déjà des couloirs acteurs × phases ; l'activité non parcourue
+se lit dans l'indicateur de l'étape 3 et sur la carte du scénario, les
+décisions par acteur au §3.
 
 **Rédiger** (étape 5) : le document suit le parcours — §1 mission,
 périmètre, limitations et hypothèses (l'alerte « hypothèse tombée » ouvre
 le §1), §6 fiches de scénario retenues, §8 impacts et risques (dont ceux
 acceptés à la revue), annexes A journal des décisions, B options écartées
-(scénarios et objections, avec leur raison), C matrice de synchronisation
-(sans le hors produit dans le Word), D validation et versions figées. Le
+(scénarios et objections, avec leur raison), C validation et versions
+figées. Le
 bandeau « Prêt à valider » (`conopsReadiness`, journey.ts) dit si toutes
 les bonnes pratiques sont tenues (hors la validation elle-même), sinon ce
 qui reste à reprendre, par étape, avec un lien vers elle — sans rien
@@ -340,14 +347,19 @@ produits (« Ouvrir le parcours »), la barre latérale range les missions
 sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission
 liée affiche « ‹ Parcours CONOPS du produit » pour y revenir.
 
-**On reste dans le parcours** : l'étape Cartographier a un sous-menu
-« Vue d'ensemble / Diagramme / Édition ». Diagramme et Édition sont
+**On reste dans le parcours** : l'étape Cartographier a un onglet par
+mission et, dans chacune, les sous-onglets « Carte / Diagramme /
+Édition ». Carte = lecture, État actuel ou Cible dans le même espace par
+un bouton (tableau ou diagramme) ; rattacher / délier des missions se fait
+dans le panneau repliable « Gérer les missions rattachées ». Diagramme et
+Édition sont
 l'espace de travail de la mission, fourni par le shell
 (`MissionWorkspace` : `loadMissionInJourney` + `renderMissionWorkspace`,
 même état que l'écran Mission — variante, sauvegarde automatique) et rendu
 dans l'étape ; ses renvois (« Ouvrir dans le CONOPS », puce SSS) changent
-d'étape dans le parcours même. En Scénariser et en Éprouver, « Voir sur la
-carte » affiche le parcours du scénario sur la carte Cible, sous le
-scénario (`ScenarioMapFigure`, lecture seule) ; dans l'onglet Édition
-d'une mission, il ouvre toujours le diagramme de la mission.
+d'étape dans le parcours même. En Scénariser (« Consulter › Parcours sur
+la carte ») et en Éprouver (« Voir sur la carte »), le parcours du
+scénario s'affiche sur la carte Cible, sur place (`ScenarioMapFigure`,
+lecture seule) ; dans l'onglet Édition d'une mission, il ouvre toujours le
+diagramme de la mission.
 
