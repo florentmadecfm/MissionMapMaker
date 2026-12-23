@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import type { ActivityRef, Product, ProjectSummary, Project, Specification } from '../../api/types'
 import { Spinner } from '../../components/Spinner'
@@ -56,6 +56,11 @@ interface Props {
   // Ouvre une mission sur sa variante Cible (lien depuis une activité
   // tracée) — absent pendant la visite guidée.
   onOpenMission?: (missionId: string) => void
+  // Étape 6 du parcours : « Besoins → exigences » (besoins révélés par les
+  // scénarios), rendu dans son propre sous-onglet ; needsPending = besoins
+  // encore sans SSS (pastille).
+  needs?: ReactNode
+  needsPending?: number
 }
 
 // Onglet "Spécification et VV" de ProductsScreen.tsx — déplacé depuis
@@ -79,10 +84,23 @@ export function ProductSpecVVPanel({
   demoMissionProjects,
   forcedFocusId,
   onOpenMission,
+  needs,
+  needsPending = 0,
 }: Props) {
   // Sous-onglet actif et navigation par les puces (liens croisés), voir
   // useTraceFocus.ts.
   const { subTab, setSubTab, navigate } = useTraceFocus(forcedSubTab, forcedFocusId)
+  // Sous-onglets hors éléments de traçabilité (refonte ergonomique) :
+  // besoins révélés, et export / Robot Framework — rangés à part plutôt
+  // qu'en tête de l'étape. null = un des sous-onglets SSS / US / tests.
+  const [pane, setPane] = useState<'needs' | 'export' | null>(null)
+  useEffect(() => {
+    setPane(null)
+  }, [subTab, forcedSubTab, forcedFocusId])
+  const showTab = (tab: SubTab) => {
+    setPane(null)
+    setSubTab(tab)
+  }
 
   const [missionProjects, setMissionProjects] = useState<Project[]>([])
   const [loadingMissions, setLoadingMissions] = useState(false)
@@ -407,12 +425,15 @@ export function ProductSpecVVPanel({
       })
   }
 
+  const approvedCount = product.specifications.filter((sp) => sp.status === 'approved').length
+  const testedCount = product.specifications.filter((sp) => product.testScenarios.some((t) => t.specificationId === sp.id)).length
+
   return (
     <div className="editor">
       {!demoMissionProjects && linkedMissions.length === 0 && (
         <p className="placeholder">
-          Aucune mission rattachée à ce produit pour l'instant — rattachez-en au moins une (section « Missions
-          rattachées », onglet Stratégie) pour générer des spécifications et les relier à leurs activités.
+          Aucune mission rattachée à ce produit pour l'instant — rattachez-en au moins une (étape 2, Cartographier ›
+          « Gérer les missions rattachées ») pour générer des spécifications et les relier à leurs activités.
         </p>
       )}
       {pendingImpactMissions.length > 0 && (
@@ -498,54 +519,90 @@ export function ProductSpecVVPanel({
         </p>
       )}
 
-      {/* Export de TOUTES les exigences du produit : cumul des missions
-          rattachées (demande utilisateur), avec pour chacune ses missions
-          et activités d'origine. */}
-      <div className="specs-toolbar">
-        <button
-          type="button"
-          onClick={() => {
-            setExportError(null)
-            exportSpecsToExcel({
-              title: `Spécifications - ${product.name}`,
-              scope: `Produit « ${product.name} » — cumul des missions rattachées${linkedMissions.length > 0 ? ` : ${linkedMissions.map((m) => m.name).join(', ')}` : ''}`,
-              specifications: product.specifications,
-              userStories: product.userStories,
-              testScenarios: product.testScenarios,
-              rowsBySpec,
-              versions: product.versions,
-            }).catch((e) => setExportError(String(e)))
-          }}
-          disabled={product.specifications.length === 0}
-        >
-          Exporter les spécifications (Excel)
-        </button>
-        {exportError && <span className="error">{exportError}</span>}
+      <div className="scenario-indicators spec-indicators" aria-label="Indicateurs des exigences">
+        <SpecTile label="Exigences (SSS)" value={String(product.specifications.length)} detail={`${approvedCount} approuvée(s)`} ok={product.specifications.length > 0 && approvedCount === product.specifications.length} />
+        <SpecTile label="User Stories" value={String(product.userStories.length)} detail="Gherkin, par exigence" ok={product.userStories.length > 0} />
+        <SpecTile label="Tests V&V" value={String(product.testScenarios.length)} detail="scénarios de test" ok={product.testScenarios.length > 0} />
+        <SpecTile
+          label="Exigences testées"
+          value={`${testedCount}/${product.specifications.length}`}
+          detail="au moins un test chacune"
+          ok={product.specifications.length > 0 && testedCount === product.specifications.length}
+        />
+        {needs !== undefined && (
+          <SpecTile label="Besoins à traduire" value={String(needsPending)} detail="besoins révélés sans SSS" ok={needsPending === 0} />
+        )}
       </div>
-      <RobotFrameworkExport
-        product={product}
-        onChangeDir={(robotFrameworkDir) => onChange({ ...product, robotFrameworkDir })}
-        disabled={demoMissionProjects !== undefined}
-      />
 
       <nav className="tabs subtabs">
-        <button type="button" className={subTab === 'specifications' ? 'active' : ''} onClick={() => setSubTab('specifications')}>
+        {needs !== undefined && (
+          <button type="button" className={pane === 'needs' ? 'active' : ''} onClick={() => setPane('needs')}>
+            Besoins → exigences{needsPending > 0 ? ` (${needsPending})` : ''}
+          </button>
+        )}
+        <button type="button" className={pane === null && subTab === 'specifications' ? 'active' : ''} onClick={() => showTab('specifications')}>
           Spécifications
         </button>
         <button
           type="button"
-          className={subTab === 'stories' ? 'active' : ''}
+          className={pane === null && subTab === 'stories' ? 'active' : ''}
           title={userStoriesCountTitle(product.userStories)}
-          onClick={() => setSubTab('stories')}
+          onClick={() => showTab('stories')}
         >
           User Stories{userStoriesCountLabel(product.userStories)}
         </button>
-        <button type="button" className={subTab === 'tests' ? 'active' : ''} onClick={() => setSubTab('tests')}>
+        <button type="button" className={pane === null && subTab === 'tests' ? 'active' : ''} onClick={() => showTab('tests')}>
           Tests V&V{product.testScenarios.length > 0 ? ` (${product.testScenarios.length})` : ''}
+        </button>
+        <button type="button" className={pane === 'export' ? 'active' : ''} onClick={() => setPane('export')}>
+          Export et Robot Framework
         </button>
       </nav>
 
-      {subTab === 'specifications' && (
+      {pane === 'needs' && needs}
+
+      {pane === 'export' && (
+        <section className="spec-export-pane">
+          {/* Export de TOUTES les exigences du produit : cumul des missions
+              rattachées (demande utilisateur), avec pour chacune ses missions
+              et activités d'origine. */}
+          <section className="spec-excel-export" aria-label="Spécifications (Excel)">
+            <div className="robot-export-row">
+              <h4>Spécifications (Excel)</h4>
+              <button
+                type="button"
+                onClick={() => {
+                  setExportError(null)
+                  exportSpecsToExcel({
+                    title: `Spécifications - ${product.name}`,
+                    scope: `Produit « ${product.name} » — cumul des missions rattachées${linkedMissions.length > 0 ? ` : ${linkedMissions.map((m) => m.name).join(', ')}` : ''}`,
+                    specifications: product.specifications,
+                    userStories: product.userStories,
+                    testScenarios: product.testScenarios,
+                    rowsBySpec,
+                    versions: product.versions,
+                  }).catch((e) => setExportError(String(e)))
+                }}
+                disabled={product.specifications.length === 0}
+              >
+                Exporter les spécifications (Excel)
+              </button>
+            </div>
+            <p className="robot-export-hint">
+              Toutes les exigences du produit (cumul des missions rattachées), avec leurs User Stories, leurs tests et
+              les activités d’origine.
+            </p>
+            {exportError && <span className="error">{exportError}</span>}
+          </section>
+          <RobotFrameworkExport
+            product={product}
+            onChangeDir={(robotFrameworkDir) => onChange({ ...product, robotFrameworkDir })}
+            disabled={demoMissionProjects !== undefined}
+          />
+        </section>
+      )}
+
+      {pane === null && subTab === 'specifications' && (
         <section>
           <div className="nl-actions">
             <button
@@ -589,7 +646,7 @@ export function ProductSpecVVPanel({
         </section>
       )}
 
-      {subTab === 'stories' && (
+      {pane === null && subTab === 'stories' && (
         <UserStoriesPanel
           specifications={product.specifications}
           userStories={product.userStories}
@@ -603,7 +660,7 @@ export function ProductSpecVVPanel({
         />
       )}
 
-      {subTab === 'tests' && (
+      {pane === null && subTab === 'tests' && (
         <TestScenariosPanel
           specifications={product.specifications}
           userStories={product.userStories}
@@ -615,6 +672,16 @@ export function ProductSpecVVPanel({
         />
       )}
 
+    </div>
+  )
+}
+
+function SpecTile({ label, value, detail, ok }: { label: string; value: string; detail: string; ok: boolean }) {
+  return (
+    <div className={`scenario-indicator${ok ? ' ok' : ''}`}>
+      <span className="scenario-indicator-value">{value}</span>
+      <span className="scenario-indicator-label">{label}</span>
+      <small>{detail}</small>
     </div>
   )
 }

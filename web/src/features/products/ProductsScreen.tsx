@@ -12,7 +12,7 @@ import { VisionRefinementModal } from './VisionRefinementModal'
 import { ProductVersionsEditor } from './ProductVersionsEditor'
 import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
-import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, statedHypotheses } from './conops'
+import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
 import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type CartoMode, type MissionWorkspace } from './ProductJourney'
 import type { SpecVVItemKind } from './traceability'
@@ -863,10 +863,9 @@ export function ProductsScreen({
           )}
 
           {productTab === 'exiger' && (
-            <RevealedNeeds product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />
-          )}
-          {productTab === 'exiger' && (
             <ProductSpecVVPanel
+              needs={<RevealedNeeds product={draft} onChange={setDraftDirty} readOnly={demoMissionProjects !== undefined} />}
+              needsPending={revealedNeeds(draft).filter((n) => !n.spec).length}
               product={draft}
               onChange={setDraftDirty}
               linkedMissions={linkedMissions}

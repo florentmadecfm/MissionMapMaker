@@ -344,7 +344,15 @@ les bonnes pratiques sont tenues (hors la validation elle-même), sinon ce
 qui reste à reprendre, par étape, avec un lien vers elle — sans rien
 bloquer.
 
-**Exiger et essayer** (étape 6) : « Besoins révélés par les scénarios »
+**Exiger et essayer** (étape 6) : cinq tuiles d'état (exigences et
+approuvées, User Stories, tests, exigences testées k/n, besoins à
+traduire), puis des sous-onglets — « Besoins → exigences (n) »,
+Spécifications, User Stories, Tests V&V et « Export et Robot Framework »
+(export Excel et dossier Robot Framework, rangés hors du chemin courant :
+on y vient une fois les exigences écrites). Le volet Besoins et le volet
+Export sont propres à l'étape (`pane` dans `ProductSpecVVPanel`) et se
+referment quand la visite guidée ou un lien de traçabilité impose un
+sous-onglet. « Besoins révélés par les scénarios »
 (`RevealedNeeds.tsx`, `revealedNeeds`) liste les besoins des scénarios
 retenus ; « Créer la SSS » (`specFromNeed`) ajoute un besoin partie
 prenante en brouillon (texte du besoin, justification = le scénario), le

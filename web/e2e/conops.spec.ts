@@ -394,6 +394,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
 
     // Étape 6 — le besoin révélé par SCN-002 devient une SSS liée au scénario.
     await step('Exiger')
+    await page.locator('.tabs.subtabs button', { hasText: 'Besoins → exigences' }).click()
     const needs = page.locator('.revealed-needs')
     await expect(needs).toContainText('Connaître le motif du refus')
     await needs.getByRole('button', { name: 'Créer la SSS' }).click()

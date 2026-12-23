@@ -214,6 +214,7 @@ test('export Excel des spécifications : cumul des missions côté produit, rest
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
+    await page.locator('.tabs.subtabs button', { hasText: 'Export et Robot Framework' }).click()
     let download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Exporter les spécifications (Excel)' }).click()
     let wb = await readWorkbook((await (await download).path())!)

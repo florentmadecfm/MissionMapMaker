@@ -64,6 +64,7 @@ test('export Robot Framework (archive) et envoi direct dans le dossier du projet
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
+    await page.locator('.tabs.subtabs button', { hasText: 'Export et Robot Framework' }).click()
     const panel = page.locator('.robot-export')
 
     // 1. Archive : tout le produit.
