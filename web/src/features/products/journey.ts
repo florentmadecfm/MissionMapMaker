@@ -94,3 +94,19 @@ export function journeyStatus(checks: ConopsCheck[]): Record<JourneyStep, StepSt
 }
 
 export const stepDef = (id: JourneyStep) => JOURNEY_STEPS.find((s) => s.id === id)!
+
+// « Prêt à valider » : toutes les bonnes pratiques tenues, sauf la
+// validation elle-même (c'est l'étape suivante). Sinon, ce qui reste à
+// reprendre, regroupé par étape du parcours (dans l'ordre).
+export interface Readiness {
+  ready: boolean
+  pending: { step: JourneyStep; labels: string[] }[]
+}
+
+export function conopsReadiness(checks: ConopsCheck[]): Readiness {
+  const pending = JOURNEY_STEPS.map((s) => ({
+    step: s.id,
+    labels: checks.filter((c) => !c.ok && c.id !== 'validation' && (CHECK_STEP[c.id] ?? 'rediger') === s.id).map((c) => c.label),
+  })).filter((p) => p.labels.length > 0)
+  return { ready: pending.length === 0, pending }
+}

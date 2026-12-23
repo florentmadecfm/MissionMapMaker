@@ -26,6 +26,7 @@ import {
   type ConopsBlock,
 } from './conops'
 import { buildConopsDocx, mapKey } from './exportConops'
+import { conopsReadiness } from './journey'
 
 const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
   ({ id, name, color: '#000', description: '', subLanes: 0, about: '', bio: '', goals: [], painPoints: [], ...extra }) as Actor
@@ -84,7 +85,8 @@ describe('buildConops', () => {
   it('annonce le niveau OpsCon et suit les 9 sections + annexes', () => {
     const doc = buildConops(product, [mission])
     expect(doc.level).toContain('OpsCon')
-    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B'])
+    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D'])
+    expect(doc.sections.slice(-4).map((s) => s.id)).toEqual(['decisions', 'discarded', 'sync', 'validation'])
   })
 
   it('§1 : effets attendus (KPI), périmètre par version, exclusions « Hors produit »', () => {
@@ -239,9 +241,9 @@ describe('hypothèses qualifiées (étape 1 — Cadrer)', () => {
   const wifi: ConopsHypothesis = { id: 'h1', code: 'HYP-001', text: 'Le Wi-Fi couvre la salle.', risk: 'Commandes perdues', verification: 'Relevé sur site', status: 'verified' }
   const phone: ConopsHypothesis = { id: 'h2', code: 'HYP-002', text: 'Les clients ont un smartphone', status: 'to_check' }
 
-  it('§8 : tableau énoncé, risque, vérification, état, scénario de rechange ; « ? » quand il manque', () => {
+  it('§1 : tableau énoncé, risque, vérification, état, scénario de rechange ; « ? » quand il manque', () => {
     const p = withHypotheses([wifi, { ...phone, scenarioId: 'scn1' }, { id: 'h3', code: 'HYP-003', text: '  ' }])
-    const blocks = buildConops(p, [mission]).sections.find((s) => s.id === 'impacts')!.blocks
+    const blocks = buildConops(p, [mission]).sections.find((s) => s.id === 'mission')!.blocks
     const table = blocks.find((b) => b.kind === 'table' && b.headers[0] === 'Hypothèse')
     expect(table && table.kind === 'table' && table.rows).toEqual([
       ['HYP-001 — Le Wi-Fi couvre la salle.', 'Commandes perdues', 'Relevé sur site', 'Vérifiée', '—'],
@@ -257,7 +259,9 @@ describe('hypothèses qualifiées (étape 1 — Cadrer)', () => {
       'Hypothèse tombée : HYP-002 (Les clients ont un smartphone). Le CONOPS est à réviser — en partant du scénario de rechange SCN-004.',
     )
     for (const document of [false, true]) {
-      const blocks = buildConops(p, [mission], { document }).sections.find((s) => s.id === 'impacts')!.blocks
+      // En tête du §1 : tout le document en dépend.
+      const blocks = buildConops(p, [mission], { document }).sections.find((s) => s.id === 'mission')!.blocks
+      expect(blocks[0].kind).toBe('alert')
       expect(blocks.filter((b) => b.kind === 'alert')).toHaveLength(1)
     }
     const checks = Object.fromEntries(conopsChecklist(p, [mission], buildConops(p, [mission])).map((c) => [c.id, c.ok]))
@@ -416,15 +420,16 @@ describe('scénarios opérationnels', () => {
     const doc = buildConops(p, [mission])
     const blocks = doc.sections.find((s) => s.id === 'scenarios')!.blocks
     const views = (blocks.find((b) => b.kind === 'scenarios') as Extract<ConopsBlock, { kind: 'scenarios' }>).items
-    // L'option écartée sort du récit et passe dans « Options écartées ».
+    // L'option écartée sort du récit et passe dans l'annexe B « Options écartées ».
     expect(views.map((v) => v.code)).toEqual(['SCN-001'])
+    expect(blocks.some((b) => b.kind === 'table')).toBe(false)
     expect(views[0]).toMatchObject({
       rationale: 'Le plus fréquent',
       decisionPoint: 'Chef de salle décide, à la réception du refus, sur la base de : le motif affiché.',
       successCriterion: 'En moins de 2 minutes',
       needs: ['Connaître le motif d’un refus'],
     })
-    const table = blocks.find((b) => b.kind === 'table')
+    const table = doc.sections.find((s) => s.id === 'discarded')!.blocks.find((b) => b.kind === 'table')
     expect(table && table.kind === 'table' && table.rows).toEqual([['SCN-002 — Commande par téléphone', 'Nominal', '?']])
     const check = () => conopsChecklist(p, [mission], doc).find((c) => c.id === 'scenarioDetails')?.ok
     expect(check()).toBe(false)
@@ -615,5 +620,48 @@ describe('éprouver (étape 4)', () => {
     expect(review()).toBe(true)
     const tables = doc.sections.find((s) => s.id === 'impacts')!.blocks.filter((b) => b.kind === 'table')
     expect(tables.some((t) => t.kind === 'table' && t.rows[0][0] === 'OBJ-001 — Pas de repli : La caisse peut tomber' && t.rows[0][1] === 'Panne rare, caisse de secours')).toBe(true)
+  })
+})
+
+describe('rédiger (étape 5)', () => {
+  it('annexe C : matrice de synchronisation par mission ; le Word retire le hors produit', () => {
+    const p = { ...product, conops: { ...product.conops, scenarios: [scenarioFromPath(mission, [])] } } as Product
+    const rows = (document: boolean) => {
+      const t = buildConops(p, [mission], { document }).sections.find((s) => s.id === 'sync')!.blocks.find((b) => b.kind === 'table')
+      return t && t.kind === 'table' ? [t.headers, ...t.rows] : []
+    }
+    expect(rows(false)).toEqual([
+      ['Acteur', 'Commande', 'Paiement'],
+      ['Client', 'Scanner le QR code\nScénarios : SCN-001\n1 décision humaine', 'Payer à table\nScénarios : SCN-001\n1 décision humaine'],
+      ['Caisse', '—', 'Encaisser\nScénarios : SCN-001'],
+    ])
+    // « Encaisser » est hors produit : la Caisse n'a plus de ligne dans le Word.
+    expect(rows(true).map((r) => r[0])).toEqual(['Acteur', 'Client'])
+  })
+
+  it('annexe B : scénarios et objections écartés avec leur raison ; vide, une phrase', () => {
+    const empty = buildConops(product, [mission]).sections.find((s) => s.id === 'discarded')!.blocks
+    expect(empty).toEqual([{ kind: 'paragraph', text: 'Aucune option ni objection écartée.' }])
+    const p = {
+      ...product,
+      conops: { ...product.conops, challenges: [{ id: 'c', code: 'OBJ-001', title: 'Flou', status: 'discarded' as const, reason: 'Hors périmètre' }] },
+    } as Product
+    expect(texts(buildConops(p, [mission]).sections.find((s) => s.id === 'discarded')!.blocks)).toEqual([
+      'Objections écartées à la revue contradictoire',
+      'OBJ-001 — Flou',
+      'Hors périmètre',
+    ])
+  })
+
+  it('prêt à valider : tout est tenu sauf la validation ; sinon, ce qui reste par étape', () => {
+    const ok = (id: string) => ({ id, label: id, ok: true, hint: '' })
+    const ko = (id: string) => ({ id, label: `${id} ?`, ok: false, hint: '' })
+    expect(conopsReadiness([ok('problem'), ok('review'), ko('validation')])).toEqual({ ready: true, pending: [] })
+    expect(conopsReadiness([ko('review'), ko('problem'), ko('coverage'), ko('scenarios'), ko('inconnu')]).pending).toEqual([
+      { step: 'cadrer', labels: ['problem ?'] },
+      { step: 'scenariser', labels: ['coverage ?', 'scenarios ?'] },
+      { step: 'eprouver', labels: ['review ?'] },
+      { step: 'rediger', labels: ['inconnu ?'] },
+    ])
   })
 })

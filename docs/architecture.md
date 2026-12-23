@@ -315,6 +315,17 @@ l'objection. La **matrice de synchronisation** (`syncMatrix`) croise
 acteurs et phases de la Cible : activités, scénarios retenus qui passent,
 décisions humaines (◆), irritants (⚠) ; une case orangée = activités
 qu'aucun scénario ne traverse.
+
+**Rédiger** (étape 5) : le document suit le parcours — §1 mission,
+périmètre, limitations et hypothèses (l'alerte « hypothèse tombée » ouvre
+le §1), §6 fiches de scénario retenues, §8 impacts et risques (dont ceux
+acceptés à la revue), annexes A journal des décisions, B options écartées
+(scénarios et objections, avec leur raison), C matrice de synchronisation
+(sans le hors produit dans le Word), D validation et versions figées. Le
+bandeau « Prêt à valider » (`conopsReadiness`, journey.ts) dit si toutes
+les bonnes pratiques sont tenues (hors la validation elle-même), sinon ce
+qui reste à reprendre, par étape, avec un lien vers elle — sans rien
+bloquer.
 Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
 produits (« Ouvrir le parcours »), la barre latérale range les missions
 sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission

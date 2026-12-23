@@ -15,7 +15,7 @@ import {
   type ConopsDocument,
 } from './conops'
 import { ConopsMapOrTable } from './ConopsMapOrTable'
-import { stepDef, type JourneyStep } from './journey'
+import { conopsReadiness, stepDef, type JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
 
 interface Props {
@@ -69,6 +69,7 @@ export function ConopsPanel({
   if (!doc) return <p className="placeholder">Chargement des missions liées…</p>
 
   const done = checks.filter((c) => c.ok).length
+  const readiness = conopsReadiness(checks)
 
   function renderBlock(b: ConopsBlock, key: string) {
     switch (b.kind) {
@@ -281,6 +282,31 @@ export function ConopsPanel({
       </div>
       {exportError && <p className="error">{exportError}</p>}
 
+      {readiness.ready ? (
+        <p className="conops-ready" role="status">
+          ✓ Prêt à valider : toutes les bonnes pratiques sont tenues. Faites-le valider par l’exploitant (annexe D), puis figez la version.
+        </p>
+      ) : (
+        <div className="conops-not-ready" role="status">
+          <strong>Pas encore prêt à valider</strong> — à reprendre :{' '}
+          {readiness.pending.map((p, i) => (
+            <span key={p.step}>
+              {i > 0 && ' · '}
+              {onGoToStep ? (
+                <button type="button" className="conops-edit-link" title={p.labels.join('\n')} onClick={() => onGoToStep(p.step)}>
+                  {stepDef(p.step).number}. {stepDef(p.step).label} ({p.labels.length})
+                </button>
+              ) : (
+                <span title={p.labels.join('\n')}>
+                  {stepDef(p.step).number}. {stepDef(p.step).label} ({p.labels.length})
+                </span>
+              )}
+            </span>
+          ))}
+          . Rien n’est bloquant : vous pouvez faire valider et figer une version de travail.
+        </div>
+      )}
+
       <section className="conops-checklist" aria-label="Liste de vérification du CONOPS">
         <h4>
           Bonnes pratiques : {done}/{checks.length}
@@ -308,7 +334,7 @@ export function ConopsPanel({
   )
 }
 
-// Annexe B : figer le CONOPS validé pour une version du produit, voir si
+// Annexe D : figer le CONOPS validé pour une version du produit, voir si
 // le document vivant a changé depuis, réexporter une version figée.
 function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Product; doc: ConopsDocument; onChange: (p: Product) => void; readOnly: boolean }) {
   const conops = product.conops

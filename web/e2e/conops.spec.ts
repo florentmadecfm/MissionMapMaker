@@ -130,8 +130,12 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await hyp.getByLabel('État de HYP-001').selectOption('fallen')
     await expect(page.locator('.journey-alert')).toContainText('Hypothèse tombée : HYP-001 (Les clients ont un smartphone)')
     await step('Rédiger')
-    await expect(conops.locator('[data-section="impacts"] .conops-alert')).toContainText('Le CONOPS est à réviser')
-    await expect(conops.locator('[data-section="impacts"] .conops-table')).toContainText('HYP-001 — Les clients ont un smartphone')
+    // L'alerte ouvre le §1, où figurent les hypothèses.
+    await expect(conops.locator('[data-section="mission"] .conops-alert')).toContainText('Le CONOPS est à réviser')
+    await expect(conops.locator('[data-section="mission"]')).toContainText('HYP-001 — Les clients ont un smartphone')
+    // Pas encore prêt à valider : l'hypothèse tombée se reprend à l'étape 4.
+    await expect(conops.locator('.conops-not-ready')).toContainText('Pas encore prêt à valider')
+    await expect(conops.locator('.conops-not-ready').getByRole('button', { name: /^4\. Éprouver/ })).toBeVisible()
     await step('Cadrer')
     await hyp.getByLabel('État de HYP-001').selectOption('verified')
     await expect(page.locator('.journey-alert')).toHaveCount(0)
@@ -233,7 +237,9 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(checklist.locator('li', { hasText: COVERAGE_CHECK })).toHaveClass(/ok/)
     await expect(conops.locator('[data-section="scenarios"] [data-scenario="SCN-002"]')).toContainText('Refuse le paiement')
     await expect(conops.locator('[data-section="scenarios"] [data-scenario="SCN-002"]')).toContainText('Client décide, au refus, sur la base de : le motif affiché.')
-    await expect(conops.locator('[data-section="scenarios"] .conops-table')).toContainText('Pas de standard téléphonique')
+    // Options écartées en annexe B, matrice de synchronisation en annexe C.
+    await expect(conops.locator('[data-section="discarded"]')).toContainText('Pas de standard téléphonique')
+    await expect(conops.locator('[data-section="sync"] .conops-table')).toContainText('Scénarios : SCN-001')
     await expect(checklist.locator('li', { hasText: 'Revue contradictoire menée' })).toHaveClass(/ok/)
     await expect(conops.locator('[data-section="impacts"]')).toContainText('Acceptable en V1')
 
