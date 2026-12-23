@@ -63,7 +63,8 @@ func versionTag(versions []domain.ProductVersion, id string) string {
 func linkedScenarios(p domain.Product, specID string) []domain.ConopsScenario {
 	var out []domain.ConopsScenario
 	for _, sc := range p.Conops.Scenarios {
-		if strings.TrimSpace(sc.Code) == "" {
+		// Une option écartée ne se joue pas : pas de tag scenario:.
+		if strings.TrimSpace(sc.Code) == "" || sc.Status == "discarded" {
 			continue
 		}
 		for _, id := range sc.SpecificationIDs {

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Product, Project } from '../../api/types'
 import { ConopsMapOrTable, ConopsTable } from './ConopsMapOrTable'
-import type { ConopsDocument } from './conops'
+import { retainedScenarios, type ConopsDocument } from './conops'
 import { JOURNEY_STEPS, stepDef, type JourneyStep, type StepStatus } from './journey'
 import { versionState } from './productVersions'
 
@@ -218,7 +218,7 @@ export function EprouverStep({
   missions: Project[] | null
   onShowScenarioOnMap?: (missionId: string, scenarioId: string) => void
 }) {
-  const scenarios = product.conops.scenarios
+  const scenarios = retainedScenarios(product.conops)
   return (
     <div className="journey-step-body">
       <section className="actor-mission-section">

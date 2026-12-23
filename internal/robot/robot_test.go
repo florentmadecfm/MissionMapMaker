@@ -23,6 +23,8 @@ func sampleProduct() domain.Product {
 		Conops: domain.ProductConops{Scenarios: []domain.ConopsScenario{
 			{ID: "sc1", Code: "SCN-001", Title: "Commande en terrasse", SpecificationIDs: []string{"s1", "supprimée"}},
 			{ID: "sc2", Code: "SCN-002", Title: "Paiement refusé", SpecificationIDs: []string{"s2"}},
+			// Option écartée : jamais de tag scenario: (voir linkedScenarios).
+			{ID: "sc3", Code: "SCN-003", Title: "Option écartée", SpecificationIDs: []string{"s1"}, Status: "discarded"},
 		}},
 		Specifications: []domain.Specification{
 			{ID: "s1", Code: "SSS-001", Type: "StakeholderNeed", Text: "Le système doit permettre de commander depuis la table en moins de 30 secondes.", Rationale: "Réduit l'attente.", Status: "approved"},

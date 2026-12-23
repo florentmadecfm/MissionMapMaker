@@ -289,6 +289,19 @@ client.ts) en HYP-001… « à vérifier ». Une hypothèse **tombée** affiche 
 alerte sur tout le parcours et au §8 (`fallenAlert`) : le CONOPS est à
 réviser, en partant du scénario de rechange. `limitations` (§1) dit ce que
 le concept subit ou s'interdit.
+
+**Fiche de scénario** (étape 3) : famille d'un CONOPS système (`kind` :
+nominal, load = charge, exception, failure = panne, maintenance ; les
+anciens degraded/exceptional sont relus en exception par
+`normalizeScenarioKind`), pourquoi (`rationale`), déclencheur, étapes,
+point de décision (`decisionPoint` : qui, quand, sur quelle information),
+résultat, critère de succès, besoins révélés (`needs`, chacun pouvant
+porter la SSS qui en naît). Une **option écartée** (`status: discarded` +
+`discardReason`) sort du récit, des cartes (`missionScenarios`), du
+pipeline SSS et des tags Robot Framework, mais reste listée au §6
+« Options écartées ». La **grille de couverture** (`scenarioCoverage`,
+mission × famille) propose « + » et « IA » par case : le contexte IA
+porte alors `focus` (mission, famille) et les hypothèses du cadrage.
 Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
 produits (« Ouvrir le parcours »), la barre latérale range les missions
 sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission

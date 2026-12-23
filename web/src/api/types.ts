@@ -497,7 +497,24 @@ export interface ConopsSnapshot {
   context: Omit<ProductConops, 'snapshots'>
 }
 
-export type ConopsScenarioKind = 'nominal' | 'degraded' | 'exceptional'
+// Familles d'un CONOPS système (état de l'art) : nominal, charge,
+// exception, panne (mode dégradé), maintenance. Les anciennes valeurs
+// degraded/exceptional sont relues en exception (client.ts).
+export type ConopsScenarioKind = 'nominal' | 'load' | 'exception' | 'failure' | 'maintenance'
+export type ConopsScenarioStatus = 'retained' | 'discarded'
+
+export interface ConopsDecisionPoint {
+  who?: string
+  when?: string
+  information?: string
+}
+
+// Besoin révélé par un scénario ; specificationId = la SSS qui en est née.
+export interface ConopsNeed {
+  id: string
+  text?: string
+  specificationId?: string
+}
 // Qui décide à cette étape : une personne, le système seul, ou le système
 // propose et une personne valide. Vide = déduit du type de l'acteur.
 export type ConopsDecisionShare = 'human' | 'system' | 'shared'
@@ -510,10 +527,18 @@ export interface ConopsScenario {
   title?: string
   kind?: ConopsScenarioKind
   missionId?: string
+  // Pourquoi ce scénario mérite d'être joué.
+  rationale?: string
   trigger?: string
   steps: ConopsScenarioStep[]
+  decisionPoint?: ConopsDecisionPoint
   outcome?: string
+  successCriterion?: string
+  needs?: ConopsNeed[]
   specificationIds: string[]
+  // Vide = retenu ; « discarded » = option écartée, gardée avec sa raison.
+  status?: ConopsScenarioStatus
+  discardReason?: string
 }
 
 export interface ConopsScenarioStep {
@@ -536,15 +561,22 @@ export interface ConopsScenarioContext {
     painPoints: string[]
   }[]
   existingScenarios: string[]
+  hypotheses?: { code: string; text: string; risk?: string; status?: string }[]
+  // Une case de la grille de couverture : mission (nom) × famille.
+  focus?: { mission: string; kind: ConopsScenarioKind }
 }
 
 export interface DraftConopsScenario {
   title: string
   kind: string
   mission: string
+  rationale?: string
   trigger?: string
   steps: { activityRef?: string; actor?: string; action: string; decision?: string }[]
+  decisionPoint?: ConopsDecisionPoint
   outcome?: string
+  successCriterion?: string
+  needs?: string[]
 }
 
 export interface ProductVersion {

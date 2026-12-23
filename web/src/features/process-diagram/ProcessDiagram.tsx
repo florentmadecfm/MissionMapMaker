@@ -35,7 +35,7 @@ import type { DiffFocusTarget, DiffSelection, MissionDiff } from '../project-she
 import { ActivityDetailModal } from './ActivityDetailModal'
 import { dotMarkerId, gradientId, scenarioLinkEdge, toFlowEdge } from './edgeRendering'
 import { computeScenarioOverlay, missionScenarios, scenarioCardData } from './scenarioOverlay'
-import { DECISION_LABEL, SCENARIO_KIND_LABEL } from '../products/conops'
+import { DECISION_LABEL, scenarioKindLabel } from '../products/conops'
 import { InteractionDetailModal } from './InteractionDetailModal'
 import {
   CARD_HEIGHT_ESTIMATE,
@@ -1146,7 +1146,7 @@ export function ProcessDiagram({
               <option value="">— aucun</option>
               {scenarios.map((sc) => (
                 <option key={sc.id} value={sc.id}>
-                  {sc.code} — {sc.title?.trim() || '(sans titre)'} ({SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']})
+                  {sc.code} — {sc.title?.trim() || '(sans titre)'} ({scenarioKindLabel(sc.kind)})
                 </option>
               ))}
             </select>

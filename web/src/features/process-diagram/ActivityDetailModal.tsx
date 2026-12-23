@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Activity, ConopsScenario, PainPoint, Product, ProductVersion, Project } from '../../api/types'
-import { DECISION_LABEL, effectiveDecision, SCENARIO_KIND_LABEL } from '../products/conops'
+import { DECISION_LABEL, effectiveDecision, scenarioKindLabel } from '../products/conops'
 import { formatUserStoryGherkin } from '../products/gherkin'
 import { KpiLinksSection } from '../products/KpiLinksSection'
 import { ProductVersionField } from '../products/ProductVersionField'
@@ -288,7 +288,7 @@ export function ActivityDetailModal({
                   {passing.map(({ sc, st, i }) => (
                     <li key={`${sc.id}-${st.id}`}>
                       <span>
-                        <strong>{sc.code}</strong> ({SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']}) « {sc.title?.trim() || 'sans titre'} » — étape {i + 1},{' '}
+                        <strong>{sc.code}</strong> ({scenarioKindLabel(sc.kind)}) « {sc.title?.trim() || 'sans titre'} » — étape {i + 1},{' '}
                         {DECISION_LABEL[effectiveDecision(st, missionForScenarios ?? project)]}
                       </span>
                       {onShowScenario && (

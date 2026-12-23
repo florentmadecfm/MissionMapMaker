@@ -8,7 +8,7 @@ import {
   conopsFingerprint,
   DECISION_LABEL,
   freezeConops,
-  SCENARIO_KIND_LABEL,
+  scenarioKindLabel,
   snapshotContext,
   snapshotLabel,
   type ConopsBlock,
@@ -199,8 +199,10 @@ export function ConopsPanel({
             {b.items.map((v) => (
               <article key={v.id} className="conops-scenario conops-scenario-summary" data-scenario={v.code}>
                 <h4>
-                  {v.code} — {v.title} <small>({SCENARIO_KIND_LABEL[v.kind] ?? v.kind}{v.missionName ? `, mission ${v.missionName}` : ''})</small>
+                  {v.code} — {v.title} <small>({scenarioKindLabel(v.kind)}{v.missionName ? `, mission ${v.missionName}` : ''})</small>
                 </h4>
+                {v.rationale && <p><strong>Pourquoi : </strong>{v.rationale}</p>}
+                {(v.hypotheses ?? []).length > 0 && <p><strong>Scénario de rechange de : </strong>{v.hypotheses.join(', ')}</p>}
                 {v.trigger ? <p><strong>Déclencheur : </strong>{v.trigger}</p> : <p className="conops-missing">À compléter — déclencheur</p>}
                 <ol className="conops-list">
                   {v.steps.map((st, i) => (
@@ -209,7 +211,10 @@ export function ConopsPanel({
                     </li>
                   ))}
                 </ol>
+                {v.decisionPoint ? <p><strong>Point de décision : </strong>{v.decisionPoint}</p> : <p className="conops-missing">À compléter — point de décision</p>}
                 {v.outcome ? <p><strong>Résultat attendu : </strong>{v.outcome}</p> : <p className="conops-missing">À compléter — résultat attendu</p>}
+                {v.successCriterion ? <p><strong>Critère de succès : </strong>{v.successCriterion}</p> : <p className="conops-missing">À compléter — critère de succès</p>}
+                {(v.needs ?? []).length > 0 && <p><strong>Besoins révélés : </strong>{v.needs.join(' ; ')}</p>}
                 <p className="conops-hint">
                   Exigences : {v.specs.join(', ') || 'aucune'} ; tests : {v.tests.join(', ') || 'aucun'}
                 </p>

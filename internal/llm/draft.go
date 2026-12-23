@@ -432,6 +432,25 @@ type ConopsScenarioContext struct {
 	Problem           string                  `json:"problem,omitempty"`
 	Missions          []ConopsScenarioMission `json:"missions"`
 	ExistingScenarios []string                `json:"existingScenarios"`
+	// Hypotheses : hypothèses du cadrage (code, énoncé, risque, état) —
+	// une hypothèse à vérifier ou tombée appelle un scénario où elle est
+	// fausse.
+	Hypotheses []ConopsScenarioHypothesis `json:"hypotheses,omitempty"`
+	// Focus : une case de la grille de couverture (mission × famille) —
+	// l'IA ne propose alors que pour elle.
+	Focus *ConopsScenarioFocus `json:"focus,omitempty"`
+}
+
+type ConopsScenarioHypothesis struct {
+	Code   string `json:"code"`
+	Text   string `json:"text"`
+	Risk   string `json:"risk,omitempty"`
+	Status string `json:"status,omitempty"`
+}
+
+type ConopsScenarioFocus struct {
+	Mission string `json:"mission"`
+	Kind    string `json:"kind"`
 }
 
 type ConopsScenarioMission struct {
@@ -454,12 +473,22 @@ type ConopsScenarioActivity struct {
 // (ADR-002) — l'ID, le code SCN-xxx et la résolution de Mission/ActivityRef
 // vers des identifiants sont faits côté frontend à l'acceptation.
 type DraftConopsScenario struct {
-	Title   string                    `json:"title"`
-	Kind    string                    `json:"kind"`
-	Mission string                    `json:"mission"`
-	Trigger string                    `json:"trigger,omitempty"`
-	Steps   []DraftConopsScenarioStep `json:"steps"`
-	Outcome string                    `json:"outcome,omitempty"`
+	Title            string                    `json:"title"`
+	Kind             string                    `json:"kind"`
+	Mission          string                    `json:"mission"`
+	Rationale        string                    `json:"rationale,omitempty"`
+	Trigger          string                    `json:"trigger,omitempty"`
+	Steps            []DraftConopsScenarioStep `json:"steps"`
+	DecisionPoint    *DraftDecisionPoint       `json:"decisionPoint,omitempty"`
+	Outcome          string                    `json:"outcome,omitempty"`
+	SuccessCriterion string                    `json:"successCriterion,omitempty"`
+	Needs            []string                  `json:"needs,omitempty"`
+}
+
+type DraftDecisionPoint struct {
+	Who         string `json:"who,omitempty"`
+	When        string `json:"when,omitempty"`
+	Information string `json:"information,omitempty"`
 }
 
 type DraftConopsScenarioStep struct {

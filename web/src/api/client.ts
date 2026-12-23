@@ -3,6 +3,7 @@ import type {
   ActorSummary,
   ConopsHypothesis,
   ConopsScenarioContext,
+  ConopsScenarioKind,
   DraftConopsScenario,
   DraftKpiSuggestion,
   DraftPainPointSolution,
@@ -92,6 +93,17 @@ export function migrateHypotheses(
   }
 }
 
+// Lot 3 : familles d'un CONOPS système. Les anciens types « dégradé » et
+// « exceptionnel » deviennent « exception » (cas hors norme) — la panne
+// d'un moyen, désormais distinguée, se requalifie à la main ; une valeur
+// inconnue (IA, données anciennes) devient nominal.
+const SCENARIO_KINDS: ConopsScenarioKind[] = ['nominal', 'load', 'exception', 'failure', 'maintenance']
+export function normalizeScenarioKind(kind: string | undefined): ConopsScenarioKind | undefined {
+  if (kind === undefined) return undefined
+  if (kind === 'degraded' || kind === 'exceptional') return 'exception'
+  return SCENARIO_KINDS.includes(kind as ConopsScenarioKind) ? (kind as ConopsScenarioKind) : 'nominal'
+}
+
 // Même filet de sécurité que normalizeProject ci-dessus, pour un produit —
 // specifications/testScenarios inclus depuis leur déplacement ici depuis
 // Project (voir types.ts).
@@ -126,7 +138,13 @@ function normalizeProduct(product: Product): Product {
       risks: product.conops?.risks ?? [],
       decisions: product.conops?.decisions ?? [],
       snapshots: product.conops?.snapshots ?? [],
-      scenarios: (product.conops?.scenarios ?? []).map((sc) => ({ ...sc, steps: sc.steps ?? [], specificationIds: sc.specificationIds ?? [] })),
+      scenarios: (product.conops?.scenarios ?? []).map((sc) => ({
+        ...sc,
+        kind: normalizeScenarioKind(sc.kind),
+        steps: sc.steps ?? [],
+        needs: sc.needs ?? [],
+        specificationIds: sc.specificationIds ?? [],
+      })),
     },
   }
 }

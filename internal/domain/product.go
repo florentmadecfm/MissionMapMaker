@@ -199,15 +199,44 @@ type ConopsSnapshot struct {
 // mort que l'affichage ignore, plutôt que de faire échouer la sauvegarde
 // automatique (contrairement aux références SSS ↔ US ↔ tests, validées).
 type ConopsScenario struct {
-	ID               string               `json:"id"`
-	Code             string               `json:"code"`
-	Title            string               `json:"title,omitempty"`
-	Kind             string               `json:"kind,omitempty"` // nominal | degraded | exceptional
-	MissionID        string               `json:"missionId,omitempty"`
-	Trigger          string               `json:"trigger,omitempty"`
-	Steps            []ConopsScenarioStep `json:"steps"`
+	ID    string `json:"id"`
+	Code  string `json:"code"`
+	Title string `json:"title,omitempty"`
+	// Kind : famille du scénario — nominal | load (charge) | exception |
+	// failure (panne) | maintenance. Les anciennes valeurs degraded et
+	// exceptional sont relues en exception par le frontend.
+	Kind      string `json:"kind,omitempty"`
+	MissionID string `json:"missionId,omitempty"`
+	// Rationale : pourquoi ce scénario mérite d'être joué (fréquent,
+	// critique, risque, hypothèse mise à l'épreuve).
+	Rationale string               `json:"rationale,omitempty"`
+	Trigger   string               `json:"trigger,omitempty"`
+	Steps     []ConopsScenarioStep `json:"steps"`
+	// DecisionPoint : le moment clé — qui décide, quand, sur quelle
+	// information.
+	DecisionPoint    *ConopsDecisionPoint `json:"decisionPoint,omitempty"`
 	Outcome          string               `json:"outcome,omitempty"`
-	SpecificationIDs []string             `json:"specificationIds"`
+	SuccessCriterion string               `json:"successCriterion,omitempty"`
+	// Needs : besoins révélés par le scénario (ce dont les acteurs ont
+	// besoin pour réussir) ; SpecificationID = la SSS qui en est née.
+	Needs            []ConopsNeed `json:"needs,omitempty"`
+	SpecificationIDs []string     `json:"specificationIds"`
+	// Status : vide ou "retained" (retenu), "discarded" (option écartée,
+	// gardée avec sa raison — DiscardReason — pour la traçabilité).
+	Status        string `json:"status,omitempty"`
+	DiscardReason string `json:"discardReason,omitempty"`
+}
+
+type ConopsDecisionPoint struct {
+	Who         string `json:"who,omitempty"`
+	When        string `json:"when,omitempty"`
+	Information string `json:"information,omitempty"`
+}
+
+type ConopsNeed struct {
+	ID              string `json:"id"`
+	Text            string `json:"text,omitempty"`
+	SpecificationID string `json:"specificationId,omitempty"`
 }
 
 // ConopsScenarioStep : une étape du récit. Decision vide = déduite du type

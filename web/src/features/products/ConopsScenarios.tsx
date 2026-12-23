@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
-import type { ConopsDecisionShare, ConopsScenario, ConopsScenarioKind, ConopsScenarioStep, Product, Project } from '../../api/types'
+import type { ConopsDecisionPoint, ConopsDecisionShare, ConopsNeed, ConopsScenario, ConopsScenarioKind, ConopsScenarioStep, Product, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import {
   conopsScenarioContext,
   DECISION_LABEL,
   effectiveDecision,
+  discardedScenarios,
   emptyScenario,
+  isRetained,
+  KINDS,
+  newNeedId,
   newStepId,
+  SCENARIO_KIND_HINT,
   SCENARIO_KIND_LABEL,
+  scenarioCoverage,
+  statedHypotheses,
   scenarioFromPath,
   scenariosFromDrafts,
   stepActionText,
@@ -30,18 +37,20 @@ interface Props {
   missionId?: string
 }
 
-const KINDS = Object.keys(SCENARIO_KIND_LABEL) as ConopsScenarioKind[]
 const DECISIONS = Object.keys(DECISION_LABEL) as ConopsDecisionShare[]
 
 const byOrder = <T extends { order: number }>(list: T[]) => [...list].sort((a, b) => a.order - b.order)
 
-// Scénarios opérationnels du CONOPS (§6) : création depuis le chemin de la
-// mission, proposition par l'IA, édition étape par étape (acteur, action,
-// qui décide), liens vers les SSS et donc les tests, lecture pas à pas sur
-// la carte de la mission.
+// Scénarios opérationnels du CONOPS (§6) : grille de couverture mission ×
+// famille (avec création et proposition IA par case), création depuis le
+// chemin de la mission, fiche de scénario (pourquoi, déclencheur, étapes,
+// point de décision, résultat, critère de succès, besoins révélés), liens
+// vers les SSS et donc les tests, lecture pas à pas sur la carte, options
+// écartées gardées avec leur raison.
 export function ConopsScenarios({ product, missions, onChange, readOnly, focusScenarioId, onShowOnMap, missionId }: Props) {
   const [playingId, setPlayingId] = useState<string | null>(null)
-  const [generating, setGenerating] = useState(false)
+  // Génération en cours : 'all' (toutes missions) ou la case de la grille.
+  const [generating, setGenerating] = useState<string | null>(null)
   const [genError, setGenError] = useState<string | null>(null)
   const [genInfo, setGenInfo] = useState<string | null>(null)
   // La génération dure plusieurs secondes : le résultat s'applique au
@@ -70,7 +79,11 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
   }, [focusScenarioId])
 
   const scenarios = product.conops.scenarios
-  const shown = missionId ? scenarios.filter((sc) => sc.missionId === missionId) : scenarios
+  const inScope = missionId ? scenarios.filter((sc) => sc.missionId === missionId) : scenarios
+  const shown = inScope.filter(isRetained)
+  const discarded = discardedScenarios({ scenarios: inScope })
+  const coverage = scenarioCoverage(product, missionId ? missions.filter((m) => m.id === missionId) : missions)
+  const hypothesesOf = (sc: ConopsScenario) => statedHypotheses(product.conops).filter((h) => h.scenarioId === sc.id)
   const withTarget = missions.filter((m) => m.target && (!missionId || m.id === missionId))
   const missionOf = (sc: ConopsScenario) => missions.find((m) => m.id === sc.missionId)
 
@@ -90,13 +103,26 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
     setScenarios([...scenarios, { ...sc, specificationIds: suggestedSpecIds(sc, mission, product) }])
   }
 
-  async function generate() {
-    setGenerating(true)
+  const focusOn = (id: string) => {
+    setHighlightId(id)
+    window.setTimeout(() => document.querySelector(`[data-scenario-id="${id}"]`)?.scrollIntoView({ block: 'center' }), 0)
+  }
+
+  function addEmpty(mission: string | undefined, kind?: ConopsScenarioKind) {
+    const sc = emptyScenario(scenarios, mission, kind)
+    setScenarios([...scenarios, sc])
+    focusOn(sc.id)
+  }
+
+  // focus : une case de la grille (mission × famille) — l'IA ne propose
+  // alors que pour elle (1 à 3 scénarios).
+  async function generate(focus?: { missionId: string; kind: ConopsScenarioKind }) {
+    setGenerating(focus ? `${focus.missionId}:${focus.kind}` : 'all')
     setGenError(null)
     setGenInfo(null)
     const productId = product.id
     try {
-      const drafts = await api.generateConopsScenarios(conopsScenarioContext(product, missions))
+      const drafts = await api.generateConopsScenarios(conopsScenarioContext(product, missions, focus))
       const base = latest.current
       if (!mounted.current || base.id !== productId) return
       const created = scenariosFromDrafts(drafts, missions, base.conops.scenarios).map((sc) => ({
@@ -104,11 +130,15 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
         specificationIds: suggestedSpecIds(sc, missionOf(sc), base),
       }))
       setScenarios([...base.conops.scenarios, ...created], base)
-      setGenInfo(`${created.length} scénario(s) proposé(s) : à relire et corriger avec l’exploitant.`)
+      setGenInfo(
+        `${created.length} scénario(s) proposé(s)${
+          focus ? ` (${SCENARIO_KIND_LABEL[focus.kind]}, mission « ${missions.find((m) => m.id === focus.missionId)?.name ?? '?'} »)` : ''
+        } : à relire et corriger avec l’exploitant.`,
+      )
     } catch (e) {
       if (mounted.current) setGenError(String(e))
     } finally {
-      if (mounted.current) setGenerating(false)
+      if (mounted.current) setGenerating(null)
     }
   }
 
@@ -121,16 +151,72 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
               + Nominal depuis « {m.name} »
             </button>
           ))}
-          <button type="button" onClick={() => setScenarios([...scenarios, emptyScenario(scenarios, withTarget[0]?.id)])}>
+          <button type="button" onClick={() => addEmpty(withTarget[0]?.id)}>
             + Scénario vide
           </button>
-          <button type="button" className="primary" disabled={generating || withTarget.length === 0} onClick={() => void generate()}>
-            {generating ? 'Proposition en cours…' : 'Proposer des scénarios (IA)'}
+          <button type="button" className="primary" disabled={generating !== null || withTarget.length === 0} onClick={() => void generate()}>
+            {generating === 'all' ? 'Proposition en cours…' : 'Proposer des scénarios (IA)'}
           </button>
         </div>
       )}
       {genError && <p className="error">{genError}</p>}
       {genInfo && <p className="conops-hint">{genInfo}</p>}
+
+      {coverage.length > 0 && (
+        <div className="conops-coverage-wrap">
+          <table className="conops-coverage" aria-label="Couverture des scénarios">
+            <caption>
+              Couverture : chaque mission devrait avoir son nominal et au moins une exception ou une panne ; charge et maintenance selon le contexte.
+            </caption>
+            <thead>
+              <tr>
+                <th>Mission</th>
+                {KINDS.map((k) => (
+                  <th key={k} title={SCENARIO_KIND_HINT[k]}>
+                    {SCENARIO_KIND_LABEL[k]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {coverage.map(({ mission, cells }) => (
+                <tr key={mission.id}>
+                  <th scope="row">{mission.name}</th>
+                  {KINDS.map((k) => {
+                    const cellKey = `${mission.id}:${k}`
+                    const label = `${SCENARIO_KIND_LABEL[k]} — ${mission.name}`
+                    return (
+                      <td key={k} className={cells[k].length > 0 ? 'covered' : 'empty'} data-cell={cellKey}>
+                        {cells[k].map((sc) => (
+                          <button key={sc.id} type="button" className="conops-chip" title={sc.title} onClick={() => focusOn(sc.id)}>
+                            {sc.code}
+                          </button>
+                        ))}
+                        {!readOnly && (
+                          <span className="coverage-actions">
+                            <button type="button" aria-label={`Ajouter un scénario ${label}`} title="Scénario vide de cette famille" onClick={() => addEmpty(mission.id, k)}>
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Proposer par l’IA ${label}`}
+                              title="Proposer 1 à 3 scénarios pour cette case (IA)"
+                              disabled={generating !== null}
+                              onClick={() => void generate({ missionId: mission.id, kind: k })}
+                            >
+                              {generating === cellKey ? '…' : 'IA'}
+                            </button>
+                          </span>
+                        )}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {missionId && shown.length === 0 && <p className="placeholder">Aucun scénario opérationnel pour cette mission.</p>}
       {shown.map((sc) => {
@@ -158,7 +244,13 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
                 disabled={readOnly}
                 onChange={(e) => updateScenario(sc.id, { title: e.target.value })}
               />
-              <select aria-label="Type de scénario" value={sc.kind ?? 'nominal'} disabled={readOnly} onChange={(e) => updateScenario(sc.id, { kind: e.target.value as ConopsScenarioKind })}>
+              <select
+                aria-label="Famille du scénario"
+                title={SCENARIO_KIND_HINT[sc.kind ?? 'nominal']}
+                value={sc.kind ?? 'nominal'}
+                disabled={readOnly}
+                onChange={(e) => updateScenario(sc.id, { kind: e.target.value as ConopsScenarioKind })}
+              >
                 {KINDS.map((k) => (
                   <option key={k} value={k}>
                     {SCENARIO_KIND_LABEL[k]}
@@ -191,6 +283,15 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
               {!readOnly && (
                 <button
                   type="button"
+                  title="Garder ce scénario comme option écartée, avec sa raison (sort du récit, des cartes et des tests)"
+                  onClick={() => updateScenario(sc.id, { status: 'discarded' })}
+                >
+                  Écarter
+                </button>
+              )}
+              {!readOnly && (
+                <button
+                  type="button"
                   className="danger"
                   onClick={() => {
                     if (window.confirm(`Supprimer le scénario ${sc.code} ?`)) setScenarios(scenarios.filter((x) => x.id !== sc.id))
@@ -200,6 +301,21 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
                 </button>
               )}
             </header>
+            {hypothesesOf(sc).length > 0 && (
+              <p className="conops-hint">
+                Scénario de rechange de {hypothesesOf(sc).map((h) => `${h.code} (${h.text?.trim()})`).join(', ')} — étape 1, Cadrer.
+              </p>
+            )}
+
+            <label className="conops-field">
+              <span>Pourquoi ce scénario</span>
+              <AutoGrowTextarea
+                value={sc.rationale ?? ''}
+                placeholder="Fréquent, critique, risqué, hypothèse mise à l’épreuve…"
+                disabled={readOnly}
+                onChange={(e) => updateScenario(sc.id, { rationale: e.target.value })}
+              />
+            </label>
 
             {playingId === sc.id && <ScenarioPlayer scenario={sc} mission={mission} onClose={() => setPlayingId(null)} />}
 
@@ -290,6 +406,13 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
               </button>
             )}
 
+            <DecisionPointFields
+              value={sc.decisionPoint}
+              readOnly={readOnly}
+              listId={`actors-${sc.id}`}
+              onChange={(decisionPoint) => updateScenario(sc.id, { decisionPoint })}
+            />
+
             <label className="conops-field">
               <span>Résultat attendu</span>
               <AutoGrowTextarea
@@ -299,6 +422,17 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
                 onChange={(e) => updateScenario(sc.id, { outcome: e.target.value })}
               />
             </label>
+            <label className="conops-field">
+              <span>Critère de succès</span>
+              <AutoGrowTextarea
+                value={sc.successCriterion ?? ''}
+                placeholder="Observable et vérifiable. Ex. commande transmise en cuisine en moins de 2 minutes."
+                disabled={readOnly}
+                onChange={(e) => updateScenario(sc.id, { successCriterion: e.target.value })}
+              />
+            </label>
+
+            <NeedsField needs={sc.needs ?? []} readOnly={readOnly} onChange={(needs) => updateScenario(sc.id, { needs })} />
 
             <div className="conops-links">
               <span>Exigences :</span>
@@ -343,6 +477,109 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
           </article>
         )
       })}
+
+      {discarded.length > 0 && (
+        <section className="conops-discarded" aria-label="Options écartées">
+          <h4>Options écartées</h4>
+          <p className="conops-hint">Gardées avec leur raison, pour ne pas les rouvrir sans savoir pourquoi elles ont été écartées.</p>
+          {discarded.map((sc) => (
+            <div key={sc.id} className="conops-discarded-item" data-scenario={sc.code} data-scenario-id={sc.id}>
+              <span>
+                <strong>{sc.code}</strong> {sc.title?.trim() || '(sans titre)'} <small>({SCENARIO_KIND_LABEL[sc.kind ?? 'nominal']})</small>
+              </span>
+              <input
+                aria-label={`Raison de l’écart de ${sc.code}`}
+                placeholder="Pourquoi cette option est écartée"
+                value={sc.discardReason ?? ''}
+                disabled={readOnly}
+                onChange={(e) => updateScenario(sc.id, { discardReason: e.target.value })}
+              />
+              {!readOnly && (
+                <button type="button" onClick={() => updateScenario(sc.id, { status: undefined })}>
+                  Réintégrer
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  )
+}
+
+// Point de décision : le moment clé du scénario — qui décide, quand, sur
+// quelle information (état de l'art : « points de décision » de la fiche).
+function DecisionPointFields({
+  value,
+  readOnly,
+  listId,
+  onChange,
+}: {
+  value: ConopsDecisionPoint | undefined
+  readOnly: boolean
+  listId: string
+  onChange: (value: ConopsDecisionPoint) => void
+}) {
+  const set = (patch: Partial<ConopsDecisionPoint>) => onChange({ ...value, ...patch })
+  return (
+    <fieldset className="conops-decision-point">
+      <legend>Point de décision</legend>
+      <label>
+        <small>Qui décide</small>
+        <input aria-label="Qui décide (point de décision)" list={listId} value={value?.who ?? ''} disabled={readOnly} onChange={(e) => set({ who: e.target.value })} />
+      </label>
+      <label>
+        <small>Quand</small>
+        <input
+          aria-label="Quand (point de décision)"
+          placeholder="Ex. à la réception du refus"
+          value={value?.when ?? ''}
+          disabled={readOnly}
+          onChange={(e) => set({ when: e.target.value })}
+        />
+      </label>
+      <label>
+        <small>Sur quelle information</small>
+        <input
+          aria-label="Sur quelle information (point de décision)"
+          placeholder="Ex. le motif du refus affiché"
+          value={value?.information ?? ''}
+          disabled={readOnly}
+          onChange={(e) => set({ information: e.target.value })}
+        />
+      </label>
+    </fieldset>
+  )
+}
+
+// Besoins révélés par le scénario : ce dont les acteurs ont besoin pour
+// réussir — la matière des exigences (étape 6).
+function NeedsField({ needs, readOnly, onChange }: { needs: ConopsNeed[]; readOnly: boolean; onChange: (needs: ConopsNeed[]) => void }) {
+  return (
+    <div className="conops-field conops-needs">
+      <span>Besoins révélés</span>
+      {needs.length === 0 && <small className="conops-hint">Ce dont les acteurs ont besoin pour réussir ce scénario, sans solution technique.</small>}
+      {needs.map((n, i) => (
+        <div key={n.id} className="conops-need">
+          <input
+            aria-label={`Besoin ${i + 1}`}
+            placeholder="Ex. connaître le motif d’un refus de paiement"
+            value={n.text ?? ''}
+            disabled={readOnly}
+            onChange={(e) => onChange(needs.map((x) => (x.id === n.id ? { ...x, text: e.target.value } : x)))}
+          />
+          {!readOnly && (
+            <button type="button" aria-label={`Retirer le besoin ${i + 1}`} onClick={() => onChange(needs.filter((x) => x.id !== n.id))}>
+              ✕
+            </button>
+          )}
+        </div>
+      ))}
+      {!readOnly && (
+        <button type="button" className="conops-need-add" onClick={() => onChange([...needs, { id: newNeedId() }])}>
+          + Besoin
+        </button>
+      )}
     </div>
   )
 }

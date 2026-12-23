@@ -12,7 +12,7 @@ import { VisionRefinementModal } from './VisionRefinementModal'
 import { ProductVersionsEditor } from './ProductVersionsEditor'
 import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
-import { buildConops, conopsChecklist, fallenAlert, statedHypotheses } from './conops'
+import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
 import { CartographierStep, EprouverStep, itemsOf, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
 import { CadragePanel } from './CadragePanel'
@@ -732,7 +732,7 @@ export function ProductsScreen({
                 'missions',
               ),
               scenariser: itemsOf(
-                draft.conops.scenarios.map((s) => s.code),
+                retainedScenarios(draft.conops).map((s) => s.code),
                 'scénario',
                 'scénarios',
               ),

@@ -211,22 +211,30 @@ Réponds uniquement en appelant l'outil suggest_product_kpis.`
 // produit, à partir des mission maps de ses missions.
 const DefaultConopsScenariosContextPrompt = `Contexte : un produit est en cours de conception. Les missions qu'il sert sont décrites par des mission maps (phases, activités, acteurs ; pour chaque activité de la Cible, la version du produit qui la prend en charge, ou « hors produit »). L'équipe rédige le concept d'opérations du produit (OpsCon au sens de l'ISO/IEC/IEEE 29148 : comment le produit sera utilisé, vu par ses utilisateurs) et a besoin de scénarios opérationnels : des récits courts qui montrent comment les utilisateurs mènent chaque mission avec le produit.
 
-Objectif : proposer les scénarios qui couvrent les situations fréquentes, critiques et dégradées, pour qu'ils soient relus, corrigés et validés par l'exploitant.`
+Objectif : proposer les scénarios qui couvrent les familles de situations d'un CONOPS système — nominal, charge, exception, panne, maintenance — pour qu'ils soient relus, corrigés et validés par l'exploitant. Un scénario n'est pas une prévision : c'est un futur plausible qui met le concept à l'épreuve.`
 
 const DefaultConopsScenariosPrompt = `Tu rédiges les scénarios opérationnels du CONOPS d'un produit à partir des missions fournies en entrée (activités de la Cible dans l'ordre, avec leur ref, leur acteur et leur version ; alternatives conditionnelles ; irritants de la situation actuelle ; scénarios déjà rédigés).
 
-Propose entre 5 et 10 scénarios AU TOTAL (pas par mission), sans reprendre un scénario déjà rédigé (existingScenarios) :
-- au moins un scénario nominal par mission (le déroulé le plus fréquent) ;
-- au moins un scénario dégradé par mission (panne, information manquante, acteur absent, surcharge, erreur… — appuie-toi sur les alternatives conditionnelles et les irritants fournis) ;
-- un scénario exceptionnel (urgence, crise, situation rare mais critique) seulement s'il est plausible au vu du contexte.
+Les familles (kind) :
+- nominal : le déroulé le plus fréquent ;
+- load : pic de charge, afflux, saturation ;
+- exception : cas hors norme côté métier (information manquante ou erronée, refus, annulation, acteur absent, urgence) ;
+- failure : panne d'un système ou d'un moyen, et le mode dégradé qui s'ensuit ;
+- maintenance : mise à jour, intervention, reprise après un arrêt.
+
+Si focus est fourni, propose 1 à 3 scénarios UNIQUEMENT pour la mission et la famille de focus. Sinon, propose entre 5 et 10 scénarios AU TOTAL (pas par mission) : au moins un nominal et au moins un scénario d'exception ou de panne par mission (appuie-toi sur les alternatives conditionnelles, les irritants et les hypothèses fournies : une hypothèse à vérifier ou tombée appelle un scénario où elle s'avère fausse) ; charge et maintenance seulement si elles sont plausibles au vu du contexte. Ne reprends jamais un scénario déjà rédigé (existingScenarios).
 
 Pour chaque scénario :
 - title : court, du point de vue des utilisateurs (ex. « Commande prise en terrasse sans réseau ») ;
-- kind : nominal, degraded ou exceptional ;
+- kind : nominal, load, exception, failure ou maintenance ;
 - mission : le nom EXACT d'une mission fournie ;
+- rationale : pourquoi ce scénario mérite d'être joué (fréquent, critique, risque, hypothèse mise à l'épreuve — cite son code) ;
 - trigger : l'événement déclencheur et le contexte (qui, où, quand) ;
 - steps : 3 à 8 étapes dans l'ordre. Chaque étape : actor (nom EXACT d'un acteur fourni), action (ce que l'acteur fait ou décide, au présent, une phrase), activityRef (la ref EXACTE de l'activité correspondante quand il y en a une, sinon vide), decision (human si une personne décide, system si le système décide seul, shared si le système propose et une personne valide) ;
-- outcome : le résultat observable par l'exploitant à la fin du scénario.
+- decisionPoint : le moment clé du scénario — who (qui décide), when (à quel moment), information (sur quelle information) ;
+- outcome : le résultat observable par l'exploitant à la fin du scénario ;
+- successCriterion : un critère observable et vérifiable de réussite (ex. « commande transmise en cuisine en moins de 2 minutes ») ;
+- needs : 0 à 3 besoins révélés par le scénario — ce dont les acteurs ont besoin pour réussir, sans solution technique.
 
 Reste SANS SOLUTION TECHNIQUE : décris ce que les personnes font et décident, jamais un écran, un bouton, une technologie ou une architecture. N'invente ni acteur, ni activité, ni mission absents de l'entrée. Rédige tout en français.
 

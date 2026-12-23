@@ -4362,6 +4362,119 @@ button.us-chip.chip-link:hover:not(:disabled) {
   margin-left: 0.3rem;
 }
 
+/* Étape 3 — grille de couverture mission × famille. */
+.conops-coverage-wrap {
+  overflow-x: auto;
+  margin: 0.6rem 0 1rem;
+}
+
+.conops-coverage {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.conops-coverage caption {
+  caption-side: top;
+  text-align: left;
+  padding-bottom: 0.35rem;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.conops-coverage th,
+.conops-coverage td {
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.conops-coverage thead th {
+  background: var(--color-surface-muted);
+  font-weight: 600;
+  cursor: help;
+}
+
+.conops-coverage tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+
+.conops-coverage td.covered {
+  background: var(--color-success-bg);
+}
+
+.conops-coverage td .conops-chip {
+  margin: 0 0.2rem 0.2rem 0;
+  cursor: pointer;
+}
+
+.coverage-actions {
+  display: inline-flex;
+  gap: 0.2rem;
+}
+
+.coverage-actions button {
+  padding: 0 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.conops-decision-point {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+  padding: 0.4rem 0.6rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.conops-decision-point legend {
+  padding: 0 0.3rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.conops-decision-point label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.conops-decision-point small {
+  color: var(--color-text-muted);
+}
+
+.conops-need {
+  display: flex;
+  gap: 0.3rem;
+  margin-bottom: 0.3rem;
+}
+
+.conops-need input {
+  flex: 1;
+}
+
+.conops-need-add {
+  align-self: flex-start;
+}
+
+.conops-discarded {
+  margin-top: 1.2rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--color-border-strong);
+}
+
+.conops-discarded-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.35rem 0;
+  color: var(--color-text-muted);
+}
+
 /* Étape 1 — hypothèses qualifiées. */
 .hypothesis-card {
   margin: 0.5rem 0;
