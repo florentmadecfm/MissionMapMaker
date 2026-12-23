@@ -86,10 +86,19 @@ export async function gotoHome(page: Page): Promise<void> {
   await page.waitForSelector('.project-list button, .new-project input', { timeout: 10000 })
 }
 
+// Une mission sans produit s'ouvre dans l'écran Mission (.tabs-bar) ;
+// une mission rattachée, dans le parcours de son produit (Cartographier,
+// onglet de la mission : .journey-workspace).
 export async function openMission(page: Page, name: string): Promise<void> {
   await gotoHome(page)
   await page.locator('.project-list button', { hasText: name }).click()
-  await page.waitForSelector('.tabs-bar', { timeout: 10000 })
+  await page.waitForSelector('.tabs-bar, .journey-workspace', { timeout: 10000 })
+}
+
+// Sous-onglet de la mission dans Cartographier : Carte, Édition, Personas.
+export async function missionSubTab(page: Page, label: 'Carte' | 'Édition' | 'Personas'): Promise<void> {
+  await page.locator('.journey-subnav [role="tab"]', { hasText: label }).click()
+  await page.waitForSelector('.journey-workspace', { timeout: 10000 })
 }
 
 // Choisit un produit dans le menu burger de l'en-tête de l'écran Produits

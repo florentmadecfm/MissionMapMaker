@@ -162,14 +162,15 @@ test('Cible d’une mission liée : SSS → User Stories Gherkin → tests gén�
     const after = await apiGetProduct(product.id)
     expect(after.userStories.map((us: { code: string }) => us.code)).toEqual(['US-001', 'US-002', 'US-003', 'US-004'])
 
-    // 3 bis. L'onglet "Spécifications et VV" de la mission montre tout ce
-    //    que trace sa Cible : 4 SSS, 4 User Stories, 8 tests.
-    await page.getByRole('button', { name: 'Spécifications et VV' }).click()
-    const missionTab = page.locator('.mission-specs')
-    await expect(missionTab.locator('.tabs.subtabs button', { hasText: 'Spécifications (4)' })).toBeVisible()
-    await expect(missionTab.locator('.tabs.subtabs button', { hasText: 'User Stories (4 · 4 SSS)' })).toBeVisible()
-    await expect(missionTab.locator('.tabs.subtabs button', { hasText: 'Tests V&V (8)' })).toBeVisible()
-    await expect(missionTab.getByRole('button', { name: /Proposer les SSS/ })).toBeDisabled()
+    // 3 bis. Exiger, périmètre de la mission (sélecteur Mission, qui
+    //    remplace l'onglet de l'ancien écran Mission) : tout ce que trace
+    //    sa Cible — 4 SSS, 4 User Stories, 8 tests.
+    await page.locator('.journey-nav button', { hasText: 'Exiger' }).click()
+    await page.getByLabel('Périmètre des exigences').selectOption({ label: missionName })
+    await expect(page.locator('.spec-card')).toHaveCount(4)
+    await expect(page.locator('.tabs.subtabs button', { hasText: 'User Stories (4 · 4 SSS)' })).toBeVisible()
+    await expect(page.locator('.tabs.subtabs button', { hasText: 'Tests V&V (8)' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Proposer les SSS/ })).toBeDisabled()
 
     // 4. "Voir dans le produit" ouvre directement les User Stories.
     await page.getByRole('button', { name: 'Voir dans le produit' }).click()

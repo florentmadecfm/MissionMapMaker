@@ -6,6 +6,7 @@ import {
   apiDeleteProject,
   apiSaveProduct,
   apiSaveProject,
+  missionSubTab,
   openMission,
   uniqueName,
 } from './helpers.js'
@@ -73,9 +74,11 @@ test('SSS, User Stories et tests sont affichés et reliés entre mission map et 
   })
 
   try {
+    // Mission rattachée : parcours du produit, Cartographier › Carte (le
+    // parcours l'ouvre sur sa Cible : on repasse sur l'Actuel).
     await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
     await page.waitForSelector('.react-flow', { timeout: 10000 })
+    await page.locator('.variant-toggle-current').click()
     const card = page.locator('.react-flow__node-activity[data-id="act1"]').first()
     const modal = page.locator('.activity-detail-modal')
 
@@ -120,8 +123,8 @@ test('SSS, User Stories et tests sont affichés et reliés entre mission map et 
     await expect(page.locator('.variant-toggle-target')).toHaveClass(/active/)
     await expect(page.locator('.react-flow__node-activity[data-id="act1"] .activity-card-meta')).toContainText('1 US')
 
-    // Vue par persona : puces SSS, US et test.
-    await page.getByRole('button', { name: 'Vue par persona' }).click()
+    // Personas de la mission : puces SSS, US et test.
+    await missionSubTab(page, 'Personas')
     await expect(page.locator('.actor-stories')).toContainText('US-001')
     await expect(page.locator('.actor-tests')).toContainText('TC-001')
   } finally {

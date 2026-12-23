@@ -368,7 +368,9 @@ approuvées, User Stories, tests, exigences testées k/n, besoins à
 traduire), puis des sous-onglets — « Besoins → exigences (n) »,
 Spécifications, User Stories, Tests V&V et « Export et Robot Framework »
 (export Excel et dossier Robot Framework, rangés hors du chemin courant :
-on y vient une fois les exigences écrites). Le volet Besoins et le volet
+on y vient une fois les exigences écrites) ; au bout de la rangée, le
+sélecteur « Mission » restreint listes et exports à une mission. Le volet
+Besoins et le volet
 Export sont propres à l'étape (`pane` dans `ProductSpecVVPanel`) et se
 referment quand la visite guidée ou un lien de traçabilité impose un
 sous-onglet. « Besoins révélés par les scénarios »
@@ -405,10 +407,28 @@ scénario s'affiche sur la carte Cible, sur place (`ScenarioMapFigure`,
 lecture seule) ; dans l'onglet Édition d'une mission, « Consulter › Voir
 sur le diagramme de la mission » ouvre le diagramme de la mission.
 
-**Écran Mission** (hors parcours) : le nom de la mission en titre — seul
-champ de renommage de l'écran (l'Édition ne le répète pas : `showName`
-de `ProjectEditor` ; il reste dans l'Édition du parcours, sans titre) —,
-puis les onglets Édition, Diagramme, Vue par persona, Spécifications et VV
+**Convergence vers le parcours** : une mission rattachée à un produit
+s'ouvre toujours dans le parcours de son produit (barre latérale, liens
+« activité » d'Exiger, « Ouvrir cette mission » de l'écran Personas :
+`openMissionInJourney` → Cartographier, onglet de la mission, sous-onglet
+Carte, Édition ou Personas ; `initialCarto` côté `ProductsScreen`). Un
+filet de sécurité renvoie au parcours si l'écran Mission se retrouve sur
+une mission rattachée. L'espace de la mission y porte ce que portait
+l'écran Mission : « Générer (langage naturel) » (texte ou PDF, ouvert
+d'office pour une mission vide), le menu ☰ (export / import Excel,
+historique des versions), Comparer, et le sous-onglet Personas
+(`ActorView`). L'onglet « Spécifications et VV » de la mission et la
+section scénarios de son Édition ont disparu : Exiger a un sélecteur
+« Mission » (listes et exports restreints à ce que trace la Cible de la
+mission, modifications fusionnées dans le produit par `mergeScoped`,
+« Reprendre une spécification du produit »), et les scénarios se
+modifient à l'étape 3.
+
+**Écran Mission** (missions sans produit, et visite guidée) : le nom de la
+mission en titre — seul champ de renommage de l'écran (l'Édition ne le
+répète pas : `showName` de `ProjectEditor` ; il reste dans l'Édition du
+parcours, sans titre) —, un bandeau qui invite à la rattacher à un
+produit, puis les onglets Édition, Diagramme, Vue par persona
 (Édition avant Diagramme : demande utilisateur antérieure, conservée).
 « Générer (langage naturel) » n'est plus un onglet mais une action, à
 droite des onglets : elle ouvre le panneau de génération (texte ou PDF,

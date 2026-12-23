@@ -150,7 +150,7 @@ export function StepFooter({ step, onSelect }: { step: JourneyStep; onSelect: (s
 // sauvegarde automatique), rendus DANS le parcours — demande utilisateur :
 // Édition et Diagramme en sous-menus de « Cartographier » plutôt qu'un
 // bouton qui fait quitter le parcours.
-export type MissionWorkspaceMode = 'diagram' | 'edition'
+export type MissionWorkspaceMode = 'diagram' | 'edition' | 'personas'
 
 export interface MissionWorkspace {
   // Mission actuellement chargée dans l'espace de travail.
@@ -171,9 +171,9 @@ export interface MissionWorkspace {
 // Carte et Diagramme fusionnés (demande utilisateur) : « Carte » est le
 // diagramme éditable de la mission, avec une vue Tableau ; Édition reste
 // le formulaire complet.
-export type CartoMode = 'map' | 'edition'
+export type CartoMode = 'map' | 'edition' | 'personas'
 
-const CARTO_LABEL: Record<CartoMode, string> = { map: 'Carte', edition: 'Édition' }
+const CARTO_LABEL: Record<CartoMode, string> = { map: 'Carte', edition: 'Édition', personas: 'Personas' }
 
 export function CartographierStep({
   product,
@@ -203,7 +203,7 @@ export function CartographierStep({
   manage: ReactNode
 }) {
   const mission = missions?.find((m) => m.id === selectedId) ?? null
-  const modes: CartoMode[] = workspace === undefined ? ['map'] : ['map', 'edition']
+  const modes: CartoMode[] = workspace === undefined ? ['map'] : ['map', 'edition', 'personas']
   return (
     <div className="journey-step-body carto">
       <div className="carto-missions-bar">

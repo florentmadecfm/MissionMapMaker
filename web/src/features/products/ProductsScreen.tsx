@@ -65,6 +65,9 @@ interface Props {
   // Scénario opérationnel à mettre en évidence dans l'onglet CONOPS
   // (« Ouvrir dans le CONOPS » depuis le diagramme d'une mission).
   initialConopsScenarioId?: string
+  // Mission à ouvrir dans Cartographier (onglet de la mission, sous-onglet)
+  // — une mission rattachée s'ouvre dans le parcours (ProjectShell).
+  initialCarto?: { productId: string; missionId: string; mode: CartoMode }
   // Diagramme et Édition d'une mission rendus dans l'étape Cartographier
   // (fournis par ProjectShell) ; absent pendant la visite guidée.
   missionWorkspace?: MissionWorkspace
@@ -110,6 +113,7 @@ export function ProductsScreen({
   focusProductId,
   initialSpecFocusId,
   initialConopsScenarioId,
+  initialCarto,
   missionWorkspace,
   demoMissionProjects,
 }: Props) {
@@ -227,7 +231,29 @@ export function ProductsScreen({
     // mission visée et le mode comptent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceLoadedId, cartoTargetId, cartoMode, productTab])
+  // Entrée sur une mission précise (initialCarto) : appliquée une fois le
+  // bon produit sélectionné — le changement de produit remet sinon
+  // Cartographier sur la Carte de sa première mission.
+  const pendingCarto = useRef<{ productId: string; missionId: string; mode: CartoMode } | null>(null)
   useEffect(() => {
+    if (!initialCarto) return
+    setProductTab('cartographier')
+    if (initialCarto.productId === selectedId) {
+      setCartoMissionId(initialCarto.missionId)
+      setCartoMode(initialCarto.mode)
+    } else {
+      pendingCarto.current = initialCarto
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCarto])
+  useEffect(() => {
+    const pending = pendingCarto.current
+    if (pending && pending.productId === selectedId) {
+      pendingCarto.current = null
+      setCartoMissionId(pending.missionId)
+      setCartoMode(pending.mode)
+      return
+    }
     setCartoMode('map')
     setCartoMissionId(null)
   }, [selectedId])
@@ -851,7 +877,7 @@ export function ProductsScreen({
               workspace={
                 missionWorkspace
                   ? cartoTargetId && missionWorkspace.loadedId === cartoTargetId
-                    ? missionWorkspace.render(cartoMode === 'map' ? 'diagram' : 'edition', {
+                    ? missionWorkspace.render(cartoMode === 'map' ? 'diagram' : cartoMode, {
                         onOpenScenario: (scenarioId) => {
                           setLocalScenarioFocus(scenarioId)
                           setProductTab('scenariser')

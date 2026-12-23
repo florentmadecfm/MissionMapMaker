@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiSaveProduct, apiSaveProject, gotoHome, openMission, uniqueName, selectProduct } from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiSaveProduct, apiSaveProject, gotoHome, openMission, uniqueName, selectProduct, missionSubTab } from './helpers.js'
 
 // Les deux angles narratifs de la mise en valeur Produit/KPI/Missions —
 // repris de la vérification déjà menée pour cette PR : "Produit →
@@ -41,8 +41,9 @@ test('angle Produit → Persona : le cadrage de valeur apparaît dans la Vue par
   })
 
   try {
+    // Mission rattachée : parcours du produit, Cartographier › Personas.
     await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Vue par persona' }).click()
+    await missionSubTab(page, 'Personas')
     await page.locator('.actor-select').selectOption({ label: 'Serveur' })
 
     // Scopé au bloc résumé (.actor-kpi-value) : le nom du KPI apparaît

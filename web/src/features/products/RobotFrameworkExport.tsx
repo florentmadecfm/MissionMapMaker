@@ -130,6 +130,17 @@ export function RobotFrameworkExport({ product, onChangeDir, missionScope, disab
           )}
         </p>
       )}
+      {onChangeDir && missionScope && (
+        <p className="robot-export-hint" data-scope="mission">
+          Périmètre « {missionScope.missionName} » : l’archive contient les tests de cette mission ; l’envoi, ceux de tout le produit
+          {dir ? (
+            <>
+              , dans <code>{dir}</code>
+            </>
+          ) : null}
+          .
+        </p>
+      )}
       {onChangeDir && (
         <p className="robot-export-hint">
           Dossier sur la machine qui exécute Pulse.MissionMap. Une suite <code>.robot</code> par SSS y est réécrite à chaque envoi ;

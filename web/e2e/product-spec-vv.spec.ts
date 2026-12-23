@@ -80,16 +80,15 @@ test('spécifications/tests/traçabilité se gèrent depuis Produits, agrégés 
     expect(updated2.target.activities[0].traceLinks.length).toBe(1)
     expect(updated1.target.activities[0].traceLinks[0]).toBe(updated2.target.activities[0].traceLinks[0])
 
-    // Les spécifications restent portées par le PRODUIT, mais la mission a
-    // de nouveau un onglet "Spécifications et VV" (demande utilisateur
-    // ultérieure, qui remplace l'ancienne vérification "aucun onglet
-    // Spécifications côté mission") : une VUE du produit restreinte à sa
-    // Cible — la même exigence que ci-dessus, pas une copie propre à la
-    // mission.
+    // Les spécifications restent portées par le PRODUIT. Vue restreinte à
+    // une mission : le sélecteur « Mission » d'Exiger (il remplace l'onglet
+    // « Spécifications et VV » de l'ancien écran Mission) — la même
+    // exigence que ci-dessus, pas une copie propre à la mission.
     await openMission(page, mission1Name)
-    await page.locator('.tabs-bar .tabs button', { hasText: 'Spécifications et VV' }).click()
-    await expect(page.locator('.mission-specs .spec-card')).toHaveCount(1)
-    await expect(page.locator('.mission-specs .spec-text')).toHaveValue('Le système doit confirmer la commande en moins de 5 secondes.')
+    await page.locator('.journey-nav button', { hasText: 'Exiger' }).click()
+    await page.getByLabel('Périmètre des exigences').selectOption({ label: mission1Name })
+    await expect(page.locator('.spec-card')).toHaveCount(1)
+    await expect(page.locator('.spec-text')).toHaveValue('Le système doit confirmer la commande en moins de 5 secondes.')
   } finally {
     await apiDeleteProject(mission1.id)
     await apiDeleteProject(mission2.id)
