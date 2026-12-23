@@ -2,9 +2,20 @@ import { useMemo, useState } from 'react'
 import type { ConopsDecision, Product, ProductConops, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
-import { buildConops, conopsChecklist, conopsFingerprint, freezeConops, snapshotContext, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
+import {
+  buildConops,
+  conopsChecklist,
+  conopsFingerprint,
+  DECISION_LABEL,
+  freezeConops,
+  SCENARIO_KIND_LABEL,
+  snapshotContext,
+  snapshotLabel,
+  type ConopsBlock,
+  type ConopsDocument,
+} from './conops'
 import { ConopsMapOrTable } from './ConopsMapOrTable'
-import { ConopsScenarios } from './ConopsScenarios'
+import type { JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
 
 interface Props {
@@ -17,12 +28,15 @@ interface Props {
   missionsError: string | null
   // Rechargement des missions en cours (le contenu précédent reste affiché).
   refreshing?: boolean
-  // Scénario à mettre en évidence à l'ouverture, et ouverture d'un
-  // scénario sur le diagramme Cible de sa mission (« Voir sur la carte »).
-  focusScenarioId?: string
-  onShowScenarioOnMap?: (missionId: string, scenarioId: string) => void
+  // Parcours CONOPS : le cadrage (étape 1) et les scénarios (étape 3) se
+  // saisissent dans leur étape ; le document les montre en lecture avec un
+  // lien « Modifier » vers elle.
+  onGoToStep?: (step: JourneyStep) => void
   readOnly?: boolean
 }
+
+// Champs saisis à l'étape 1 (Cadrer) — en lecture dans le document.
+const CADRAGE_FIELDS = new Set<string>(['problem', 'exclusions', 'limitations', 'assumptions', 'risks'])
 
 const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 
@@ -35,8 +49,7 @@ export function ConopsPanel({
   missions,
   missionsError,
   refreshing = false,
-  focusScenarioId,
-  onShowScenarioOnMap,
+  onGoToStep,
   readOnly = false,
 }: Props) {
   const [exportError, setExportError] = useState<string | null>(null)
@@ -122,6 +135,14 @@ export function ConopsPanel({
           </p>
         )
       case 'field':
+        if (CADRAGE_FIELDS.has(b.field))
+          return (
+            <div key={key} className="conops-field conops-readonly">
+              <span>{b.label}</span>
+              {conops[b.field]?.trim() ? <p>{conops[b.field]}</p> : <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>}
+              {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
+            </div>
+          )
         return (
           <label key={key} className="conops-field">
             <span>{b.label}</span>
@@ -138,6 +159,22 @@ export function ConopsPanel({
           </label>
         )
       case 'listField':
+        if (CADRAGE_FIELDS.has(b.field))
+          return (
+            <div key={key} className="conops-field conops-readonly">
+              <span>{b.label}</span>
+              {conops[b.field].length > 0 ? (
+                <ol className="conops-list">
+                  {conops[b.field].map((x, i) => (
+                    <li key={i}>{x}</li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>
+              )}
+              {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
+            </div>
+          )
         return (
           <div key={key} className="conops-field">
             <span>{b.label}</span>
@@ -147,16 +184,31 @@ export function ConopsPanel({
       case 'snapshots':
         return <ConopsSnapshots key={key} product={product} doc={documentDoc ?? doc!} onChange={onChange} readOnly={readOnly} />
       case 'scenarios':
+        // Le récit de chaque scénario, tel qu'il figurera dans le Word ; on
+        // le modifie à l'étape 3 (Scénariser).
         return (
-          <ConopsScenarios
-            key={key}
-            product={product}
-            missions={missions ?? []}
-            onChange={onChange}
-            readOnly={readOnly}
-            focusScenarioId={focusScenarioId}
-            onShowOnMap={onShowScenarioOnMap}
-          />
+          <div key={key} className="conops-scenario-summaries">
+            {b.items.map((v) => (
+              <article key={v.id} className="conops-scenario conops-scenario-summary" data-scenario={v.code}>
+                <h4>
+                  {v.code} — {v.title} <small>({SCENARIO_KIND_LABEL[v.kind] ?? v.kind}{v.missionName ? `, mission ${v.missionName}` : ''})</small>
+                </h4>
+                {v.trigger ? <p><strong>Déclencheur : </strong>{v.trigger}</p> : <p className="conops-missing">À compléter — déclencheur</p>}
+                <ol className="conops-list">
+                  {v.steps.map((st, i) => (
+                    <li key={i}>
+                      <strong>{st.actor}</strong> : {st.action || '…'} — <em>{DECISION_LABEL[st.decision]}</em>
+                    </li>
+                  ))}
+                </ol>
+                {v.outcome ? <p><strong>Résultat attendu : </strong>{v.outcome}</p> : <p className="conops-missing">À compléter — résultat attendu</p>}
+                <p className="conops-hint">
+                  Exigences : {v.specs.join(', ') || 'aucune'} ; tests : {v.tests.join(', ') || 'aucun'}
+                </p>
+              </article>
+            ))}
+            {onGoToStep && <EditLink onClick={() => onGoToStep('scenariser')} step="3. Scénariser" />}
+          </div>
         )
       case 'decisions':
         return (
@@ -316,5 +368,13 @@ function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Produc
         </ul>
       )}
     </div>
+  )
+}
+
+function EditLink({ onClick, step }: { onClick: () => void; step: string }) {
+  return (
+    <button type="button" className="conops-edit-link" onClick={onClick}>
+      Modifier — étape {step}
+    </button>
   )
 }

@@ -254,3 +254,27 @@ irritant, alternative ou étape de scénario qui s'y rattache ; cartes de
 la Cible sans ces activités. Les échanges à la frontière restent, vus
 côté produit (activité du produit, sens, échange, partenaire).
 
+### Parcours CONOPS du produit (refonte ergonomique)
+
+Un produit = un CONOPS = un parcours en 6 étapes (`journey.ts`,
+`ProductJourney.tsx`), à la place des anciens onglets Stratégie /
+Spécification et VV / CONOPS :
+
+1. **Cadrer** — stratégie (vision, piliers, KPI, versions) et cadrage du
+   CONOPS (problème, exclusions, hypothèses, risques : `CadragePanel`) ;
+2. **Cartographier** — missions rattachées, et pour chacune ses cartes
+   Actuel et Cible (tableau ou diagramme) ; on les modifie dans la mission ;
+3. **Scénariser** — scénarios opérationnels (éditeur unique côté produit,
+   aussi ouvert dans l'onglet Édition d'une mission) ;
+4. **Éprouver** — relire les scénarios sur la carte ;
+5. **Rédiger** — le document CONOPS : le cadrage et les scénarios y sont en
+   lecture, avec « Modifier — étape n » ; validation, figeage, Word ;
+6. **Exiger et essayer** — SSS, User Stories, tests, Robot Framework.
+
+Chaque contrôle de bonne pratique (`conopsChecklist`) est rattaché à une
+étape (`CHECK_STEP`) : la barre du parcours affiche ✓ ou n/m par étape.
+Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
+produits (« Ouvrir le parcours »), la barre latérale range les missions
+sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission
+liée affiche « ‹ Parcours CONOPS du produit » pour y revenir.
+

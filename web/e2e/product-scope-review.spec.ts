@@ -87,7 +87,7 @@ test('délier une mission fait apparaître un bandeau de périmètre et un avert
     // Délie la mission 2 depuis l'onglet Stratégie (section "Missions
     // rattachées") — ciblée via la <li> qui contient son nom, jamais le
     // premier bouton "Délier" trouvé (il y en a un par mission liée).
-    await page.locator('.tabs button', { hasText: 'Stratégie' }).click()
+    await page.locator('.tabs button', { hasText: 'Cartographier' }).click()
     const mission2Row = page.locator('.item-list li', { hasText: mission2Name })
     await mission2Row.getByRole('button', { name: 'Délier' }).click()
     await expect(mission2Row).toHaveCount(0)
@@ -182,7 +182,7 @@ test('délier la dernière mission d\'un produit supprime directement toutes les
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
     await page.locator('.products-select').selectOption({ label: productName })
-    await page.locator('.tabs button', { hasText: 'Stratégie' }).click()
+    await page.locator('.tabs button', { hasText: 'Cartographier' }).click()
 
     const missionRow = page.locator('.item-list li', { hasText: missionName })
     await missionRow.getByRole('button', { name: 'Délier' }).click()

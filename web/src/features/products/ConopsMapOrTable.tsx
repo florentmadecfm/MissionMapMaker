@@ -66,3 +66,29 @@ export function ConopsMapOrTable({ caption, mission, variant, product, table }: 
     </div>
   )
 }
+
+// Tableau du CONOPS (même rendu que les autres tableaux de l'onglet).
+export function ConopsTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+  return (
+    <div className="conops-table-wrap">
+      <table className="conops-table">
+        <thead>
+          <tr>
+            {headers.map((h) => (
+              <th key={h}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i}>
+              {row.map((cell, j) => (
+                <td key={j}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

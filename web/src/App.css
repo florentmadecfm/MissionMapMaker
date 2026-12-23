@@ -4110,3 +4110,205 @@ button.us-chip.chip-link:hover:not(:disabled) {
   margin-top: 0.3rem;
   text-align: center;
 }
+
+/* ---------- Parcours CONOPS du produit (journey.ts) ---------- */
+.journey-nav {
+  flex-wrap: wrap;
+  margin-bottom: 0.8rem;
+}
+
+.tabs .journey-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.journey-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-border-strong);
+  font-size: 0.82rem;
+  font-weight: 700;
+  flex: none;
+}
+
+.journey-step.active .journey-num {
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
+
+.journey-step.complete .journey-num {
+  border-color: var(--color-success);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.journey-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.journey-text small {
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+.journey-progress {
+  font-size: 0.72rem;
+  color: var(--color-warning);
+  font-variant-numeric: tabular-nums;
+}
+
+.journey-question {
+  margin: 0 0 1rem;
+  padding: 0.55rem 0.8rem;
+  border-left: 3px solid var(--color-primary-border);
+  background: var(--color-primary-bg);
+  border-radius: var(--radius-md);
+}
+
+.journey-footer {
+  display: flex;
+  justify-content: space-between;
+  margin: 1.5rem 0 0.5rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.journey-mission {
+  margin: 1rem 0 1.5rem;
+}
+
+.journey-mission-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.journey-mission-head h3 {
+  margin: 0;
+}
+
+.journey-mission-summary {
+  color: var(--color-text-muted);
+}
+
+.conops-readonly p {
+  margin: 0.2rem 0;
+  white-space: pre-wrap;
+}
+
+.conops-edit-link {
+  margin-top: 0.2rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.conops-scenario-summary h4 {
+  margin: 0 0 0.3rem;
+}
+
+/* Barre latérale : missions regroupées par produit. */
+.project-list li.project-group {
+  margin-top: 0.6rem;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.project-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.3rem;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+button.project-group-title {
+  cursor: pointer;
+}
+
+button.project-group-title:hover {
+  color: var(--color-primary);
+}
+
+.mission-breadcrumb {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.mission-breadcrumb:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+/* Accueil : produits et leur parcours. */
+.home-products {
+  width: min(560px, 100%);
+  margin: 0.5rem auto 1rem;
+  text-align: left;
+}
+
+.home-journey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.4rem;
+  margin: 0.4rem 0 0.8rem;
+  padding-left: 1.2rem;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.home-product-list {
+  padding: 0;
+  list-style: none;
+}
+
+.home-product-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.tabs.journey-nav {
+  gap: 0;
+}
+
+.tabs .journey-step {
+  padding: 0.45rem 0.45rem;
+  gap: 0.4rem;
+}
+
+.journey-text small {
+  font-size: 0.68rem;
+}

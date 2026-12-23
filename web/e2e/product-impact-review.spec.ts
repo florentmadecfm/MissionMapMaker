@@ -74,7 +74,7 @@ test('lier une nouvelle mission fait apparaître un bandeau d\'impact, "Ignorer"
     await expect(page.locator('.impact-review-banner')).toHaveCount(0)
 
     // Lie la mission 2 depuis l'onglet Stratégie (section "Missions rattachées").
-    await page.locator('.tabs button', { hasText: 'Stratégie' }).click()
+    await page.locator('.tabs button', { hasText: 'Cartographier' }).click()
     await page.locator('.add-item-row select').selectOption({ label: mission2Name })
     await page.getByRole('button', { name: 'Lier', exact: true }).click()
     await expect(page.locator('.add-item-row select option', { hasText: mission2Name })).toHaveCount(0)
