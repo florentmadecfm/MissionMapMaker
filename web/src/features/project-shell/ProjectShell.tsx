@@ -41,6 +41,8 @@ import { VariantComparisonScreen } from './VariantComparisonScreen'
 import { VariantToggle } from './VariantToggle'
 import { VersionHistoryModal } from './VersionHistoryModal'
 import { ProductVersionsModal } from '../products/ProductVersionsModal'
+import { storedView, storeView, type MapView } from '../products/ConopsMapOrTable'
+import { MissionMapTable, missionMapSummary } from '../products/ProductJourney'
 import { addVersion, clearVersionFromProject, versionUsage } from '../products/productVersions'
 import { clearVersionInMissions, loadMissions } from '../products/versionMissions'
 
@@ -168,6 +170,11 @@ export function ProjectShell() {
   // initialActorId ci-dessous.
   const [activeVariant, setActiveVariant] = useState<ActiveVariant>('current')
   const [creatingTarget, setCreatingTarget] = useState(false)
+  // Carte d'une mission dans le parcours (Cartographier) : diagramme ou
+  // tableau (choix mémorisé, partagé avec le CONOPS), et comparaison
+  // Actuel / Cible affichée sur place plutôt que dans l'écran séparé.
+  const [journeyMapView, setJourneyMapView] = useState<MapView>(storedView)
+  const [journeyCompare, setJourneyCompare] = useState(false)
   // Sauvegarde automatique (remplace les anciens boutons "Sauvegarder" de
   // chaque onglet, voir ProjectEditor/ProcessDiagram/SpecificationsPanel/
   // ActorView) : dirtyRef passe à true à chaque modification remontée par
@@ -825,7 +832,9 @@ export function ProjectShell() {
 
   // Barre Actuel/Cible + état de la sauvegarde automatique : écran Mission
   // et espace de travail d'une mission dans le parcours CONOPS.
-  function variantRow() {
+  // onCompare : comparaison sur place (parcours) ; par défaut, l'écran de
+  // comparaison de la mission.
+  function variantRow(onCompare: () => void = () => setView('compare')) {
     if (!project) return null
     return (
       <div className="variant-toggle-row">
@@ -835,7 +844,7 @@ export function ProjectShell() {
           onSwitch={setActiveVariant}
           onCreateTarget={handleCreateTarget}
           onDeleteTarget={handleDeleteTarget}
-          onCompare={() => setView('compare')}
+          onCompare={onCompare}
           creating={creatingTarget}
         />
         {/* Sauvegarde automatique (voir runSave ci-dessus) — un seul
@@ -877,6 +886,7 @@ export function ProjectShell() {
       setInitialActorId(undefined)
       setActiveVariant(opened.target ? 'target' : 'current')
       setDiagramScenario(null)
+      setJourneyCompare(false)
       resetAutosaveState()
     } catch (e) {
       setError(String(e))
@@ -889,10 +899,17 @@ export function ProjectShell() {
   ) {
     if (!project || !workingProject) return null
     const productId = project.productId
+    const chooseMapView = (next: MapView) => {
+      setJourneyMapView(next)
+      storeView(next)
+    }
+    const shown = activeVariant === 'target' && project.target ? 'target' : 'current'
     return (
       <div className="journey-workspace" data-mission={project.id}>
-        {variantRow()}
-        {mode === 'edition' ? (
+        {variantRow(() => setJourneyCompare(true))}
+        {journeyCompare ? (
+          <VariantComparisonScreen project={project} onChange={handleComparisonChange} onClose={() => setJourneyCompare(false)} />
+        ) : mode === 'edition' ? (
           <ProjectEditor
             key={project.id}
             project={workingProject}
@@ -902,22 +919,41 @@ export function ProjectShell() {
             onCreateProductVersion={productId ? (name) => createProductVersion(productId, name) : undefined}
           />
         ) : (
-          <DiagramErrorBoundary key={project.id}>
-            <ProcessDiagram
-              project={workingProject}
-              onChange={handleWorkingChange}
-              isTargetActive={activeVariant === 'target'}
-              rootProject={project}
-              product={currentProduct ?? undefined}
-              onProductChange={handleProductChange}
-              onOpenProductItem={productId ? opts.onOpenProductItem : undefined}
-              traceHint={traceHint}
-              onManageVersions={() => setVersionsOpen(true)}
-              onCreateProductVersion={productId ? (name) => createProductVersion(productId, name) : undefined}
-              initialScenario={null}
-              onOpenConops={productId ? opts.onOpenScenario : undefined}
-            />
-          </DiagramErrorBoundary>
+          <>
+            <div className="carto-view-bar">
+              <div className="conops-view-switch" role="radiogroup" aria-label="Affichage de la carte">
+                <label>
+                  <input type="radio" name="carto-map-view" checked={journeyMapView === 'diagram'} onChange={() => chooseMapView('diagram')} />{' '}
+                  Diagramme
+                </label>
+                <label>
+                  <input type="radio" name="carto-map-view" checked={journeyMapView === 'table'} onChange={() => chooseMapView('table')} />{' '}
+                  Tableau
+                </label>
+              </div>
+              {currentProduct && <p className="journey-mission-summary">{missionMapSummary(currentProduct, project, shown)}</p>}
+            </div>
+            {journeyMapView === 'table' && currentProduct ? (
+              <MissionMapTable product={currentProduct} mission={project} variant={shown} />
+            ) : (
+              <DiagramErrorBoundary key={project.id}>
+                <ProcessDiagram
+                  project={workingProject}
+                  onChange={handleWorkingChange}
+                  isTargetActive={activeVariant === 'target'}
+                  rootProject={project}
+                  product={currentProduct ?? undefined}
+                  onProductChange={handleProductChange}
+                  onOpenProductItem={productId ? opts.onOpenProductItem : undefined}
+                  traceHint={traceHint}
+                  onManageVersions={() => setVersionsOpen(true)}
+                  onCreateProductVersion={productId ? (name) => createProductVersion(productId, name) : undefined}
+                  initialScenario={null}
+                  onOpenConops={productId ? opts.onOpenScenario : undefined}
+                />
+              </DiagramErrorBoundary>
+            )}
+          </>
         )}
         {versionsOpen && currentProduct && (
           <ProductVersionsModal

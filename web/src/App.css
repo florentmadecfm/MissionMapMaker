@@ -2871,10 +2871,42 @@ button.us-chip.chip-link:hover:not(:disabled) {
 
 /* « Changer de produit… » : action de navigation compacte, à côté du
    titre (le nom du produit, éditable) — elle ne le répète pas. */
-.products-select {
-  flex: none;
-  width: auto;
-  max-width: 240px;
+/* Menu burger des produits : changer de produit, en créer, supprimer. */
+.products-menu {
+  min-width: 240px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.products-menu-label {
+  padding: 0.35rem 0.6rem 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.products-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.products-menu-list button[aria-current='true'] {
+  font-weight: 600;
+}
+
+.products-menu-check {
+  display: inline-flex;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.products-menu hr {
+  margin: 0.3rem 0;
+  border: none;
+  border-top: 1px solid var(--color-border);
 }
 
 .products-header-spacer {
@@ -4694,6 +4726,30 @@ button.us-chip.chip-link:hover:not(:disabled) {
 
 .journey-workspace .process-diagram-page {
   height: max(560px, calc(100vh - 300px));
+}
+
+/* Carte de Cartographier : bascule Diagramme / Tableau et résumé de la
+   variante affichée, sur une ligne. */
+.carto-view-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0.6rem 0;
+}
+
+.carto-view-bar .conops-view-switch {
+  margin: 0;
+}
+
+.carto-view-bar .journey-mission-summary {
+  margin: 0;
+}
+
+/* Comparaison Actuel / Cible affichée sur place, dans le parcours. */
+.journey-workspace .variant-comparison-screen {
+  height: max(640px, calc(100vh - 260px));
+  margin-top: 0.6rem;
 }
 
 /* Carte d'un scénario affichée sur place (Scénariser, Éprouver). */

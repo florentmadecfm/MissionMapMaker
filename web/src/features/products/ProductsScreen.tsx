@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2, MoreHorizontal } from 'lucide-react'
+import { Check, Maximize2, Menu } from 'lucide-react'
 import { api } from '../../api/client'
 import type { Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
 import { rebaseOnGeneration, useSpecGeneration } from './specGeneration'
@@ -221,7 +221,7 @@ export function ProductsScreen({
   const cartoTargetId = cartoMissionId && productMissionIds.includes(cartoMissionId) ? cartoMissionId : (productMissionIds[0] ?? null)
   const workspaceLoadedId = missionWorkspace?.loadedId ?? null
   useEffect(() => {
-    if (!missionWorkspace || productTab !== 'cartographier' || cartoMode === 'map' || !cartoTargetId) return
+    if (!missionWorkspace || productTab !== 'cartographier' || !cartoTargetId) return
     if (workspaceLoadedId !== cartoTargetId) void missionWorkspace.load(cartoTargetId)
     // missionWorkspace : nouvel objet à chaque rendu du shell ; seuls la
     // mission visée et le mode comptent.
@@ -703,9 +703,9 @@ export function ProductsScreen({
   ) : null
 
   // En-tête commun du parcours, sur une ligne : le nom du produit en titre
-  // (éditable), « Changer de produit… » (sélecteur compact, simple action
-  // de navigation : il ne répète pas le nom affiché), « + Nouveau
-  // produit », et le reste (Supprimer) dans le menu « ⋯ ».
+  // (éditable) et un seul menu burger (demande utilisateur) qui regroupe
+  // les actions sur les produits : changer de produit, en créer un, le
+  // supprimer.
   const fallen = draft ? fallenAlert(draft) : null
   return (
     <div className="products-screen">
@@ -721,36 +721,46 @@ export function ProductsScreen({
         ) : (
           <span className="products-header-spacer" />
         )}
-        <select
-          className="products-select"
-          aria-label="Changer de produit"
-          value=""
-          onChange={(e) => e.target.value && setSelectedId(e.target.value)}
-          disabled={products.length === 0}
+        <HeaderMenu
+          trigger={<Menu size={18} aria-hidden="true" />}
+          triggerClassName="header-menu-trigger products-menu-trigger"
+          triggerLabel="Menu des produits"
+          dropdownClassName="header-menu-dropdown products-menu"
         >
-          <option value="" disabled>
-            {products.length === 0 ? '— aucun produit —' : 'Changer de produit…'}
-          </option>
-          {products.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <button type="button" onClick={() => setCreatingOpen((v) => !v)}>
-          + Nouveau produit
-        </button>
-        {draft && (
-          <HeaderMenu
-            trigger={<MoreHorizontal size={18} aria-hidden="true" />}
-            triggerClassName="header-menu-trigger product-more-trigger"
-            triggerLabel="Autres actions sur le produit"
-          >
-            <button type="button" className="danger-item" onClick={() => handleDelete(draft.id, draft.name)}>
-              Supprimer le produit…
-            </button>
-          </HeaderMenu>
-        )}
+          {products.length > 0 && (
+            <>
+              <span className="products-menu-label">Changer de produit</span>
+              <div className="products-menu-list">
+                {products.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    data-product-id={p.id}
+                    aria-current={p.id === selectedId ? 'true' : undefined}
+                    onClick={() => setSelectedId(p.id)}
+                  >
+                    <span className="products-menu-check" aria-hidden="true">
+                      {p.id === selectedId && <Check size={14} />}
+                    </span>
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <hr />
+            </>
+          )}
+          <button type="button" onClick={() => setCreatingOpen(true)}>
+            + Nouveau produit
+          </button>
+          {draft && (
+            <>
+              <hr />
+              <button type="button" className="danger-item" onClick={() => handleDelete(draft.id, draft.name)}>
+                Supprimer le produit…
+              </button>
+            </>
+          )}
+        </HeaderMenu>
       </div>
       {creatingOpen && (
         <div className="new-product">
@@ -764,10 +774,20 @@ export function ProductsScreen({
           <button type="button" className="btn-primary" onClick={handleCreate} disabled={creating}>
             {creating ? 'Création…' : 'Créer'}
           </button>
+          <button type="button" onClick={() => setCreatingOpen(false)} disabled={creating}>
+            Annuler
+          </button>
         </div>
       )}
       {createError && <p className="error">{createError}</p>}
-      {products.length === 0 && <p className="placeholder">Aucun produit pour l'instant — créez-en un.</p>}
+      {products.length === 0 && !creatingOpen && (
+        <p className="placeholder">
+          Aucun produit pour l'instant.{' '}
+          <button type="button" onClick={() => setCreatingOpen(true)}>
+            + Nouveau produit
+          </button>
+        </p>
+      )}
 
       {draft && (
         <>
@@ -831,7 +851,7 @@ export function ProductsScreen({
               workspace={
                 missionWorkspace
                   ? cartoTargetId && missionWorkspace.loadedId === cartoTargetId
-                    ? missionWorkspace.render(cartoMode === 'map' ? 'diagram' : cartoMode, {
+                    ? missionWorkspace.render(cartoMode === 'map' ? 'diagram' : 'edition', {
                         onOpenScenario: (scenarioId) => {
                           setLocalScenarioFocus(scenarioId)
                           setProductTab('scenariser')

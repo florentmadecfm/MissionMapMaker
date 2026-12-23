@@ -1,15 +1,5 @@
 import { expect, test } from '@playwright/test'
-import {
-  apiCreateProduct,
-  apiCreateProject,
-  apiDeleteProduct,
-  apiDeleteProject,
-  apiGetProject,
-  apiSaveProject,
-  gotoHome,
-  openMission,
-  uniqueName,
-} from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProject, apiSaveProject, gotoHome, openMission, uniqueName, selectProduct } from './helpers.js'
 
 // Régression directe sur la demande : "la partie spécification et tests et
 // matrice de traçabilité doit être déplacée dans la partie Produit", avec
@@ -51,7 +41,7 @@ test('spécifications/tests/traçabilité se gèrent depuis Produits, agrégés 
   try {
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
 
     // Les deux onglets attendus, "Stratégie" actif par défaut.
     await expect(page.locator('.tabs button', { hasText: 'Stratégie' })).toHaveClass(/active/)

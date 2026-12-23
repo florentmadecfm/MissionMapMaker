@@ -233,6 +233,53 @@ function missionSection(product: Product, missions: Project[], document = false)
   }
 }
 
+// Tableau d'une carte de mission (repli lisible du diagramme) : partagé
+// par le CONOPS et par la vue Tableau de Cartographier, qui le calcule sur
+// la mission en cours d'édition.
+export interface MapTable {
+  caption: string
+  headers: string[]
+  rows: string[][]
+}
+
+export function currentMapTable(m: Pick<Project, 'name' | 'actors' | 'phases' | 'activities'>): MapTable {
+  return {
+    caption: `Carte de la mission « ${m.name} » — état actuel`,
+    headers: ['Phase', 'Activité', 'Acteur', 'Irritants'],
+    rows: sortedActivities(m).map((a) => [
+      m.phases.find((p) => p.id === a.phaseId)?.name ?? '?',
+      a.name,
+      actorName(m, a),
+      a.painPoints.map((pp) => pp.text).join('\n') || '—',
+    ]),
+  }
+}
+
+export function targetMapTable(
+  product: Product,
+  missionName: string,
+  t: Pick<ProjectVariant, 'actors' | 'phases' | 'activities'>,
+  activities: Activity[] = sortedActivities(t),
+): MapTable {
+  const specCodes = (a: Activity) =>
+    product.specifications
+      .filter((sp) => a.traceLinks.includes(sp.id))
+      .map((sp) => sp.code)
+      .join(', ')
+  return {
+    caption: `Carte de la mission « ${missionName} » — Cible, avec le produit`,
+    headers: ['Phase', 'Activité', 'Description', 'Acteur', 'Version', 'Exigences'],
+    rows: activities.map((a) => [
+      t.phases.find((p) => p.id === a.phaseId)?.name ?? '?',
+      a.name,
+      a.description?.trim() || '—',
+      actorName(t, a),
+      versionTagOf(a, product.versions) ?? 'non précisée',
+      specCodes(a) || '—',
+    ]),
+  }
+}
+
 function currentSection(missions: Project[], document = false): ConopsSection {
   const blocks: ConopsBlock[] = []
   for (const m of missions) {
@@ -242,19 +289,7 @@ function currentSection(missions: Project[], document = false): ConopsSection {
       continue
     }
     blocks.push({ kind: 'paragraph', text: `${m.actors.length} acteur(s), ${m.phases.length} phase(s), ${m.activities.length} activité(s).` })
-    blocks.push({
-      kind: 'mapOrTable',
-      missionId: m.id,
-      variant: 'current',
-      caption: `Carte de la mission « ${m.name} » — état actuel`,
-      headers: ['Phase', 'Activité', 'Acteur', 'Irritants'],
-      rows: sortedActivities(m).map((a) => [
-        m.phases.find((p) => p.id === a.phaseId)?.name ?? '?',
-        a.name,
-        actorName(m, a),
-        a.painPoints.map((pp) => pp.text).join('\n') || '—',
-      ]),
-    })
+    blocks.push({ kind: 'mapOrTable', missionId: m.id, variant: 'current', ...currentMapTable(m) })
     const measured = [...m.phases].sort((a, b) => a.order - b.order).filter((p) => p.duration || p.satisfactionScore || p.criticality)
     if (measured.length > 0) {
       blocks.push({ kind: 'heading', text: 'Situation chiffrée' })
@@ -514,26 +549,7 @@ function conceptSection(product: Product, missions: Project[], document = false)
           }.`
         : `${activities.length} activité(s) ; le produit en prend en charge ${taken}.`,
     })
-    const specCodes = (a: Activity) =>
-      product.specifications
-        .filter((sp) => a.traceLinks.includes(sp.id))
-        .map((sp) => sp.code)
-        .join(', ')
-    blocks.push({
-      kind: 'mapOrTable',
-      missionId: m.id,
-      variant: 'target',
-      caption: `Carte de la mission « ${m.name} » — Cible, avec le produit`,
-      headers: ['Phase', 'Activité', 'Description', 'Acteur', 'Version', 'Exigences'],
-      rows: activities.map((a) => [
-        t.phases.find((p) => p.id === a.phaseId)?.name ?? '?',
-        a.name,
-        a.description?.trim() || '—',
-        actorName(t, a),
-        versionTagOf(a, product.versions) ?? 'non précisée',
-        specCodes(a) || '—',
-      ]),
-    })
+    blocks.push({ kind: 'mapOrTable', missionId: m.id, variant: 'target', ...targetMapTable(product, m.name, t, activities) })
     const measured = [...t.phases].sort((a, b) => a.order - b.order).filter((p) => p.duration || p.satisfactionScore || p.criticality)
     if (measured.length > 0) {
       blocks.push({ kind: 'heading', text: 'Cible chiffrée' })

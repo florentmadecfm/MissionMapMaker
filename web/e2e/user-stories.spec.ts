@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiCreateProduct, apiDeleteProduct, apiGetProduct, apiSaveProduct, gotoHome, uniqueName } from './helpers.js'
+import { apiCreateProduct, apiDeleteProduct, apiGetProduct, apiSaveProduct, gotoHome, uniqueName, selectProduct } from './helpers.js'
 
 // Onglet "User Stories" (Produit → Spécification et VV) : saisie manuelle
 // d'une User Story Gherkin (récit, scénario nominal + cas limite, critères
@@ -19,7 +19,7 @@ test('User Story Gherkin saisie à la main, ciblée par un test avec critères d
   try {
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await page.locator('.tabs.subtabs button', { hasText: 'User Stories' }).click()
 

@@ -1,19 +1,7 @@
 import ExcelJS from 'exceljs'
 import { expect, test } from '@playwright/test'
 import { apiClearLlm, apiConfigureLlm, startFakeLlm } from './fakeLlm.js'
-import {
-  apiCreateProduct,
-  apiCreateProject,
-  apiDeleteProduct,
-  apiDeleteProject,
-  apiGetProduct,
-  apiGetProject,
-  apiSaveProduct,
-  apiSaveProject,
-  gotoHome,
-  openMission,
-  uniqueName,
-} from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiGetProject, apiSaveProduct, apiSaveProject, gotoHome, openMission, uniqueName, selectProduct } from './helpers.js'
 
 // Demandes utilisateur couvertes ici :
 // - « quand on lance la génération des specs, même si on change d'onglet
@@ -99,7 +87,7 @@ test('une génération lancée depuis le produit continue quand on change de vue
   try {
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await page.getByRole('button', { name: /Proposer les SSS/ }).click()
     const banner = page.locator('.spec-pipeline-status')
@@ -212,7 +200,7 @@ test('export Excel des spécifications : cumul des missions côté produit, rest
     // Produit : les SSS des deux missions.
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await page.locator('.tabs.subtabs button', { hasText: 'Export et Robot Framework' }).click()
     let download = page.waitForEvent('download')

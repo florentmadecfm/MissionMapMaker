@@ -1,17 +1,5 @@
 import { expect, test } from '@playwright/test'
-import {
-  apiCreateProduct,
-  apiCreateProject,
-  apiDeleteProduct,
-  apiDeleteProject,
-  apiGetProduct,
-  apiGetProject,
-  apiSaveProduct,
-  apiSaveProject,
-  gotoHome,
-  openMission,
-  uniqueName,
-} from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiGetProject, apiSaveProduct, apiSaveProject, gotoHome, openMission, uniqueName, selectProduct } from './helpers.js'
 
 // Demande utilisateur : « une vue claire du CONOPS du produit dans la
 // mission map globale, car l'outil peut ne s'insérer que dans une partie
@@ -147,7 +135,7 @@ test('versions du produit : créées depuis une activité, filtre du diagramme, 
     //    Stratégie.
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     await page.getByRole('tab', { name: 'Stratégie produit' }).click()
     await expect(page.getByLabel('Nom de la version 1')).toHaveValue('Pilote')
   } finally {

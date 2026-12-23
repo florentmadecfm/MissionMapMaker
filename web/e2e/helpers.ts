@@ -91,3 +91,12 @@ export async function openMission(page: Page, name: string): Promise<void> {
   await page.locator('.project-list button', { hasText: name }).click()
   await page.waitForSelector('.tabs-bar', { timeout: 10000 })
 }
+
+// Choisit un produit dans le menu burger de l'en-tête de l'écran Produits
+// (« Changer de produit »), par nom exact ou par id.
+export async function selectProduct(page: Page, product: { name?: string; id?: string }): Promise<void> {
+  await page.locator('.products-menu-trigger').click()
+  const list = page.locator('.products-menu-list')
+  if (product.id) await list.locator(`button[data-product-id="${product.id}"]`).click()
+  else await list.getByRole('button', { name: product.name, exact: true }).click()
+}
