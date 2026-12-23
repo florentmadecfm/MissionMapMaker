@@ -2126,37 +2126,6 @@ button.activity-link:hover:not(:disabled) {
   padding-left: 1.2rem;
 }
 
-/* Onglet "Spécifications et VV" d'une mission (MissionSpecsPanel.tsx). */
-.mission-specs-header {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.75rem;
-  font-size: 0.85rem;
-  color: var(--color-text-muted);
-}
-
-.mission-specs-header p {
-  flex: 1;
-  margin: 0;
-  min-width: 260px;
-}
-
-.mission-specs-save {
-  font-size: 0.78rem;
-  color: var(--color-text-faint);
-}
-
-/* Le fieldset ne sert qu'à suspendre l'édition pendant une génération
-   (attribut disabled) : aucun cadre ni marge propre. */
-.mission-specs-body {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
 /* Liaison activité ↔ spécification depuis la carte SSS
    (SpecificationList.tsx), qui remplace la matrice de traçabilité. */
 .trace-coverage {
@@ -2871,10 +2840,42 @@ button.us-chip.chip-link:hover:not(:disabled) {
 
 /* « Changer de produit… » : action de navigation compacte, à côté du
    titre (le nom du produit, éditable) — elle ne le répète pas. */
-.products-select {
-  flex: none;
-  width: auto;
-  max-width: 240px;
+/* Menu burger des produits : changer de produit, en créer, supprimer. */
+.products-menu {
+  min-width: 240px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.products-menu-label {
+  padding: 0.35rem 0.6rem 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.products-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.products-menu-list button[aria-current='true'] {
+  font-weight: 600;
+}
+
+.products-menu-check {
+  display: inline-flex;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.products-menu hr {
+  margin: 0.3rem 0;
+  border: none;
+  border-top: 1px solid var(--color-border);
 }
 
 .products-header-spacer {
@@ -4066,12 +4067,6 @@ button.us-chip.chip-link:hover:not(:disabled) {
   transition: box-shadow 0.3s;
 }
 
-.mission-scenarios {
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--color-border);
-}
-
 /* CONOPS : une mission en tableau ou en diagramme (bouton radio). */
 .conops-map-or-table {
   margin: 0.5rem 0 1rem;
@@ -4546,6 +4541,37 @@ button.us-chip.chip-link:hover:not(:disabled) {
   flex: 1;
 }
 
+/* Éprouver : une objection consultée avec le scénario qu'elle vise —
+   l'objection en tête, puis le scénario (tableau et carte). */
+.eprouver-focus {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.eprouver-focus > .conops-challenge {
+  margin: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.eprouver-consult-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.eprouver-consult-head h3 {
+  margin: 0;
+}
+
+.eprouver-scenario-consult {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
 .sync-matrix-wrap {
   overflow-x: auto;
   margin-bottom: 1rem;
@@ -4694,6 +4720,56 @@ button.us-chip.chip-link:hover:not(:disabled) {
 
 .journey-workspace .process-diagram-page {
   height: max(560px, calc(100vh - 300px));
+}
+
+/* Carte de Cartographier : bascule Diagramme / Tableau et résumé de la
+   variante affichée, sur une ligne. */
+/* Espace d'une mission dans le parcours : Actuel / Cible et sauvegarde à
+   gauche, actions de la mission (Générer, ☰) à droite. */
+.journey-workspace-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.4rem;
+}
+
+.journey-workspace-bar .variant-toggle-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.journey-workspace-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.journey-workspace .nl-generate {
+  margin: 0.5rem 0 1rem;
+}
+
+.carto-view-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0.6rem 0;
+}
+
+.carto-view-bar .conops-view-switch {
+  margin: 0;
+}
+
+.carto-view-bar .journey-mission-summary {
+  margin: 0;
+}
+
+/* Comparaison Actuel / Cible affichée sur place, dans le parcours. */
+.journey-workspace .variant-comparison-screen {
+  height: max(640px, calc(100vh - 260px));
+  margin-top: 0.6rem;
 }
 
 /* Carte d'un scénario affichée sur place (Scénariser, Éprouver). */
@@ -4915,9 +4991,21 @@ button.us-chip.chip-link:hover:not(:disabled) {
 }
 
 .scenario-indicators {
+  /* Toutes les tuiles sur une seule ligne (demande utilisateur), quel que
+     soit leur nombre : colonnes égales qui se partagent la largeur. */
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+
+/* Écran étroit : la ligne ne tiendrait plus, les tuiles passent à deux
+   par ligne. */
+@media (max-width: 760px) {
+  .scenario-indicators {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .scenario-indicator {
@@ -4934,6 +5022,44 @@ button.us-chip.chip-link:hover:not(:disabled) {
 
 .scenario-indicator.ok {
   border-top-color: var(--color-success);
+}
+
+/* Tuile avec détail au survol (ce qui manque). */
+.scenario-indicator.has-more {
+  position: relative;
+  cursor: help;
+}
+
+.scenario-indicator-more {
+  display: none;
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 240px;
+  max-width: 380px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  font-size: 0.8rem;
+}
+
+.scenario-indicator.has-more:hover .scenario-indicator-more,
+.scenario-indicator.has-more:focus-visible .scenario-indicator-more {
+  display: block;
+}
+
+/* Dernières tuiles de la ligne : la bulle s'ouvre vers la gauche. */
+.scenario-indicator:nth-last-child(-n + 2) .scenario-indicator-more {
+  left: auto;
+  right: 0;
+}
+
+.scenario-indicator-more ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
 }
 
 .scenario-indicator-value {
@@ -5129,6 +5255,10 @@ button.us-chip.chip-link:hover:not(:disabled) {
   font-size: 0.92rem;
 }
 
+.consult-panel .consult-back {
+  font-size: 0.85rem;
+}
+
 .scenario-blocks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5147,11 +5277,13 @@ button.us-chip.chip-link:hover:not(:disabled) {
   box-shadow: var(--shadow-sm);
 }
 
-/* Identification, déroulé (tableau d'étapes) et besoins révélés en
-   pleine largeur ; point de décision et résultat côte à côte. */
+/* Identification, déroulé (tableau d'étapes), parcours sur la carte et
+   besoins révélés en pleine largeur ; point de décision et résultat côte
+   à côte. */
 .scenario-block:nth-child(1),
 .scenario-block:nth-child(2),
-.scenario-block:nth-child(5) {
+.scenario-block:nth-child(3),
+.scenario-block:nth-child(6) {
   grid-column: 1 / -1;
 }
 
@@ -5482,6 +5614,16 @@ button.us-chip.chip-link:hover:not(:disabled) {
   gap: 1rem;
 }
 
+/* Sélecteur « Mission » d'Exiger, au bout de la rangée de sous-onglets. */
+.spec-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .spec-excel-export {
   font-size: 0.85rem;
 }
@@ -5657,19 +5799,19 @@ button.us-chip.chip-link:hover:not(:disabled) {
   border-left-color: var(--color-primary);
 }
 
-.mission-breadcrumb {
-  margin-bottom: 0.4rem;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
-  cursor: pointer;
+/* Écran Mission (missions sans produit) : où la mission prendra sa
+   place. */
+.mission-unlinked-hint {
+  margin: 0.5rem 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--color-primary-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-bg);
+  font-size: 0.88rem;
 }
 
-.mission-breadcrumb:hover {
-  color: var(--color-primary);
-  text-decoration: underline;
+.mission-unlinked-hint button {
+  margin-left: 0.3rem;
 }
 
 /* Écran Mission : nom de la mission en titre, puis les onglets. */

@@ -12,13 +12,14 @@ import {
   uniqueName,
 } from './helpers.js'
 
-// Demande : "il faut intégrer les specs dans un nouvel onglet de mission".
-// Onglet "Spécifications et VV" d'une mission : seulement ce que trace sa
-// Cible (pas les exigences d'une autre mission du même produit), éditable,
-// enregistré dans le PRODUIT sans effacer ce que l'onglet ne montre pas ;
-// la matrice relie une activité de la mission à une exigence d'une autre
-// mission (lien enregistré sur la mission, par sa sauvegarde automatique).
-test('onglet de mission « Spécifications et VV » : vue restreinte à la Cible, éditable, enregistrée dans le produit', async ({ page }) => {
+// Convergence vers le parcours (demande utilisateur) : l'onglet
+// « Spécifications et VV » de l'ancien écran Mission devient le sélecteur
+// « Mission » d'Exiger. Même exigence qu'avant : seulement ce que trace la
+// Cible de la mission (pas les exigences d'une autre mission du même
+// produit), éditable, enregistré dans le PRODUIT sans effacer ce que le
+// périmètre ne montre pas ; une exigence d'une autre mission se reprend
+// et se relie à une activité (lien enregistré sur la mission).
+test('Exiger, périmètre d’une mission : vue restreinte à sa Cible, éditable, enregistrée dans le produit', async ({ page }) => {
   const product = await apiCreateProduct(uniqueName('e2e-produit-onglet-specs'))
   await apiSaveProduct({
     ...product,
@@ -70,18 +71,18 @@ test('onglet de mission « Spécifications et VV » : vue restreinte à la Cible
 
   try {
     await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Spécifications et VV' }).click()
-    const panel = page.locator('.mission-specs')
-    await expect(panel).toContainText('partagées avec ' + otherName)
+    await page.locator('.journey-nav button', { hasText: 'Exiger' }).click()
+    await page.getByLabel('Périmètre des exigences').selectOption({ label: missionName })
+    const panel = page.locator('.journey-step-body, .products-screen').first()
 
     // Seulement ce que trace la Cible de cette mission.
-    await expect(panel.locator('.tabs.subtabs button', { hasText: 'Spécifications (1)' })).toHaveClass(/active/)
+    await expect(panel.locator('.tabs.subtabs button', { hasText: /^Spécifications$/ })).toHaveClass(/active/)
     await expect(panel.locator('[data-trace-id="spec_m1"]')).toBeVisible()
     await expect(panel.locator('[data-trace-id="spec_m2"]')).toHaveCount(0)
     await expect(panel.locator('[data-trace-id="spec_m1"] .trace-links')).toContainText('Commander — Client')
     await expect(panel.getByRole('button', { name: /Proposer les SSS.*\(1\)/ })).toBeEnabled()
 
-    // Édition : texte de la SSS, puis une User Story ajoutée depuis l'onglet.
+    // Édition : texte de la SSS, puis une User Story ajoutée dans le périmètre.
     await panel.locator('[data-trace-id="spec_m1"] .spec-text').fill('Exigence révisée depuis la mission')
     await panel.locator('.tabs.subtabs button', { hasText: 'User Stories' }).click()
     await expect(panel.locator('.user-story-card')).toHaveCount(0)
@@ -91,7 +92,7 @@ test('onglet de mission « Spécifications et VV » : vue restreinte à la Cible
 
     let saved = await apiGetProduct(product.id)
     expect(saved.specifications.find((s: { id: string }) => s.id === 'spec_m1').text).toBe('Exigence révisée depuis la mission')
-    // Rien de ce que l'onglet ne montre n'a été perdu.
+    // Rien de ce que le périmètre ne montre n'a été perdu.
     expect(saved.specifications.map((s: { id: string }) => s.id)).toEqual(['spec_m1', 'spec_m2'])
     expect(saved.userStories.map((us: { title: string; specificationId: string }) => [us.title, us.specificationId])).toEqual([
       ['Story de l’autre mission', 'spec_m2'],
@@ -99,17 +100,16 @@ test('onglet de mission « Spécifications et VV » : vue restreinte à la Cible
     ])
     expect(saved.testScenarios.map((t: { id: string }) => t.id)).toEqual(['t_m1'])
 
-    // Reprendre l'exigence d'une autre mission (ce que permettait la
-    // matrice, retirée) puis la relier à « Payer » depuis sa carte : elle
-    // entre dans l'onglet, le lien est enregistré sur la mission.
-    await expect(panel.locator('.tabs.subtabs button', { hasText: 'Matrice' })).toHaveCount(0)
-    await panel.locator('.tabs.subtabs button', { hasText: 'Spécifications' }).click()
+    // Reprendre l'exigence d'une autre mission puis la relier à « Payer »
+    // depuis sa carte : elle entre dans le périmètre, le lien est
+    // enregistré sur la mission.
+    await panel.locator('.tabs.subtabs button', { hasText: /^Spécifications$/ }).click()
     await panel.getByLabel('Reprendre une spécification du produit').selectOption({ label: 'SSS-002 — Exigence d’une autre mission' })
     const otherCard = panel.locator('[data-trace-id="spec_m2"]')
     await expect(otherCard).toBeVisible()
     await otherCard.getByLabel('Relier une activité').selectOption({ label: `Payer — Client (${missionName})` })
     await expect(otherCard.locator('.trace-links')).toContainText('Payer — Client')
-    await expect(panel.locator('.tabs.subtabs button', { hasText: 'Spécifications (2)' })).toBeVisible()
+    await expect(panel.locator('.spec-card')).toHaveCount(2)
     await expect
       .poll(async () => (await apiGetProject(mission.id)).target.activities.find((a: { id: string }) => a.id === 'act2').traceLinks, {
         timeout: 5000,
@@ -128,7 +128,7 @@ test('onglet de mission « Spécifications et VV » : vue restreinte à la Cible
     await panel.getByRole('button', { name: /Proposer les SSS/ }).click()
     await expect(page.locator('.spec-pipeline-status')).toContainText("aucune clé API n'est configurée", { timeout: 10000 })
 
-    // Suppression d'une SSS depuis l'onglet : retirée du produit et des
+    // Suppression d'une SSS dans le périmètre : retirée du produit et des
     // liens de la mission.
     await panel.locator('[data-trace-id="spec_m1"]').getByRole('button', { name: 'supprimer', exact: true }).click()
     await page.waitForTimeout(1300)
@@ -147,7 +147,10 @@ test('onglet de mission « Spécifications et VV » : vue restreinte à la Cible
   }
 })
 
-test('onglet « Spécifications et VV » : explique quoi faire sans produit ou sans Cible', async ({ page }) => {
+// L'écran Mission ne sert plus qu'aux missions sans produit ; une mission
+// rattachée s'ouvre dans le parcours de son produit, avec ce que portait
+// l'écran Mission (Générer, menu ☰, Personas).
+test('écran Mission réservé aux missions sans produit ; une mission rattachée s’ouvre dans son parcours', async ({ page }) => {
   const unlinkedName = uniqueName('e2e-mission-sans-produit')
   const unlinked = await apiCreateProject(unlinkedName)
   const product = await apiCreateProduct(uniqueName('e2e-produit-sans-cible'))
@@ -157,13 +160,20 @@ test('onglet « Spécifications et VV » : explique quoi faire sans produit ou s
 
   try {
     await openMission(page, unlinkedName)
-    await page.getByRole('button', { name: 'Spécifications et VV' }).click()
-    await expect(page.locator('.editor')).toContainText("n'est rattachée à aucun produit")
+    await expect(page.locator('.tabs-bar')).toBeVisible()
+    await expect(page.locator('.mission-unlinked-hint')).toContainText('Mission sans produit')
+    await expect(page.locator('.tabs-bar .tabs button', { hasText: 'Spécifications et VV' })).toHaveCount(0)
 
     await openMission(page, noTargetName)
-    await page.getByRole('button', { name: 'Spécifications et VV' }).click()
-    await expect(page.locator('.editor')).toContainText("Seule la variante Cible est tracée")
-    await expect(page.locator('.editor').getByRole('button', { name: '+ Créer la cible' })).toBeVisible()
+    await expect(page.locator('.journey-nav button.active')).toContainText('Cartographier')
+    await expect(page.locator('.carto-mission-tabs [role="tab"][aria-selected="true"]')).toHaveText(noTargetName)
+    const workspace = page.locator('.journey-workspace')
+    await expect(workspace.getByRole('button', { name: '+ Créer la cible' })).toBeVisible()
+    // Mission vide : le panneau de génération (texte ou PDF) est ouvert ;
+    // menu ☰ (export / import Excel, historique) et Personas sont là.
+    await expect(workspace.locator('.nl-input')).toBeVisible()
+    await expect(workspace.locator('.header-menu-trigger')).toBeVisible()
+    await expect(page.locator('.journey-subnav [role="tab"]', { hasText: 'Personas' })).toBeVisible()
   } finally {
     await apiDeleteProject(unlinked.id)
     await apiDeleteProject(noTarget.id)

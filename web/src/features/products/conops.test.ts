@@ -698,11 +698,22 @@ describe('vue d’ensemble des scénarios (étape 3)', () => {
       missionsTotal: 1,
       activitiesTraversed: 2,
       activitiesTotal: 2,
+      activitiesUntraversed: [],
+      // Une mission avec Cible × 5 familles : seul le nominal est couvert
+      // (la panne est écartée).
+      kindCellsCovered: 1,
+      kindCellsTotal: 5,
+      kindCellsMissing: [`${mission.name} — Charge`, `${mission.name} — Exception`, `${mission.name} — Panne`, `${mission.name} — Maintenance`],
       complete: 1,
       needs: 1,
       needsWithSpec: 0,
     })
     const covered = { ...p, conops: { ...p.conops, scenarios: [nominal, { ...failure, status: undefined }] } } as Product
-    expect(scenarioIndicators(covered, [mission])).toMatchObject({ retained: 2, missionsCovered: 1, complete: 1 })
+    expect(scenarioIndicators(covered, [mission])).toMatchObject({ retained: 2, missionsCovered: 1, complete: 1, kindCellsCovered: 2 })
+    // Un nominal sans étape : les activités du produit restent à parcourir,
+    // nommées pour l'infobulle.
+    const empty = { ...p, conops: { ...p.conops, scenarios: [{ ...nominal, steps: [] }] } } as Product
+    expect(scenarioIndicators(empty, [mission]).activitiesUntraversed).toHaveLength(2)
+    expect(scenarioIndicators(empty, [mission]).activitiesUntraversed[0]).toMatch(new RegExp(`^${mission.name} › `))
   })
 })

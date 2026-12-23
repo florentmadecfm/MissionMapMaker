@@ -12,7 +12,7 @@ import { exportSpecsToExcel } from './exportSpecs'
 import { RobotFrameworkExport } from './RobotFrameworkExport'
 import { activityLabel, rowsBySpecOf, SpecificationList } from './SpecificationList'
 import { TestScenariosPanel } from './TestScenariosPanel'
-import { userStoriesCountLabel, userStoriesCountTitle } from './traceability'
+import { mergeScoped, userStoriesCountLabel, userStoriesCountTitle } from './traceability'
 import { type SubTab, useTraceFocus } from './useTraceFocus'
 import { UserStoriesPanel } from './UserStoriesPanel'
 
@@ -113,6 +113,12 @@ export function ProductSpecVVPanel({
   const generation = useSpecGeneration()
   const generating = generation.runningProductId !== null
   const [exportError, setExportError] = useState<string | null>(null)
+  // Périmètre : tout le produit, ou une mission (ce que trace sa Cible) —
+  // remplace l'onglet « Spécifications et VV » de l'ancien écran Mission.
+  const [scopeMissionId, setScopeMissionId] = useState('')
+  // SSS ajoutées à la main pendant un filtrage : pas encore tracées, elles
+  // resteraient sinon invisibles dans le périmètre.
+  const [addedSpecIds, setAddedSpecIds] = useState<string[]>([])
 
   // Versions toujours à jour du produit et des missions chargées, lues à
   // la FIN d'une génération (plusieurs appels LLM, jusqu'à quelques
@@ -147,6 +153,28 @@ export function ProductSpecVVPanel({
       .finally(() => setLoadingMissions(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedMissionIds, demoMissionProjects])
+
+  // Une mission liée enregistrée ailleurs (sa carte modifiée dans
+  // Cartographier, liens posés par une génération) : relue sans bandeau de
+  // chargement, pour que les liens et le périmètre « Mission » restent à
+  // jour sans quitter l'étape.
+  const linkedMissionsVersion = linkedMissions
+    .map((m) => `${m.id}@${m.updatedAt}`)
+    .sort()
+    .join(',')
+  const firstVersion = useRef(linkedMissionsVersion)
+  useEffect(() => {
+    if (demoMissionProjects || firstVersion.current === linkedMissionsVersion) return
+    firstVersion.current = linkedMissionsVersion
+    const ids = linkedMissions.map((m) => m.id)
+    if (ids.length === 0) return
+    Promise.all(ids.map((id) => api.getProject(id)))
+      .then(setMissionProjects)
+      .catch(() => {
+        // Relecture opportuniste : l'état chargé reste affiché.
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedMissionsVersion, demoMissionProjects])
 
   // Activités CIBLE de toutes les missions liées, aplaties en une seule
   // liste avec de quoi retrouver leur mission/acteur d'origine — une
@@ -336,6 +364,7 @@ export function ProductSpecVVPanel({
       priority: 'must',
     }
     onChange({ ...product, specifications: [...product.specifications, spec] })
+    if (scopeMissionId) setAddedSpecIds((ids) => [...ids, spec.id])
   }
 
   function updateSpec(id: string, patch: Partial<Specification>) {
@@ -423,6 +452,34 @@ export function ProductSpecVVPanel({
         setMutationError(String(e))
         setMissionProjects((prev) => prev.map((p) => (p.id === missionId ? mp : p)))
       })
+  }
+
+  // Périmètre des listes et des exports (Excel, Robot Framework).
+  const scopeMission = linkedMissions.find((m) => m.id === scopeMissionId)
+  const scopeSpecIds = scopeMission
+    ? new Set(
+        product.specifications
+          .filter((sp) => addedSpecIds.includes(sp.id) || (rowsBySpec.get(sp.id) ?? []).some((r) => r.missionId === scopeMission.id))
+          .map((sp) => sp.id),
+      )
+    : null
+  const scoped = scopeSpecIds
+    ? {
+        specifications: product.specifications.filter((sp) => scopeSpecIds.has(sp.id)),
+        userStories: product.userStories.filter((us) => scopeSpecIds.has(us.specificationId)),
+        testScenarios: product.testScenarios.filter((t) => scopeSpecIds.has(t.specificationId)),
+      }
+    : { specifications: product.specifications, userStories: product.userStories, testScenarios: product.testScenarios }
+  // Modification faite dans le périmètre : fusionnée dans les listes
+  // complètes du produit (rien n'est perdu hors périmètre).
+  const mergeInScope = (patch: Partial<Pick<Product, 'specifications' | 'userStories' | 'testScenarios'>>) => {
+    const latest = productRef.current
+    const next = { ...latest }
+    if (patch.specifications)
+      next.specifications = scopeSpecIds ? mergeScoped(latest.specifications, scoped.specifications, patch.specifications) : patch.specifications
+    if (patch.userStories) next.userStories = scopeSpecIds ? mergeScoped(latest.userStories, scoped.userStories, patch.userStories) : patch.userStories
+    if (patch.testScenarios) next.testScenarios = scopeSpecIds ? mergeScoped(latest.testScenarios, scoped.testScenarios, patch.testScenarios) : patch.testScenarios
+    onChange(next)
   }
 
   const approvedCount = product.specifications.filter((sp) => sp.status === 'approved').length
@@ -546,23 +603,44 @@ export function ProductSpecVVPanel({
         <button
           type="button"
           className={pane === null && subTab === 'stories' ? 'active' : ''}
-          title={userStoriesCountTitle(product.userStories)}
+          title={userStoriesCountTitle(scoped.userStories)}
           onClick={() => showTab('stories')}
         >
-          User Stories{userStoriesCountLabel(product.userStories)}
+          User Stories{userStoriesCountLabel(scoped.userStories)}
         </button>
         <button type="button" className={pane === null && subTab === 'tests' ? 'active' : ''} onClick={() => showTab('tests')}>
-          Tests V&V{product.testScenarios.length > 0 ? ` (${product.testScenarios.length})` : ''}
+          Tests V&V{scoped.testScenarios.length > 0 ? ` (${scoped.testScenarios.length})` : ''}
         </button>
         <button type="button" className={pane === 'export' ? 'active' : ''} onClick={() => setPane('export')}>
           Export et Robot Framework
         </button>
+        {linkedMissions.length > 0 && pane !== 'needs' && (
+          <label className="spec-scope">
+            Mission
+            <select
+              aria-label="Périmètre des exigences"
+              value={scopeMissionId}
+              onChange={(e) => {
+                setScopeMissionId(e.target.value)
+                setAddedSpecIds([])
+              }}
+            >
+              <option value="">toutes (produit)</option>
+              {linkedMissions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </nav>
 
       {pane === 'needs' && needs}
 
       {pane === 'export' && (
         <section className="spec-export-pane">
+
           {/* Export de TOUTES les exigences du produit : cumul des missions
               rattachées (demande utilisateur), avec pour chacune ses missions
               et activités d'origine. */}
@@ -574,29 +652,31 @@ export function ProductSpecVVPanel({
                 onClick={() => {
                   setExportError(null)
                   exportSpecsToExcel({
-                    title: `Spécifications - ${product.name}`,
-                    scope: `Produit « ${product.name} » — cumul des missions rattachées${linkedMissions.length > 0 ? ` : ${linkedMissions.map((m) => m.name).join(', ')}` : ''}`,
-                    specifications: product.specifications,
-                    userStories: product.userStories,
-                    testScenarios: product.testScenarios,
+                    title: `Spécifications - ${scopeMission ? scopeMission.name : product.name}`,
+                    scope: scopeMission
+                      ? `Mission « ${scopeMission.name} » (Cible) — produit « ${product.name} »`
+                      : `Produit « ${product.name} » — cumul des missions rattachées${linkedMissions.length > 0 ? ` : ${linkedMissions.map((m) => m.name).join(', ')}` : ''}`,
+                    ...scoped,
                     rowsBySpec,
                     versions: product.versions,
                   }).catch((e) => setExportError(String(e)))
                 }}
-                disabled={product.specifications.length === 0}
+                disabled={scoped.specifications.length === 0}
               >
                 Exporter les spécifications (Excel)
               </button>
             </div>
             <p className="robot-export-hint">
-              Toutes les exigences du produit (cumul des missions rattachées), avec leurs User Stories, leurs tests et
-              les activités d’origine.
+              {scopeMission
+                ? `Les exigences que trace la Cible de « ${scopeMission.name} » (sélecteur Mission), avec leurs User Stories, leurs tests et les activités d’origine.`
+                : 'Toutes les exigences du produit (cumul des missions rattachées), avec leurs User Stories, leurs tests et les activités d’origine.'}
             </p>
             {exportError && <span className="error">{exportError}</span>}
           </section>
           <RobotFrameworkExport
             product={product}
             onChangeDir={(robotFrameworkDir) => onChange({ ...product, robotFrameworkDir })}
+            missionScope={scopeSpecIds && scopeMission ? { specIds: [...scopeSpecIds], missionName: scopeMission.name } : undefined}
             disabled={demoMissionProjects !== undefined}
           />
         </section>
@@ -627,7 +707,7 @@ export function ProductSpecVVPanel({
           )}
 
           <SpecificationList
-            specifications={product.specifications}
+            specifications={scoped.specifications}
             allSpecifications={product.specifications}
             userStories={product.userStories}
             testScenarios={product.testScenarios}
@@ -643,17 +723,43 @@ export function ProductSpecVVPanel({
               demoMissionProjects ? undefined : (row, specId) => handleToggleTraceLink(row.missionId, row.activity.id, specId)
             }
           />
+          {/* Périmètre d'une mission : reprendre une exigence déjà rédigée
+              pour une autre mission du produit ; elle apparaît ici, il reste
+              à la relier à une activité depuis sa carte. */}
+          {scopeSpecIds && product.specifications.some((sp) => !scopeSpecIds.has(sp.id)) && (
+            <div className="item-add">
+              <select
+                aria-label="Reprendre une spécification du produit"
+                value=""
+                onChange={(e) => {
+                  const id = e.target.value
+                  if (!id) return
+                  setAddedSpecIds((prev) => [...prev, id])
+                  navigate('specifications', id)
+                }}
+              >
+                <option value="">Reprendre une spécification du produit (autre mission)…</option>
+                {product.specifications
+                  .filter((sp) => !scopeSpecIds.has(sp.id))
+                  .map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.code} — {sp.text.length > 90 ? `${sp.text.slice(0, 90)}…` : sp.text}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
         </section>
       )}
 
       {pane === null && subTab === 'stories' && (
         <UserStoriesPanel
-          specifications={product.specifications}
-          userStories={product.userStories}
-          testScenarios={product.testScenarios}
+          specifications={scoped.specifications}
+          userStories={scoped.userStories}
+          testScenarios={scoped.testScenarios}
           activitiesBySpec={activitiesBySpec}
           tracedByLabels={new Map([...rowsBySpec].map(([specId, rows]) => [specId, rows.map(activityLabel)]))}
-          onChange={(patch) => onChange({ ...productRef.current, ...patch })}
+          onChange={mergeInScope}
           onNavigate={navigate}
           productId={product.id}
           generationLabel={`Produit « ${product.name} »`}
@@ -662,10 +768,10 @@ export function ProductSpecVVPanel({
 
       {pane === null && subTab === 'tests' && (
         <TestScenariosPanel
-          specifications={product.specifications}
-          userStories={product.userStories}
-          testScenarios={product.testScenarios}
-          onTestScenariosChange={(testScenarios) => onChange({ ...productRef.current, testScenarios })}
+          specifications={scoped.specifications}
+          userStories={scoped.userStories}
+          testScenarios={scoped.testScenarios}
+          onTestScenariosChange={(testScenarios) => mergeInScope({ testScenarios })}
           onNavigate={navigate}
           productId={product.id}
           generationLabel={`Produit « ${product.name} »`}

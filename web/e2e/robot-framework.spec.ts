@@ -3,18 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
-import {
-  apiCreateProduct,
-  apiCreateProject,
-  apiDeleteProduct,
-  apiDeleteProject,
-  apiGetProduct,
-  apiSaveProduct,
-  apiSaveProject,
-  gotoHome,
-  openMission,
-  uniqueName,
-} from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiSaveProduct, apiSaveProject, gotoHome, uniqueName, selectProduct } from './helpers.js'
 
 // Demande utilisateur : « il faut pouvoir exporter les tests au format
 // Robot Framework et avoir un connecteur pour les importer directement
@@ -62,7 +51,7 @@ test('export Robot Framework (archive) et envoi direct dans le dossier du projet
   try {
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await page.locator('.tabs.subtabs button', { hasText: 'Export et Robot Framework' }).click()
     const panel = page.locator('.robot-export')
@@ -107,11 +96,11 @@ test('export Robot Framework (archive) et envoi direct dans le dossier du projet
     )
     writeFileSync(resourcePath, implemented)
 
-    // 5. Onglet de la mission : archive restreinte à sa Cible ; l'envoi
-    //    (tout le produit) ne réécrit rien qui n'a pas changé.
-    await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Spécifications et VV' }).click()
-    const missionPanel = page.locator('.mission-specs .robot-export')
+    // 5. Périmètre « mission » (sélecteur Mission d'Exiger) : archive
+    //    restreinte à sa Cible ; l'envoi (tout le produit) ne réécrit rien
+    //    qui n'a pas changé.
+    await page.getByLabel('Périmètre des exigences').selectOption({ label: missionName })
+    const missionPanel = page.locator('.robot-export')
     await expect(missionPanel).toContainText(`l’envoi, ceux de tout le produit, dans ${robotDir}`)
     download = page.waitForEvent('download')
     await missionPanel.getByRole('button', { name: 'Exporter les tests (Robot Framework)' }).click()

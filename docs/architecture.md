@@ -284,9 +284,11 @@ produits sous chaque étape (pas de branches : une seule lecture, de
 gauche à droite).
 
 En-tête commun du parcours, sur une ligne : le nom du produit en titre
-(éditable, `.product-name-input`), « Changer de produit… »
-(`.products-select`, sélecteur compact qui ne répète pas le nom affiché),
-« + Nouveau produit » et le menu « ⋯ » (Supprimer le produit…). Sous le
+(éditable, `.product-name-input`) et un seul menu burger
+(`.products-menu-trigger`) qui regroupe les actions sur les produits :
+« Changer de produit » (liste, produit courant coché), « + Nouveau
+produit » et « Supprimer le produit… ». Sans aucun produit, l'écran
+propose directement « + Nouveau produit ». Sous le
 parcours, la question de l'étape tient sur une ligne discrète
 (`StepIntro`).
 
@@ -315,11 +317,15 @@ pipeline SSS et des tags Robot Framework, mais reste listée en annexe B
 « Options écartées ». L'étape 3 se lit en deux temps
 (`ConopsScenarios.tsx`) : une **vue d'ensemble** — indicateurs
 (`scenarioIndicators` : scénarios retenus, missions couvertes, activités
-du produit parcourues, fiches complètes, besoins révélés), couverture
-mission × famille (`scenarioCoverage`, case orangée = à couvrir), tableau
-des scénarios, options écartées — puis la **page d'un scénario** (fiche en
-blocs, tableau d'étapes à en-têtes ; exigences et tests liés, carte et
-lecture pas à pas dans le menu « Consulter »). La proposition IA vise
+du produit parcourues — les non parcourues au survol —, cas couverts —
+au moins un scénario par famille et par mission, les cases vides au
+survol —, fiches complètes, besoins révélés), couverture mission ×
+famille (`scenarioCoverage`, case orangée = à couvrir), tableau des
+scénarios, options écartées — puis la **page d'un scénario** (fiche en
+blocs, tableau d'étapes à en-têtes, et sous lui le **parcours sur la
+carte**, toujours visible et à jour pendant la saisie ; exigences et
+tests liés et lecture pas à pas dans le menu « Consulter », chaque
+panneau ayant un « ← Retour à la fiche du scénario »). La proposition IA vise
 l'ensemble ou une case mission × famille (contexte `focus`), avec les
 hypothèses du cadrage.
 
@@ -329,9 +335,12 @@ personnalisable `conopsReview`/`conopsReviewContext`, outil
 `challenge_conops`) ; chaque objection (`ProductConops.challenges`, codes
 OBJ-001…, catégories panne / situation non couverte / hypothèse fragile /
 point de décision / désynchronisation) se tranche : retenue, acceptée
-comme risque (reprise au §8) ou écartée, avec sa raison. « Traiter par un
-scénario » crée le scénario à rédiger (`scenarioFromChallenge`) et retient
-l'objection. Pas de matrice de synchronisation : retirée car les mission
+comme risque (reprise au §8) ou écartée, avec sa raison. « Créer un
+nouveau scénario » crée le scénario à rédiger (`scenarioFromChallenge`) et
+retient l'objection ; « Écarter l'objection » la classe écartée. Une
+objection qui vise un scénario (SCN-… dans sa cible) se consulte avec lui
+(« Consulter SCN-… ») : l'objection en tête, modifiable, puis le scénario
+en tableau et sur la carte, avec « Modifier ce scénario — étape 3 ». Pas de matrice de synchronisation : retirée car les mission
 maps sont déjà des couloirs acteurs × phases ; l'activité non parcourue
 se lit dans l'indicateur de l'étape 3 et sur la carte du scénario, les
 décisions par acteur au §3.
@@ -359,7 +368,9 @@ approuvées, User Stories, tests, exigences testées k/n, besoins à
 traduire), puis des sous-onglets — « Besoins → exigences (n) »,
 Spécifications, User Stories, Tests V&V et « Export et Robot Framework »
 (export Excel et dossier Robot Framework, rangés hors du chemin courant :
-on y vient une fois les exigences écrites). Le volet Besoins et le volet
+on y vient une fois les exigences écrites) ; au bout de la rangée, le
+sélecteur « Mission » restreint listes et exports à une mission. Le volet
+Besoins et le volet
 Export sont propres à l'étape (`pane` dans `ProductSpecVVPanel`) et se
 referment quand la visite guidée ou un lien de traçabilité impose un
 sous-onglet. « Besoins révélés par les scénarios »
@@ -376,25 +387,48 @@ sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission
 liée affiche « ‹ Parcours CONOPS du produit » pour y revenir.
 
 **On reste dans le parcours** : l'étape Cartographier a un onglet par
-mission et, dans chacune, les sous-onglets « Carte / Diagramme /
-Édition ». Carte = lecture, État actuel ou Cible dans le même espace par
-un bouton (tableau ou diagramme) ; rattacher / délier des missions se fait
-dans le panneau repliable « Gérer les missions rattachées ». Diagramme et
+mission et, dans chacune, les sous-onglets « Carte / Édition ». La Carte
+fusionne l'ancienne carte en lecture et le diagramme : le diagramme
+éditable de la mission, Actuel ou Cible par la même barre que l'écran
+Mission (`variantRow`), avec une bascule Diagramme / Tableau (choix
+mémorisé, partagé avec le CONOPS ; tableau calculé sur la mission en
+cours d'édition : `currentMapTable` / `targetMapTable`). « Comparer »
+affiche la comparaison Actuel / Cible sur place (`journeyCompare`), sans
+quitter le parcours. Rattacher / délier des missions se fait dans le
+panneau repliable « Gérer les missions rattachées ». Carte et
 Édition sont
 l'espace de travail de la mission, fourni par le shell
 (`MissionWorkspace` : `loadMissionInJourney` + `renderMissionWorkspace`,
 même état que l'écran Mission — variante, sauvegarde automatique) et rendu
 dans l'étape ; ses renvois (« Ouvrir dans le CONOPS », puce SSS) changent
-d'étape dans le parcours même. En Scénariser (« Consulter › Parcours sur
-la carte ») et en Éprouver (« Voir sur la carte »), le parcours du
+d'étape dans le parcours même. En Scénariser (page du scénario) et en
+Éprouver (« Voir sur la carte », objection consultée), le parcours du
 scénario s'affiche sur la carte Cible, sur place (`ScenarioMapFigure`,
-lecture seule) ; dans l'onglet Édition d'une mission, il ouvre toujours le
-diagramme de la mission.
+lecture seule) ; dans l'onglet Édition d'une mission, « Consulter › Voir
+sur le diagramme de la mission » ouvre le diagramme de la mission.
 
-**Écran Mission** (hors parcours) : le nom de la mission en titre — seul
-champ de renommage de l'écran (l'Édition ne le répète pas : `showName`
-de `ProjectEditor` ; il reste dans l'Édition du parcours, sans titre) —,
-puis les onglets Édition, Diagramme, Vue par persona, Spécifications et VV
+**Convergence vers le parcours** : une mission rattachée à un produit
+s'ouvre toujours dans le parcours de son produit (barre latérale, liens
+« activité » d'Exiger, « Ouvrir cette mission » de l'écran Personas :
+`openMissionInJourney` → Cartographier, onglet de la mission, sous-onglet
+Carte, Édition ou Personas ; `initialCarto` côté `ProductsScreen`). Un
+filet de sécurité renvoie au parcours si l'écran Mission se retrouve sur
+une mission rattachée. L'espace de la mission y porte ce que portait
+l'écran Mission : « Générer (langage naturel) » (texte ou PDF, ouvert
+d'office pour une mission vide), le menu ☰ (export / import Excel,
+historique des versions), Comparer, et le sous-onglet Personas
+(`ActorView`). L'onglet « Spécifications et VV » de la mission et la
+section scénarios de son Édition ont disparu : Exiger a un sélecteur
+« Mission » (listes et exports restreints à ce que trace la Cible de la
+mission, modifications fusionnées dans le produit par `mergeScoped`,
+« Reprendre une spécification du produit »), et les scénarios se
+modifient à l'étape 3.
+
+**Écran Mission** (missions sans produit, et visite guidée) : le nom de la
+mission en titre — seul champ de renommage de l'écran (l'Édition ne le
+répète pas : `showName` de `ProjectEditor` ; il reste dans l'Édition du
+parcours, sans titre) —, un bandeau qui invite à la rattacher à un
+produit, puis les onglets Édition, Diagramme, Vue par persona
 (Édition avant Diagramme : demande utilisateur antérieure, conservée).
 « Générer (langage naturel) » n'est plus un onglet mais une action, à
 droite des onglets : elle ouvre le panneau de génération (texte ou PDF,

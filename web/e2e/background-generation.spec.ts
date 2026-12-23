@@ -1,19 +1,7 @@
 import ExcelJS from 'exceljs'
 import { expect, test } from '@playwright/test'
 import { apiClearLlm, apiConfigureLlm, startFakeLlm } from './fakeLlm.js'
-import {
-  apiCreateProduct,
-  apiCreateProject,
-  apiDeleteProduct,
-  apiDeleteProject,
-  apiGetProduct,
-  apiGetProject,
-  apiSaveProduct,
-  apiSaveProject,
-  gotoHome,
-  openMission,
-  uniqueName,
-} from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiGetProject, apiSaveProduct, apiSaveProject, gotoHome, missionSubTab, uniqueName, selectProduct } from './helpers.js'
 
 // Demandes utilisateur couvertes ici :
 // - « quand on lance la génération des specs, même si on change d'onglet
@@ -99,16 +87,17 @@ test('une génération lancée depuis le produit continue quand on change de vue
   try {
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await page.getByRole('button', { name: /Proposer les SSS/ }).click()
     const banner = page.locator('.spec-pipeline-status')
     await expect(banner).toHaveAttribute('data-kind', 'running')
 
-    // On quitte l'écran Produits pendant la génération : mission, puis
-    // onglet Diagramme. Le bandeau (global) suit la progression.
+    // On quitte l'étape pendant la génération : la mission (rattachée)
+    // s'ouvre dans le parcours, sur sa Carte. Le bandeau (global) suit la
+    // progression.
     await page.locator('.project-list button', { hasText: missionName }).click()
-    await page.getByRole('button', { name: 'Diagramme', exact: true }).click()
+    await expect(page.locator('.journey-workspace')).toBeVisible()
     await expect(banner).toHaveAttribute('data-kind', 'running')
     await expect(banner).toHaveAttribute('data-kind', 'done', { timeout: 30000 })
     await expect(banner).toContainText('2 SSS proposées')
@@ -134,10 +123,11 @@ test('une génération lancée depuis le produit continue quand on change de vue
   }
 })
 
-test('une génération de User Stories lancée depuis l’onglet de mission continue quand on change d’onglet', async ({ page }) => {
+test('une génération de User Stories lancée depuis Exiger continue quand on change d’étape', async ({ page }) => {
   const llm = await startFakeLlm(handler, { delayMs: 700 })
   await apiConfigureLlm(llm.url)
-  const product = await apiCreateProduct(uniqueName('e2e-produit-fond-us'))
+  const productName = uniqueName('e2e-produit-fond-us')
+  const product = await apiCreateProduct(productName)
   await apiSaveProduct({
     ...product,
     specifications: [{ id: 's1', code: 'SSS-001', type: 'StakeholderNeed', text: 'Commander depuis la table.', status: 'draft', priority: 'must' }],
@@ -153,23 +143,29 @@ test('une génération de User Stories lancée depuis l’onglet de mission cont
   })
 
   try {
-    await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Spécifications et VV' }).click()
-    const panel = page.locator('.mission-specs')
-    await panel.locator('.tabs.subtabs button', { hasText: 'User Stories' }).click()
-    await panel.getByRole('button', { name: /Générer les User Stories/ }).click()
+    // L'onglet « Spécifications et VV » de la mission n'existe plus : les
+    // User Stories se génèrent à l'étape Exiger du produit.
+    await gotoHome(page)
+    await page.locator('.sidebar-products').click()
+    await selectProduct(page, { name: productName })
+    const step = (label: string) => page.locator('.journey-nav button', { hasText: label }).click()
+    await step('Exiger')
+    await page.locator('.tabs.subtabs button', { hasText: 'User Stories' }).click()
+    await page.getByRole('button', { name: /Générer les User Stories/ }).click()
     const banner = page.locator('.spec-pipeline-status')
     await expect(banner).toHaveAttribute('data-kind', 'running')
 
-    await page.getByRole('button', { name: 'Édition' }).click()
+    // Changement d'étape (et de mission) pendant la génération.
+    await step('Cartographier')
+    await missionSubTab(page, 'Édition')
     await expect(banner).toHaveAttribute('data-kind', 'done', { timeout: 30000 })
     const saved = await apiGetProduct(product.id)
     expect(saved.userStories.map((us: { code: string }) => us.code)).toEqual(['US-001'])
     expect(saved.testScenarios.length).toBeGreaterThan(0)
 
-    await page.getByRole('button', { name: 'Spécifications et VV' }).click()
-    await panel.locator('.tabs.subtabs button', { hasText: 'User Stories (1 · 1 SSS)' }).click()
-    await expect(panel.locator('.user-story-card')).toHaveCount(1)
+    await step('Exiger')
+    await page.locator('.tabs.subtabs button', { hasText: 'User Stories (1 · 1 SSS)' }).click()
+    await expect(page.locator('.user-story-card')).toHaveCount(1)
   } finally {
     await apiClearLlm()
     await llm.close()
@@ -184,7 +180,7 @@ async function readWorkbook(path: string) {
   return wb
 }
 
-test('export Excel des spécifications : cumul des missions côté produit, restreint côté mission', async ({ page }) => {
+test('export Excel des spécifications : cumul des missions, ou restreint à une mission (périmètre)', async ({ page }) => {
   const productName = uniqueName('e2e-produit-export')
   const product = await apiCreateProduct(productName)
   await apiSaveProduct({
@@ -212,7 +208,7 @@ test('export Excel des spécifications : cumul des missions côté produit, rest
     // Produit : les SSS des deux missions.
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await page.locator('.tabs.subtabs button', { hasText: 'Export et Robot Framework' }).click()
     let download = page.waitForEvent('download')
@@ -222,11 +218,10 @@ test('export Excel des spécifications : cumul des missions côté produit, rest
     expect(wb.getWorksheet('SSS')!.rowCount).toBe(3)
     expect(String(wb.getWorksheet('User Stories Gherkin')!.getRow(2).getCell(8).value)).toContain('Fonctionnalité: US-001 — Commander')
 
-    // Mission : seulement ce que trace sa Cible.
-    await openMission(page, m1Name)
-    await page.getByRole('button', { name: 'Spécifications et VV' }).click()
+    // Sélecteur « Mission » d'Exiger : seulement ce que trace sa Cible.
+    await page.getByLabel('Périmètre des exigences').selectOption({ label: m1Name })
     download = page.waitForEvent('download')
-    await page.locator('.mission-specs').getByRole('button', { name: 'Exporter les spécifications (Excel)' }).click()
+    await page.getByRole('button', { name: 'Exporter les spécifications (Excel)' }).click()
     wb = await readWorkbook((await (await download).path())!)
     const sss = wb.getWorksheet('SSS')!
     expect(sss.rowCount).toBe(2)

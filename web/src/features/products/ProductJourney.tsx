@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { Product, Project } from '../../api/types'
 import type { OpenProductItem } from './traceability'
 import { ConopsMapOrTable, ConopsTable } from './ConopsMapOrTable'
-import type { ConopsDocument } from './conops'
+import { currentMapTable, targetMapTable, type ConopsDocument } from './conops'
 import { JOURNEY_STEPS, stepDef, type JourneyStep, type StepStatus } from './journey'
 import { versionState } from './productVersions'
 
@@ -150,7 +150,7 @@ export function StepFooter({ step, onSelect }: { step: JourneyStep; onSelect: (s
 // sauvegarde automatique), rendus DANS le parcours — demande utilisateur :
 // Édition et Diagramme en sous-menus de « Cartographier » plutôt qu'un
 // bouton qui fait quitter le parcours.
-export type MissionWorkspaceMode = 'diagram' | 'edition'
+export type MissionWorkspaceMode = 'diagram' | 'edition' | 'personas'
 
 export interface MissionWorkspace {
   // Mission actuellement chargée dans l'espace de travail.
@@ -168,9 +168,12 @@ export interface MissionWorkspace {
 // bouton) et la MODIFIER (Diagramme, Édition : l'espace de travail de la
 // mission, fourni par le shell) sans quitter le parcours. Rattacher ou
 // délier des missions se fait dans un panneau repliable.
-export type CartoMode = 'map' | MissionWorkspaceMode
+// Carte et Diagramme fusionnés (demande utilisateur) : « Carte » est le
+// diagramme éditable de la mission, avec une vue Tableau ; Édition reste
+// le formulaire complet.
+export type CartoMode = 'map' | 'edition' | 'personas'
 
-const CARTO_LABEL: Record<CartoMode, string> = { map: 'Carte', diagram: 'Diagramme', edition: 'Édition' }
+const CARTO_LABEL: Record<CartoMode, string> = { map: 'Carte', edition: 'Édition', personas: 'Personas' }
 
 export function CartographierStep({
   product,
@@ -200,7 +203,7 @@ export function CartographierStep({
   manage: ReactNode
 }) {
   const mission = missions?.find((m) => m.id === selectedId) ?? null
-  const modes: CartoMode[] = workspace === undefined ? ['map'] : ['map', 'diagram', 'edition']
+  const modes: CartoMode[] = workspace === undefined ? ['map'] : ['map', 'edition', 'personas']
   return (
     <div className="journey-step-body carto">
       <div className="carto-missions-bar">
@@ -237,7 +240,7 @@ export function CartographierStep({
               ))}
             </div>
           </div>
-          {mode === 'map' ? (
+          {workspace === undefined ? (
             mission ? (
               <MissionMapView key={mission.id} product={product} mission={mission} doc={doc} />
             ) : (
@@ -252,9 +255,35 @@ export function CartographierStep({
   )
 }
 
-// Carte d'une mission en lecture : Actuel ou Cible dans le même espace
-// (bouton), avec le résumé de la variante affichée, en diagramme ou en
-// tableau (choix mémorisé, voir ConopsMapOrTable).
+// Résumé de la variante affichée d'une mission (Carte de Cartographier).
+export function missionMapSummary(product: Product, mission: Project, shown: 'current' | 'target'): string {
+  const t = mission.target
+  const counts = { version: 0, out: 0, unset: 0 }
+  for (const a of t?.activities ?? []) {
+    const kind = versionState(a, product.versions).kind
+    counts[kind === 'version' ? 'version' : kind === 'out' ? 'out' : 'unset']++
+  }
+  const irritants = mission.activities.reduce((n, a) => n + a.painPoints.length, 0)
+  return shown === 'target' && t
+    ? `${t.activities.length} activité(s) — ${counts.version} dans une version du produit, ${counts.out} hors produit, ${counts.unset} à préciser.`
+    : `${mission.activities.length} activité(s), ${irritants} irritant(s) relevé(s).${t ? '' : ' Pas encore de Cible : « + Créer la cible ».'}`
+}
+
+// Vue Tableau de la Carte : le tableau de la variante affichée, calculé sur
+// la mission en cours d'édition (toujours à jour).
+export function MissionMapTable({ product, mission, variant }: { product: Product; mission: Project; variant: 'current' | 'target' }) {
+  const table = variant === 'target' && mission.target ? targetMapTable(product, mission.name, mission.target) : currentMapTable(mission)
+  return table.rows.length > 0 ? (
+    <ConopsTable headers={table.headers} rows={table.rows} />
+  ) : (
+    <p className="conops-missing">Aucune activité pour l'instant.</p>
+  )
+}
+
+// Carte d'une mission en lecture (visite guidée, sans espace de travail) :
+// Actuel ou Cible dans le même espace (bouton), avec le résumé de la
+// variante affichée, en diagramme ou en tableau (choix mémorisé, voir
+// ConopsMapOrTable).
 function MissionMapView({ product, mission, doc }: { product: Product; mission: Project; doc: ConopsDocument | null }) {
   const t = mission.target
   const [variant, setVariant] = useState<'current' | 'target'>(t ? 'target' : 'current')
@@ -262,12 +291,6 @@ function MissionMapView({ product, mission, doc }: { product: Product; mission: 
   const block = (doc?.sections ?? [])
     .flatMap((s) => s.blocks)
     .find((b) => b.kind === 'mapOrTable' && b.missionId === mission.id && b.variant === shown)
-  const counts = { version: 0, out: 0, unset: 0 }
-  for (const a of t?.activities ?? []) {
-    const kind = versionState(a, product.versions).kind
-    counts[kind === 'version' ? 'version' : kind === 'out' ? 'out' : 'unset']++
-  }
-  const irritants = mission.activities.reduce((n, a) => n + a.painPoints.length, 0)
   return (
     <div className="carto-map">
       <div className="carto-map-head">
@@ -281,17 +304,13 @@ function MissionMapView({ product, mission, doc }: { product: Product; mission: 
             aria-checked={shown === 'target'}
             className={shown === 'target' ? 'active' : ''}
             disabled={!t}
-            title={t ? undefined : 'Pas encore de Cible : créez-la dans Diagramme'}
+            title={t ? undefined : 'Pas encore de Cible'}
             onClick={() => setVariant('target')}
           >
             Avec le produit (Cible)
           </button>
         </div>
-        <p className="journey-mission-summary">
-          {shown === 'target'
-            ? `${t!.activities.length} activité(s) — ${counts.version} dans une version du produit, ${counts.out} hors produit, ${counts.unset} à préciser.`
-            : `${mission.activities.length} activité(s), ${irritants} irritant(s) relevé(s).${t ? '' : ' Pas encore de Cible : créez-la dans Diagramme.'}`}
-        </p>
+        <p className="journey-mission-summary">{missionMapSummary(product, mission, shown)}</p>
       </div>
       {block && block.kind === 'mapOrTable' ? (
         <ConopsMapOrTable

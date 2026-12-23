@@ -1,15 +1,5 @@
 import { expect, test } from '@playwright/test'
-import {
-  apiCreateProduct,
-  apiCreateProject,
-  apiDeleteProduct,
-  apiDeleteProject,
-  apiGetProduct,
-  apiSaveProduct,
-  apiSaveProject,
-  gotoHome,
-  uniqueName,
-} from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiSaveProduct, apiSaveProject, gotoHome, uniqueName, selectProduct } from './helpers.js'
 
 // Régression directe sur la demande : "quand on lie une nouvelle mission à
 // un produit, il faut relancer la génération des SSS et VV du système en
@@ -68,7 +58,7 @@ test('lier une nouvelle mission fait apparaître un bandeau d\'impact, "Ignorer"
   try {
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
 
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await expect(page.locator('.impact-review-banner')).toHaveCount(0)
@@ -147,7 +137,7 @@ test("bouton grisé sans variante Cible : un message explique pourquoi et quoi f
   try {
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
 
     await expect(page.locator('.impact-review-banner')).toBeVisible()

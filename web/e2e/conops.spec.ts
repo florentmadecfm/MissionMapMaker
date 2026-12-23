@@ -1,18 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import {
-  apiCreateProduct,
-  apiCreateProject,
-  apiDeleteProduct,
-  apiDeleteProject,
-  apiGetProduct,
-  apiGetProject,
-  apiSaveProduct,
-  apiSaveProject,
-  gotoHome,
-  openMission,
-  uniqueName,
-} from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiGetProject, apiSaveProduct, apiSaveProject, gotoHome, missionSubTab, openMission, uniqueName, selectProduct } from './helpers.js'
 
 // Demande utilisateur : « améliorer l'outil afin de générer un CONOPS par
 // produit en fonction des mission maps », d'après les bonnes pratiques
@@ -63,9 +51,10 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
   })
 
   try {
-    // Type d'acteur « système » (onglet Édition, vue Cible).
+    // Type d'acteur « système » (Édition de la mission, vue Cible) : une
+    // mission rattachée s'ouvre dans le parcours de son produit.
     await openMission(page, missionName)
-    await page.getByRole('button', { name: 'Édition' }).click()
+    await missionSubTab(page, 'Édition')
     await page.locator('.variant-toggle-target').click()
     const caisse = page.locator('.editor li').filter({ has: page.locator('input[value="Caisse"]') })
     await caisse.getByLabel('système').check()
@@ -76,7 +65,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     // Parcours CONOPS du produit, étape par étape.
     await gotoHome(page)
     await page.locator('.sidebar-products').click()
-    await page.locator('.products-select').selectOption({ label: productName })
+    await selectProduct(page, { name: productName })
     const step = (label: string) => page.locator('.journey-nav button', { hasText: label }).click()
 
     // Étape 5 — Rédiger : le document assemblé depuis les missions.
@@ -161,6 +150,12 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await step('Scénariser')
     const scenarios = page.locator('.conops-scenarios')
     await expect(scenarios.locator('.scenario-indicator', { hasText: 'Scénarios retenus' })).toContainText('0')
+    // Complétude des cas : 5 familles par mission avec une Cible ; le détail
+    // de ce qui manque s'affiche au survol.
+    const casesTile = scenarios.locator('.scenario-indicator', { hasText: 'Cas couverts' })
+    await expect(casesTile.locator('.scenario-indicator-value')).toHaveText('0/5')
+    await casesTile.hover()
+    await expect(casesTile.locator('.scenario-indicator-more')).toContainText(`${missionName} — Nominal`)
     await scenarios.getByRole('button', { name: `+ Nominal depuis « ${missionName} »` }).click()
     const scn1 = scenarios.locator('article[data-scenario="SCN-001"]')
     await expect(scn1.locator('.conops-step')).toHaveCount(2)
@@ -183,6 +178,10 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(player.locator('.conops-player-activity.current')).toContainText('Encaisser')
     await expect(player.locator('.conops-player-activity.visited')).toContainText('Scanner le QR code')
     await expect(player.locator('.conops-player-caption')).toContainText('le système décide')
+    // Retour explicite à la fiche du scénario après consultation.
+    await scn1.getByRole('button', { name: '← Retour à la fiche du scénario' }).click()
+    await expect(scn1.locator('.consult-panel')).toHaveCount(0)
+    await expect(scn1.getByLabel('Titre du scénario')).toBeVisible()
 
     // Proposition par l'IA pour une case de la grille de couverture
     // (réponse simulée : pas de fournisseur en e2e) — la case est passée
@@ -253,7 +252,16 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await review.getByRole('button', { name: 'Lancer la revue contradictoire (IA)' }).click()
     await expect(review.locator('[data-challenge]')).toHaveCount(2)
     const obj1 = review.locator('[data-challenge="OBJ-001"]')
-    await obj1.getByRole('button', { name: 'Traiter par un scénario' }).click()
+    // L'objection vise SCN-002 : elle se consulte avec lui — l'objection
+    // en tête, puis le scénario en tableau et sur la carte.
+    await obj1.getByRole('button', { name: 'Consulter SCN-002' }).click()
+    const focusPage = page.locator('.eprouver-focus')
+    await expect(focusPage.locator('[data-challenge="OBJ-001"]')).toBeVisible()
+    const consulted = focusPage.locator('.eprouver-scenario-consult[data-scenario="SCN-002"]')
+    await expect(consulted.locator('.conops-table')).toContainText('Refuse le paiement')
+    await expect(consulted.locator('[data-scenario-map="SCN-002"]')).toBeVisible()
+    await focusPage.getByRole('button', { name: '← Toutes les objections' }).click()
+    await obj1.getByRole('button', { name: 'Créer un nouveau scénario' }).click()
     await expect(obj1.getByLabel('Décision sur OBJ-001', { exact: true })).toHaveValue('retained')
     await expect(obj1.getByLabel('Raison de la décision sur OBJ-001')).toHaveValue('Traitée par le scénario SCN-004 (étape 3).')
     const obj2 = review.locator('[data-challenge="OBJ-002"]')
@@ -300,53 +308,57 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     expect((await frozenDownload).suggestedFilename()).toBe(`CONOPS - ${productName} - V1 - validation du 2026-12-21.docx`)
 
     // Mise à jour de la mission (sans attendre son enregistrement
-    // automatique) puis retour immédiat au parcours : il reflète la
-    // modification, scénarios compris. Barre latérale : la mission est
-    // rangée sous son produit, dont l'en-tête ouvre le parcours.
+    // automatique) : la mission, rattachée, s'ouvre depuis la barre
+    // latérale dans le parcours (Cartographier, onglet de la mission) ; le
+    // parcours reflète la modification, scénarios compris.
     await expect(page.locator('.project-list .project-group', { hasText: productName })).toBeVisible()
     await page.locator('.project-list button', { hasText: missionName }).click()
-    await page.getByRole('button', { name: 'Édition' }).click()
+    await expect(page.locator('.journey-nav button.active')).toContainText('Cartographier')
+    await expect(page.locator('.carto-mission-tabs [role="tab"][aria-selected="true"]')).toHaveText(missionName)
+    await missionSubTab(page, 'Édition')
     await page.locator('.variant-toggle-target').click()
-    await page.locator('.editor input[value="Encaisser"]').fill('Encaisser la note')
-    // Les scénarios de la mission sont éditables depuis l'Édition (Cible),
-    // enregistrés avec le produit — partagés avec le CONOPS.
-    const editionScenarios = page.locator('.mission-scenarios')
+    await page.locator('.journey-workspace .editor input[value="Encaisser"]').fill('Encaisser la note')
+    // L'Édition ne répète plus les scénarios : ils se modifient à l'étape 3.
+    await expect(page.locator('.journey-workspace .mission-scenarios')).toHaveCount(0)
+    // Carte (diagramme éditable ou tableau) — Actuel et Cible dans le même
+    // espace, par un bouton.
+    await missionSubTab(page, 'Carte')
+    const cartoMap = page.locator('.journey-workspace')
+    await cartoMap.getByRole('radio', { name: 'Tableau' }).check()
+    await expect(cartoMap.locator('.conops-table')).toContainText('Encaisser la note')
+    await cartoMap.getByRole('radio', { name: 'Actuel', exact: true }).click()
+    await expect(cartoMap.locator('.conops-table')).toContainText('Commander au comptoir')
+    await expect(cartoMap.locator('.conops-table')).not.toContainText('Encaisser la note')
+    // Comparer Actuel et Cible : sur place, sans quitter le parcours.
+    await cartoMap.getByRole('button', { name: 'Comparer' }).click()
+    await expect(cartoMap.locator('.variant-comparison-screen')).toBeVisible()
+    await expect(page.locator('.journey-nav button.active')).toContainText('Cartographier')
+    await cartoMap.getByRole('button', { name: 'Fermer la comparaison' }).click()
+    await expect(cartoMap.locator('.variant-comparison-screen')).toHaveCount(0)
+    await cartoMap.getByRole('radio', { name: 'Cible', exact: true }).click()
+    await cartoMap.getByRole('radio', { name: 'Diagramme' }).check()
     // SCN-001, SCN-002 et SCN-004 (né de l'objection OBJ-001) ; SCN-003 écarté.
-    await expect(editionScenarios.locator('tr[data-scenario]')).toHaveCount(3)
-    await expect(editionScenarios.locator('.conops-discarded')).toContainText('SCN-003')
-    await editionScenarios.locator('tr[data-scenario="SCN-001"]').getByRole('button', { name: 'Ouvrir' }).click()
-    await editionScenarios.locator('article[data-scenario="SCN-001"]').getByLabel('Titre du scénario').fill('Commande à table')
+    await step('Scénariser')
+    await expect(scenarios.locator('tr[data-scenario]')).toHaveCount(3)
+    await expect(scenarios.locator('.conops-discarded')).toContainText('SCN-003')
+    await scenarios.locator('tr[data-scenario="SCN-001"]').getByRole('button', { name: 'Ouvrir' }).click()
+    await scenarios.locator('article[data-scenario="SCN-001"]').getByLabel('Titre du scénario').fill('Commande à table')
     await expect
       .poll(async () => (await apiGetProduct(product.id)).conops.scenarios.find((s: { code: string }) => s.code === 'SCN-001')?.title, { timeout: 5000 })
       .toBe('Commande à table')
-    // Retour au parcours par le lien de la mission : étape Cartographier,
-    // onglet de la mission, carte en lecture — Actuel et Cible dans le même
-    // espace, par un bouton.
-    await page.getByRole('button', { name: `‹ Parcours CONOPS du produit « ${productName} »` }).click()
-    await expect(page.locator('.journey-nav button.active')).toContainText('Cartographier')
-    await expect(page.locator('.carto-mission-tabs [role="tab"][aria-selected="true"]')).toHaveText(missionName)
-    const cartoMap = page.locator('.carto-map')
-    await cartoMap.getByRole('radio', { name: 'Tableau' }).check()
-    await expect(cartoMap.locator('.conops-table')).toContainText('Encaisser la note')
-    await cartoMap.getByRole('radio', { name: 'État actuel' }).click()
-    await expect(cartoMap.locator('.conops-table')).toContainText('Commander au comptoir')
-    await expect(cartoMap.locator('.conops-table')).not.toContainText('Encaisser la note')
-    await cartoMap.getByRole('radio', { name: 'Avec le produit (Cible)' }).click()
-    await cartoMap.getByRole('radio', { name: 'Diagramme' }).check()
+    await scenarios.getByRole('button', { name: '← Tous les scénarios' }).click()
     await step('Scénariser')
     await scenarios.locator('tr[data-scenario="SCN-001"]').getByRole('button', { name: 'Ouvrir' }).click()
     const scn1Page = scenarios.locator('article[data-scenario="SCN-001"]')
     await expect(scn1Page.getByLabel('Titre du scénario')).toHaveValue('Commande à table')
     await expect(scn1Page.getByLabel("Action de l'étape").nth(1)).toHaveAttribute('placeholder', 'Encaisser la note')
 
-    // Parcours du scénario sur la carte, sans quitter l'étape (Consulter).
-    await consult('Parcours sur la carte')
-    const inlineMap = scn1Page.locator('[data-scenario-map="SCN-001"]')
+    // Parcours du scénario sur la carte, toujours visible sous le tableau
+    // des étapes de la fiche.
+    const inlineMap = scn1Page.locator('.scenario-map-block [data-scenario-map="SCN-001"]')
     await expect(inlineMap.locator('.react-flow__node-activity[data-id="t2"] .activity-card-scenario-steps')).toHaveText('2')
-    await scn1Page.getByRole('button', { name: 'Fermer — Parcours sur la carte' }).click()
-    await expect(inlineMap).toHaveCount(0)
 
-    // Cartographier › Édition puis › Diagramme : la mission s'édite dans le
+    // Cartographier › Édition puis › Carte : la mission s'édite dans le
     // parcours (sous-menus), sans le quitter ; sur le diagramme, sélecteur
     // de scénario, lecture pas à pas, fiche d'activité, puis retour sur le
     // scénario (« Ouvrir dans le CONOPS »).
@@ -354,7 +366,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     const subnav = page.locator('.journey-subnav')
     await subnav.getByRole('tab', { name: 'Édition' }).click()
     await expect(page.locator('.journey-workspace .editor input[value="Encaisser la note"]')).toBeVisible()
-    await subnav.getByRole('tab', { name: 'Diagramme' }).click()
+    await subnav.getByRole('tab', { name: 'Carte' }).click()
     const scenarioSelect = page.getByLabel('Scénario opérationnel affiché')
     const scn1Id = await scenarioSelect.locator('option', { hasText: 'SCN-001' }).getAttribute('value')
     await scenarioSelect.selectOption(scn1Id!)

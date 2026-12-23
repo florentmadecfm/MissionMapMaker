@@ -6,13 +6,22 @@ import { toWorkingProject } from '../project-shell/activeVariant'
 // Choix d'affichage mémorisé pour ce navigateur (confort de lecture) :
 // le dernier choix devient celui par défaut des autres blocs.
 const VIEW_KEY = 'mmm-conops-map-or-table'
-type View = 'diagram' | 'table'
+export type MapView = 'diagram' | 'table'
+type View = MapView
 
-function storedView(): View {
+export function storedView(): View {
   try {
     return localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'diagram'
   } catch {
     return 'diagram'
+  }
+}
+
+export function storeView(view: View) {
+  try {
+    localStorage.setItem(VIEW_KEY, view)
+  } catch {
+    // Stockage indisponible (navigation privée) : le choix vaut pour cette page.
   }
 }
 
@@ -35,11 +44,7 @@ export function ConopsMapOrTable({ caption, mission, variant, product, table }: 
   const name = useId()
   const choose = (next: View) => {
     setView(next)
-    try {
-      localStorage.setItem(VIEW_KEY, next)
-    } catch {
-      // Stockage indisponible (navigation privée) : le choix vaut pour cette page.
-    }
+    storeView(next)
   }
   return (
     <div className="conops-map-or-table">

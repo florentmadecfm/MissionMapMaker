@@ -14,8 +14,6 @@ import { ProcessDiagram } from '../process-diagram/ProcessDiagram'
 import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
-import { MissionSpecsPanel } from '../products/MissionSpecsPanel'
-import { MissionScenariosSection } from '../products/MissionScenariosSection'
 import { ProductsScreen } from '../products/ProductsScreen'
 import type { OpenProductItem, SpecVVItemKind } from '../products/traceability'
 import {
@@ -41,15 +39,15 @@ import { VariantComparisonScreen } from './VariantComparisonScreen'
 import { VariantToggle } from './VariantToggle'
 import { VersionHistoryModal } from './VersionHistoryModal'
 import { ProductVersionsModal } from '../products/ProductVersionsModal'
+import { storedView, storeView, type MapView } from '../products/ConopsMapOrTable'
+import { MissionMapTable, missionMapSummary, type CartoMode, type MissionWorkspaceMode } from '../products/ProductJourney'
 import { addVersion, clearVersionFromProject, versionUsage } from '../products/productVersions'
 import { clearVersionInMissions, loadMissions } from '../products/versionMissions'
 
-// 'specs' : SSS, User Stories et tests du produit restreints à la Cible
-// de la mission ouverte (MissionSpecsPanel.tsx).
 // « Générer (langage naturel) » n'est plus un onglet mais une action
 // (bouton de la barre d'onglets) qui ouvre le panneau de génération en
 // tête de l'onglet Édition — voir generateOpen.
-export type Tab = 'edition' | 'diagramme' | 'acteur' | 'specs'
+export type Tab = 'edition' | 'diagramme' | 'acteur'
 
 // Onglet d'arrivée à l'ouverture d'une mission : le diagramme quand elle a
 // déjà du contenu (on vient la consulter), sinon l'Édition avec le panneau
@@ -168,6 +166,17 @@ export function ProjectShell() {
   // initialActorId ci-dessous.
   const [activeVariant, setActiveVariant] = useState<ActiveVariant>('current')
   const [creatingTarget, setCreatingTarget] = useState(false)
+  // Carte d'une mission dans le parcours (Cartographier) : diagramme ou
+  // tableau (choix mémorisé, partagé avec le CONOPS), et comparaison
+  // Actuel / Cible affichée sur place plutôt que dans l'écran séparé.
+  const [journeyMapView, setJourneyMapView] = useState<MapView>(storedView)
+  const [journeyCompare, setJourneyCompare] = useState(false)
+  // Panneau « Générer (langage naturel) » de la mission, dans le parcours.
+  const [journeyGenerateOpen, setJourneyGenerateOpen] = useState(false)
+  // Scénario à montrer sur la carte de la mission ouverte dans le parcours
+  // (lien « activité » d'une exigence) — objet stable, consommé par
+  // ProcessDiagram (initialScenario).
+  const [journeyScenario, setJourneyScenario] = useState<{ missionId: string; scenario: { id: string } } | null>(null)
   // Sauvegarde automatique (remplace les anciens boutons "Sauvegarder" de
   // chaque onglet, voir ProjectEditor/ProcessDiagram/SpecificationsPanel/
   // ActorView) : dirtyRef passe à true à chaque modification remontée par
@@ -215,7 +224,18 @@ export function ProjectShell() {
   }, [view])
   // Étape du parcours CONOPS sur laquelle ouvrir un produit (accueil,
   // barre latérale, retour depuis une mission) — consommée une fois.
-  const [productEntry, setProductEntry] = useState<{ productId: string; step: JourneyStep } | null>(null)
+  // missionId / cartoMode : mission (onglet de Cartographier) et sous-onglet
+  // à ouvrir — une mission rattachée à un produit s'ouvre dans le parcours.
+  const [productEntry, setProductEntry] = useState<{ productId: string; step: JourneyStep; missionId?: string; cartoMode?: CartoMode } | null>(null)
+  // Objet stable (ProductsScreen l'applique dans un effet) : recalculé
+  // seulement quand l'entrée change.
+  const initialCarto = useMemo(
+    () =>
+      productEntry?.missionId
+        ? { productId: productEntry.productId, missionId: productEntry.missionId, mode: productEntry.cartoMode ?? ('map' as CartoMode) }
+        : undefined,
+    [productEntry],
+  )
   function openProductJourney(productId: string, step: JourneyStep) {
     setProductEntry({ productId, step })
     void showProducts()
@@ -545,6 +565,11 @@ export function ProjectShell() {
   // les activités Cible sont tracées.
   // scenarioId : scénario du CONOPS à afficher sur le diagramme Cible.
   async function handleOpen(id: string, options?: { target?: boolean; scenarioId?: string }) {
+    const productId = summaries.find((s) => s.id === id)?.productId
+    if (productId && !tourOpen) {
+      openMissionInJourney(id, productId, { target: options?.target, scenarioId: options?.scenarioId })
+      return
+    }
     await flushPendingMissionSave()
     try {
       const opened = await api.getProject(id)
@@ -570,6 +595,11 @@ export function ProjectShell() {
   // variant 'target' : persona créé dans la Cible seulement — la vue par
   // persona s'ouvre sur la Cible, où il existe.
   async function handleOpenFromActorMissions(projectId: string, actorId: string, variant?: 'target') {
+    const productId = summaries.find((s) => s.id === projectId)?.productId
+    if (productId && !tourOpen) {
+      openMissionInJourney(projectId, productId, { mode: 'personas', target: variant === 'target', actorId })
+      return
+    }
     await flushPendingMissionSave()
     try {
       const opened = await api.getProject(projectId)
@@ -810,6 +840,7 @@ export function ProjectShell() {
   const openProductItem: OpenProductItem | undefined =
     project?.productId && !tourOpen
       ? (subTab, itemId) => {
+          setProductEntry(null)
           setProductFocus({ productId: project.productId!, subTab, itemId })
           void showProducts()
         }
@@ -825,7 +856,9 @@ export function ProjectShell() {
 
   // Barre Actuel/Cible + état de la sauvegarde automatique : écran Mission
   // et espace de travail d'une mission dans le parcours CONOPS.
-  function variantRow() {
+  // onCompare : comparaison sur place (parcours) ; par défaut, l'écran de
+  // comparaison de la mission.
+  function variantRow(onCompare: () => void = () => setView('compare')) {
     if (!project) return null
     return (
       <div className="variant-toggle-row">
@@ -835,7 +868,7 @@ export function ProjectShell() {
           onSwitch={setActiveVariant}
           onCreateTarget={handleCreateTarget}
           onDeleteTarget={handleDeleteTarget}
-          onCompare={() => setView('compare')}
+          onCompare={onCompare}
           creating={creatingTarget}
         />
         {/* Sauvegarde automatique (voir runSave ci-dessus) — un seul
@@ -874,25 +907,114 @@ export function ProjectShell() {
     try {
       const opened = await api.getProject(id)
       setProject(opened)
-      setInitialActorId(undefined)
+      // Persona présélectionné : seulement s'il a été demandé pour CETTE
+      // mission (« Ouvrir cette mission » de l'écran Personas).
+      setInitialActorId((current) => (pendingJourneyActorRef.current?.missionId === id ? current : undefined))
+      pendingJourneyActorRef.current = null
       setActiveVariant(opened.target ? 'target' : 'current')
       setDiagramScenario(null)
+      setJourneyCompare(false)
+      // Mission vide : on vient la décrire — le panneau de génération
+      // s'ouvre, comme sur l'écran Mission.
+      setJourneyGenerateOpen(isEmptyMission(opened))
+      setJourneyScenario((current) => (current?.missionId === id ? current : null))
       resetAutosaveState()
     } catch (e) {
       setError(String(e))
     }
   }
 
+  // Filet de sécurité : si l'écran Mission se retrouve sur une mission
+  // rattachée (fermeture de la visite guidée, ouverture automatique de la
+  // dernière mission…), elle part dans son parcours.
+  useEffect(() => {
+    if (view === 'project' && project?.productId && !tourOpen) openMissionInJourney(project.id, project.productId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, project?.id, project?.productId, tourOpen])
+
+  // Ouvre une mission rattachée à un produit dans son parcours : étape
+  // Cartographier, onglet de la mission, sous-onglet demandé (Carte par
+  // défaut). L'écran Mission ne sert plus qu'aux missions sans produit
+  // (et à la visite guidée).
+  const pendingJourneyActorRef = useRef<{ missionId: string } | null>(null)
+  function openMissionInJourney(
+    missionId: string,
+    productId: string,
+    opts: { mode?: CartoMode; target?: boolean; scenarioId?: string; actorId?: string } = {},
+  ) {
+    setJourneyScenario(opts.scenarioId ? { missionId, scenario: { id: opts.scenarioId } } : null)
+    setInitialActorId(opts.actorId)
+    pendingJourneyActorRef.current = opts.actorId ? { missionId } : null
+    if (projectRef.current?.id === missionId) {
+      // Déjà chargée : seule la variante demandée s'applique.
+      if (opts.target && projectRef.current.target) setActiveVariant('target')
+      setJourneyCompare(false)
+    }
+    setProductEntry({ productId, step: 'cartographier', missionId, cartoMode: opts.mode ?? 'map' })
+    void showProducts()
+  }
+
   function renderMissionWorkspace(
-    mode: 'diagram' | 'edition',
+    mode: MissionWorkspaceMode,
     opts: { onOpenScenario: (scenarioId: string) => void; onOpenProductItem: OpenProductItem },
   ) {
     if (!project || !workingProject) return null
     const productId = project.productId
+    const chooseMapView = (next: MapView) => {
+      setJourneyMapView(next)
+      storeView(next)
+    }
+    const shown = activeVariant === 'target' && project.target ? 'target' : 'current'
     return (
       <div className="journey-workspace" data-mission={project.id}>
-        {variantRow()}
-        {mode === 'edition' ? (
+        <div className="journey-workspace-bar">
+          {variantRow(() => setJourneyCompare(true))}
+          <div className="journey-workspace-actions">
+            {/* Les actions de l'ancien écran Mission, rapatriées dans le
+                parcours : générer depuis un texte ou un PDF, export /
+                import Excel et historique des versions. */}
+            <button
+              type="button"
+              className="tabs-action"
+              aria-pressed={journeyGenerateOpen}
+              onClick={() => setJourneyGenerateOpen(true)}
+            >
+              <Sparkles size={15} aria-hidden="true" /> Générer (langage naturel)
+            </button>
+            <ExportImportMenu
+              project={workingProject}
+              product={currentProduct}
+              onProductChange={handleProductChange}
+              linkedMissionNames={linkedMissionNames}
+              onChange={handleWorkingChange}
+              onShowHistory={() => setHistoryOpen(true)}
+            />
+          </div>
+        </div>
+        {journeyGenerateOpen && !journeyCompare && (
+          <section className="nl-generate" aria-label="Générer en langage naturel">
+            <div className="nl-generate-head">
+              <h3>
+                <Sparkles size={16} aria-hidden="true" /> Décrire la mission en langage naturel
+              </h3>
+              <button type="button" onClick={() => setJourneyGenerateOpen(false)}>
+                Fermer
+              </button>
+            </div>
+            <NlInput
+              key={project.id}
+              project={workingProject}
+              onChange={handleWorkingChange}
+              onGenerated={(updated) => {
+                setJourneyGenerateOpen(false)
+                handleNlGenerated(updated)
+              }}
+            />
+          </section>
+        )}
+        {journeyCompare ? (
+          <VariantComparisonScreen project={project} onChange={handleComparisonChange} onClose={() => setJourneyCompare(false)} />
+        ) : mode === 'edition' ? (
           <ProjectEditor
             key={project.id}
             project={workingProject}
@@ -901,23 +1023,52 @@ export function ProjectShell() {
             showProductVersion={activeVariant === 'target'}
             onCreateProductVersion={productId ? (name) => createProductVersion(productId, name) : undefined}
           />
+        ) : mode === 'personas' ? (
+          <ActorView
+            key={project.id}
+            project={workingProject}
+            onChange={handleWorkingChange}
+            initialActorId={initialActorId}
+            products={products}
+            onOpenProductItem={productId ? opts.onOpenProductItem : undefined}
+            traceHint={traceHint}
+          />
         ) : (
-          <DiagramErrorBoundary key={project.id}>
-            <ProcessDiagram
-              project={workingProject}
-              onChange={handleWorkingChange}
-              isTargetActive={activeVariant === 'target'}
-              rootProject={project}
-              product={currentProduct ?? undefined}
-              onProductChange={handleProductChange}
-              onOpenProductItem={productId ? opts.onOpenProductItem : undefined}
-              traceHint={traceHint}
-              onManageVersions={() => setVersionsOpen(true)}
-              onCreateProductVersion={productId ? (name) => createProductVersion(productId, name) : undefined}
-              initialScenario={null}
-              onOpenConops={productId ? opts.onOpenScenario : undefined}
-            />
-          </DiagramErrorBoundary>
+          <>
+            <div className="carto-view-bar">
+              <div className="conops-view-switch" role="radiogroup" aria-label="Affichage de la carte">
+                <label>
+                  <input type="radio" name="carto-map-view" checked={journeyMapView === 'diagram'} onChange={() => chooseMapView('diagram')} />{' '}
+                  Diagramme
+                </label>
+                <label>
+                  <input type="radio" name="carto-map-view" checked={journeyMapView === 'table'} onChange={() => chooseMapView('table')} />{' '}
+                  Tableau
+                </label>
+              </div>
+              {currentProduct && <p className="journey-mission-summary">{missionMapSummary(currentProduct, project, shown)}</p>}
+            </div>
+            {journeyMapView === 'table' && currentProduct ? (
+              <MissionMapTable product={currentProduct} mission={project} variant={shown} />
+            ) : (
+              <DiagramErrorBoundary key={project.id}>
+                <ProcessDiagram
+                  project={workingProject}
+                  onChange={handleWorkingChange}
+                  isTargetActive={activeVariant === 'target'}
+                  rootProject={project}
+                  product={currentProduct ?? undefined}
+                  onProductChange={handleProductChange}
+                  onOpenProductItem={productId ? opts.onOpenProductItem : undefined}
+                  traceHint={traceHint}
+                  onManageVersions={() => setVersionsOpen(true)}
+                  onCreateProductVersion={productId ? (name) => createProductVersion(productId, name) : undefined}
+                  initialScenario={journeyScenario?.missionId === project.id ? journeyScenario.scenario : null}
+                  onOpenConops={productId ? opts.onOpenScenario : undefined}
+                />
+              </DiagramErrorBoundary>
+            )}
+          </>
         )}
         {versionsOpen && currentProduct && (
           <ProductVersionsModal
@@ -932,32 +1083,6 @@ export function ProjectShell() {
     )
   }
 
-  // Spécification supprimée depuis l'onglet "Spécifications et VV" de la
-  // mission ouverte : ses liens disparaissent aussi des AUTRES missions du
-  // produit (Cible), comme depuis l'écran Produits — sinon elles
-  // garderaient un lien vers une exigence qui n'existe plus. Missions non
-  // ouvertes : relues puis enregistrées directement, au mieux (un échec
-  // n'annule pas la suppression déjà faite côté produit).
-  async function removeSpecFromOtherMissions(productId: string, specId: string, exceptMissionId: string) {
-    const others = summaries.filter((s) => s.productId === productId && s.id !== exceptMissionId)
-    for (const summary of others) {
-      try {
-        const mission = await api.getProject(summary.id)
-        if (!mission.target?.activities.some((a) => a.traceLinks.includes(specId))) continue
-        await api.saveProject({
-          ...mission,
-          target: {
-            ...mission.target,
-            activities: mission.target.activities.map((a) =>
-              a.traceLinks.includes(specId) ? { ...a, traceLinks: a.traceLinks.filter((id) => id !== specId) } : a,
-            ),
-          },
-        })
-      } catch (e) {
-        setError(String(e))
-      }
-    }
-  }
 
   // Changement du projet RÉEL (Actuel + Cible), pas de la variante
   // affichée : vue de comparaison et onglet "Spécifications et VV" (liens
@@ -1235,6 +1360,9 @@ export function ProjectShell() {
               <button
                 type="button"
                 onClick={() => {
+                  // L'élément visé l'emporte sur une entrée Cartographier en
+                  // cours (mission ouverte dans le parcours).
+                  setProductEntry(null)
                   if (specPipeline.productId) setProductFocus({ productId: specPipeline.productId, subTab: 'stories' })
                   void showProducts()
                 }}
@@ -1270,6 +1398,7 @@ export function ProjectShell() {
             initialSpecSubTab={tourOpen ? TOUR_STEPS[tourStep].specSubTab : productFocus?.subTab}
             focusProductId={tourOpen ? undefined : (productEntry?.productId ?? conopsFocus?.productId ?? productFocus?.productId)}
             initialConopsScenarioId={tourOpen ? undefined : conopsFocus?.scenarioId}
+            initialCarto={tourOpen ? undefined : initialCarto}
             initialSpecFocusId={tourOpen ? undefined : productFocus?.itemId}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
             missionWorkspace={
@@ -1280,11 +1409,6 @@ export function ProjectShell() {
           <VariantComparisonScreen project={project} onChange={handleComparisonChange} onClose={() => setView('project')} />
         ) : project && workingProject ? (
           <>
-            {project.productId && currentProduct && !tourOpen && (
-              <button type="button" className="mission-breadcrumb" onClick={() => openProductJourney(project.productId!, 'cartographier')}>
-                ‹ Parcours CONOPS du produit « {currentProduct.name} »
-              </button>
-            )}
             {/* Nom de la mission : titre de l'écran ET seul champ de
                 renommage ici (l'Édition ne le répète pas, showName). */}
             <input
@@ -1307,9 +1431,6 @@ export function ProjectShell() {
                 </button>
                 <button type="button" className={tab === 'acteur' ? 'active' : ''} onClick={() => setTab('acteur')}>
                   Vue par persona
-                </button>
-                <button type="button" className={tab === 'specs' ? 'active' : ''} onClick={() => setTab('specs')}>
-                  Spécifications et VV
                 </button>
               </nav>
               {/* Générer = une action (décrire en texte ou PDF), pas un
@@ -1339,6 +1460,17 @@ export function ProjectShell() {
               />
             </div>
             {variantRow()}
+            {/* Écran Mission = missions sans produit : il dit où la mission
+                prendra sa place (le parcours CONOPS d'un produit). */}
+            {!project.productId && !tourOpen && (
+              <p className="mission-unlinked-hint">
+                Mission sans produit. Rattachez-la à un produit (Produits › Cartographier › « Gérer les missions rattachées ») pour la
+                retrouver dans son parcours CONOPS, avec ses scénarios et ses exigences.{' '}
+                <button type="button" onClick={() => void showProducts()}>
+                  Aller aux produits
+                </button>
+              </p>
+            )}
             {/* key={project.id} sur chaque onglet (PAS sur activeVariant :
                 basculer Actuel/Cible ne fait que changer les données
                 affichées par les mêmes composants contrôlés, aucune raison
@@ -1376,19 +1508,6 @@ export function ProjectShell() {
                   tourOpen || !project.productId ? undefined : (name) => createProductVersion(project.productId!, name)
                 }
                 showName={false}
-              />
-            )}
-            {tab === 'edition' && activeVariant === 'target' && currentProduct && project.target && (
-              <MissionScenariosSection
-                key={`${project.id}-scenarios`}
-                project={project}
-                product={currentProduct}
-                onProductSaved={refreshProducts}
-                readOnly={tourOpen}
-                onShowOnMap={(scenarioId) => {
-                  setTab('diagramme')
-                  setDiagramScenario({ id: scenarioId })
-                }}
               />
             )}
             {tab === 'diagramme' && (
@@ -1436,32 +1555,6 @@ export function ProjectShell() {
                 products={products}
                 onOpenProductItem={openProductItem}
                 traceHint={traceHint}
-              />
-            )}
-            {tab === 'specs' && (
-              <MissionSpecsPanel
-                key={project.id}
-                project={project}
-                product={products?.find((p) => p.id === project.productId) ?? null}
-                productsLoaded={products !== null}
-                onProductSaved={refreshProducts}
-                onProjectChange={handleComparisonChange}
-                onGenerate={() => {
-                  if (projectRef.current) runMissionSpecJob(projectRef.current)
-                }}
-                generating={runningProductId !== null && runningProductId === project.productId}
-                onCreateTarget={handleCreateTarget}
-                creatingTarget={creatingTarget}
-                onOpenProduct={(subTab, itemId) => {
-                  if (!project.productId) return
-                  setProductFocus({ productId: project.productId, subTab, itemId })
-                  void showProducts()
-                }}
-                onSpecRemoved={(specId) => {
-                  if (project.productId && !tourOpen) void removeSpecFromOtherMissions(project.productId, specId, project.id)
-                }}
-                otherMissionNames={linkedMissionNames}
-                readOnly={tourOpen}
               />
             )}
           </>
