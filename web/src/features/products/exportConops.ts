@@ -101,6 +101,8 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
     }
     case 'missing':
       return missing(docx, b.text)
+    case 'alert':
+      return [new docx.Paragraph({ spacing: { before: 80, after: 120 }, children: [new docx.TextRun({ text: `⚠ ${b.text}`, bold: true, color: 'B5342B' })] })]
     case 'field': {
       const value = conops[b.field]?.trim()
       if (!value) return missing(docx, b.label)
@@ -110,7 +112,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       ]
     }
     case 'listField': {
-      const items = conops[b.field].filter((x) => x.trim())
+      const items = (conops[b.field] ?? []).filter((x) => x.trim())
       if (items.length === 0) return missing(docx, b.label)
       // Numérotées (H1, H2… / R1, R2…) plutôt qu'à puces : on peut s'y
       // référer en revue.

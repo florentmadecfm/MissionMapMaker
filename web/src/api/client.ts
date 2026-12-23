@@ -1,6 +1,7 @@
 import type {
   ActivityRef,
   ActorSummary,
+  ConopsHypothesis,
   ConopsScenarioContext,
   DraftConopsScenario,
   DraftKpiSuggestion,
@@ -72,6 +73,25 @@ function normalizeProject(project: Project): Project {
   }
 }
 
+// Lot 2 de la refonte CONOPS : les anciennes hypothèses (une ligne de
+// texte chacune) deviennent des hypothèses qualifiées « à vérifier »
+// (HYP-001…), à compléter (risque, vérification) à l'étape Cadrer. La
+// reprise a lieu à la lecture et vide `assumptions` : le premier
+// enregistrement la rend définitive, sans doublon aux lectures suivantes.
+// Identifiants déterministes : deux lectures avant enregistrement donnent
+// les mêmes.
+export function migrateHypotheses(
+  hypotheses: ConopsHypothesis[] | undefined,
+  assumptions: string[] | undefined,
+): { hypotheses: ConopsHypothesis[]; assumptions: string[] } {
+  const legacy = (assumptions ?? []).map((a) => a.trim()).filter(Boolean)
+  if ((hypotheses ?? []).length > 0 || legacy.length === 0) return { hypotheses: hypotheses ?? [], assumptions: [] }
+  return {
+    hypotheses: legacy.map((text, i) => ({ id: `hyp_m${i + 1}`, code: `HYP-${String(i + 1).padStart(3, '0')}`, text, status: 'to_check' })),
+    assumptions: [],
+  }
+}
+
 // Même filet de sécurité que normalizeProject ci-dessus, pour un produit —
 // specifications/testScenarios inclus depuis leur déplacement ici depuis
 // Project (voir types.ts).
@@ -102,7 +122,7 @@ function normalizeProduct(product: Product): Product {
     versions: product.versions ?? [],
     conops: {
       ...product.conops,
-      assumptions: product.conops?.assumptions ?? [],
+      ...migrateHypotheses(product.conops?.hypotheses, product.conops?.assumptions),
       risks: product.conops?.risks ?? [],
       decisions: product.conops?.decisions ?? [],
       snapshots: product.conops?.snapshots ?? [],

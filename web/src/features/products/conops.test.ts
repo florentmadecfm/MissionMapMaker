@@ -1,12 +1,15 @@
 import * as docx from 'docx'
 import { describe, expect, it } from 'vitest'
-import type { Activity, Actor, Product, Project } from '../../api/types'
+import type { Activity, Actor, ConopsHypothesis, Product, Project } from '../../api/types'
+import { migrateHypotheses } from '../../api/client'
 import {
   buildConops,
   conopsChecklist,
   conopsFingerprint,
   conopsScenarioContext,
   effectiveDecision,
+  fallenAlert,
+  newHypothesis,
   stepActionText,
   stepActorName,
   freezeConops,
@@ -64,7 +67,7 @@ const product = {
   ],
   specifications: [{ id: 's1', code: 'SSS-001', text: 'Le client doit pouvoir commander depuis sa table.' }],
   testScenarios: [{ id: 'tc1', code: 'TC-001', specificationId: 's1' }],
-  conops: { assumptions: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
+  conops: { assumptions: [], hypotheses: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
 } as unknown as Product
 
 const section = (id: string) => buildConops(product, [mission]).sections.find((s) => s.id === id)!
@@ -213,6 +216,81 @@ describe('conopsChecklist', () => {
     } as Product
     const after = Object.fromEntries(conopsChecklist(completed, [mission], doc).map((c) => [c.id, c.ok]))
     expect(after).toMatchObject({ problem: true, validation: true })
+  })
+})
+
+describe('hypothèses qualifiées (étape 1 — Cadrer)', () => {
+  const withHypotheses = (hypotheses: ConopsHypothesis[], extra: Partial<Product['conops']> = {}) =>
+    ({
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: [{ id: 'scn1', code: 'SCN-004', title: 'Commande au comptoir', steps: [], specificationIds: [] }],
+        hypotheses,
+        ...extra,
+      },
+    }) as Product
+  const wifi: ConopsHypothesis = { id: 'h1', code: 'HYP-001', text: 'Le Wi-Fi couvre la salle.', risk: 'Commandes perdues', verification: 'Relevé sur site', status: 'verified' }
+  const phone: ConopsHypothesis = { id: 'h2', code: 'HYP-002', text: 'Les clients ont un smartphone', status: 'to_check' }
+
+  it('§8 : tableau énoncé, risque, vérification, état, scénario de rechange ; « ? » quand il manque', () => {
+    const p = withHypotheses([wifi, { ...phone, scenarioId: 'scn1' }, { id: 'h3', code: 'HYP-003', text: '  ' }])
+    const blocks = buildConops(p, [mission]).sections.find((s) => s.id === 'impacts')!.blocks
+    const table = blocks.find((b) => b.kind === 'table' && b.headers[0] === 'Hypothèse')
+    expect(table && table.kind === 'table' && table.rows).toEqual([
+      ['HYP-001 — Le Wi-Fi couvre la salle.', 'Commandes perdues', 'Relevé sur site', 'Vérifiée', '—'],
+      ['HYP-002 — Les clients ont un smartphone', '?', '?', 'À vérifier', 'SCN-004'],
+    ])
+    expect(table && table.kind === 'table' && table.edit).toBe('cadrer')
+    expect(blocks.some((b) => b.kind === 'alert')).toBe(false)
+  })
+
+  it('hypothèse tombée : alerte « CONOPS à réviser » avec le scénario de rechange, dans l’onglet et le Word', () => {
+    const p = withHypotheses([wifi, { ...phone, status: 'fallen', scenarioId: 'scn1' }])
+    expect(fallenAlert(p)).toBe(
+      'Hypothèse tombée : HYP-002 (Les clients ont un smartphone). Le CONOPS est à réviser — en partant du scénario de rechange SCN-004.',
+    )
+    for (const document of [false, true]) {
+      const blocks = buildConops(p, [mission], { document }).sections.find((s) => s.id === 'impacts')!.blocks
+      expect(blocks.filter((b) => b.kind === 'alert')).toHaveLength(1)
+    }
+    const checks = Object.fromEntries(conopsChecklist(p, [mission], buildConops(p, [mission])).map((c) => [c.id, c.ok]))
+    expect(checks).toMatchObject({ fallenHypotheses: false, hypotheses: false, risks: true })
+  })
+
+  it('vérification : chaque hypothèse avec un risque et un moyen de vérification', () => {
+    const ok = withHypotheses([wifi])
+    const checks = Object.fromEntries(conopsChecklist(ok, [mission], buildConops(ok, [mission])).map((c) => [c.id, c.ok]))
+    expect(checks).toMatchObject({ hypotheses: true, fallenHypotheses: true, risks: true })
+    const none = Object.fromEntries(conopsChecklist(product, [mission], buildConops(product, [mission])).map((c) => [c.id, c.ok]))
+    expect(none).toMatchObject({ hypotheses: false, fallenHypotheses: true, risks: false })
+  })
+
+  it('§1 : limitations à compléter dans l’onglet, absentes du Word tant qu’elles sont vides', () => {
+    const fields = (p: Product, document: boolean) =>
+      buildConops(p, [mission], { document })
+        .sections.find((s) => s.id === 'mission')!
+        .blocks.filter((b) => b.kind === 'field')
+        .map((b) => (b.kind === 'field' ? b.field : ''))
+    expect(fields(product, false)).toContain('limitations')
+    expect(fields(product, true)).not.toContain('limitations')
+    expect(fields(withHypotheses([], { limitations: 'Pas de travaux en salle.' }), true)).toContain('limitations')
+  })
+
+  it('reprise des anciennes hypothèses (texte libre) : HYP-001… « à vérifier », sans doublon', () => {
+    expect(migrateHypotheses(undefined, ['Le réseau tient', ' ', 'Personnel formé'])).toEqual({
+      hypotheses: [
+        { id: 'hyp_m1', code: 'HYP-001', text: 'Le réseau tient', status: 'to_check' },
+        { id: 'hyp_m2', code: 'HYP-002', text: 'Personnel formé', status: 'to_check' },
+      ],
+      assumptions: [],
+    })
+    expect(migrateHypotheses([wifi], ['Ancienne'])).toEqual({ hypotheses: [wifi], assumptions: [] })
+    expect(migrateHypotheses(undefined, undefined)).toEqual({ hypotheses: [], assumptions: [] })
+  })
+
+  it('nouvelle hypothèse : code suivant le plus grand déjà attribué', () => {
+    expect(newHypothesis([wifi, { ...phone, code: 'HYP-007' }])).toMatchObject({ code: 'HYP-008', status: 'to_check' })
   })
 })
 

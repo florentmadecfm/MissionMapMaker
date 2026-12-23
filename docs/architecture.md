@@ -261,7 +261,8 @@ Un produit = un CONOPS = un parcours en 6 étapes (`journey.ts`,
 Spécification et VV / CONOPS :
 
 1. **Cadrer** — stratégie (vision, piliers, KPI, versions) et cadrage du
-   CONOPS (problème, exclusions, hypothèses, risques : `CadragePanel`) ;
+   CONOPS (problème, exclusions, limitations, hypothèses qualifiées,
+   risques : `CadragePanel`) ;
 2. **Cartographier** — missions rattachées, et pour chacune ses cartes
    Actuel et Cible (tableau ou diagramme) ; on les modifie dans la mission ;
 3. **Scénariser** — scénarios opérationnels (éditeur unique côté produit,
@@ -273,6 +274,21 @@ Spécification et VV / CONOPS :
 
 Chaque contrôle de bonne pratique (`conopsChecklist`) est rattaché à une
 étape (`CHECK_STEP`) : la barre du parcours affiche ✓ ou n/m par étape.
+La barre est dessinée comme un graphe git en lecture linéaire : un tronc,
+un nœud par étape (losange pour la gate de revue « Éprouver »), les
+CONOPS figés en tags de version sur « Rédiger », le nombre d'éléments
+produits sous chaque étape (pas de branches : une seule lecture, de
+gauche à droite).
+
+**Hypothèses qualifiées** (`ProductConops.hypotheses`, étape 1) : énoncé,
+risque si elle est fausse, moyen de vérification, état (à vérifier /
+vérifiée / tombée) et scénario de rechange (`scenarioId`, lien tolérant ;
+le lien vit côté hypothèse, source unique). Les anciennes hypothèses en
+texte libre (`assumptions`) sont reprises à la lecture (`migrateHypotheses`,
+client.ts) en HYP-001… « à vérifier ». Une hypothèse **tombée** affiche une
+alerte sur tout le parcours et au §8 (`fallenAlert`) : le CONOPS est à
+réviser, en partant du scénario de rechange. `limitations` (§1) dit ce que
+le concept subit ou s'interdit.
 Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
 produits (« Ouvrir le parcours »), la barre latérale range les missions
 sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission

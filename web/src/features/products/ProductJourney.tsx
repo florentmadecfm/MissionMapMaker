@@ -36,6 +36,10 @@ export function JourneyNav({
   tags?: string[]
 }) {
   const last = JOURNEY_STEPS.length - 1
+  const isComplete = (id: JourneyStep) => {
+    const st = status?.[id]
+    return Boolean(st && st.total > 0 && st.done === st.total)
+  }
   return (
     <nav className="tabs journey-nav journey-graph" aria-label="Parcours CONOPS du produit">
       {JOURNEY_STEPS.map((s, i) => {
@@ -53,7 +57,13 @@ export function JourneyNav({
             onClick={() => onSelect(s.id)}
           >
             <span className="journey-rail" aria-hidden="true">
-              {i < last && <span className="journey-trunk" />}
+              {/* Le tronc en deux moitiés par étape, chacune dans sa propre
+                  cellule : le fond de l'étape affichée ou survolée ne
+                  masque jamais la ligne (demande utilisateur : « toute la
+                  ligne horizontale doit être visible »). Une moitié est
+                  verte quand l'étape qui la précède est tenue. */}
+              {i > 0 && <span className={`journey-trunk in${isComplete(JOURNEY_STEPS[i - 1].id) ? ' done' : ''}`} />}
+              {i < last && <span className={`journey-trunk out${complete ? ' done' : ''}`} />}
               <span className={`journey-node${s.gate ? ' gate' : ''}`}>
                 <span>{complete ? '✓' : s.number}</span>
               </span>

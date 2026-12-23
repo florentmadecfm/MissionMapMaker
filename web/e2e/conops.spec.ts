@@ -118,6 +118,25 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
       }, { timeout: 5000 })
       .toEqual(['Le client attend 10 minutes pour commander.', 'Hors produit en V1'])
 
+    // Étape 1 — une hypothèse qualifiée (risque, vérification) ; tombée,
+    // elle signale un CONOPS à réviser sur tout le parcours et au §8.
+    await step('Cadrer')
+    const cadrage = page.locator('.cadrage')
+    await cadrage.getByRole('button', { name: '+ Ajouter une hypothèse' }).click()
+    const hyp = cadrage.locator('[data-hypothesis="HYP-001"]')
+    await hyp.getByLabel('Énoncé de HYP-001').fill('Les clients ont un smartphone')
+    await hyp.getByLabel('Risque de HYP-001').fill('Commande impossible')
+    await hyp.getByLabel('Vérification de HYP-001').fill('Sondage en salle')
+    await hyp.getByLabel('État de HYP-001').selectOption('fallen')
+    await expect(page.locator('.journey-alert')).toContainText('Hypothèse tombée : HYP-001 (Les clients ont un smartphone)')
+    await step('Rédiger')
+    await expect(conops.locator('[data-section="impacts"] .conops-alert')).toContainText('Le CONOPS est à réviser')
+    await expect(conops.locator('[data-section="impacts"] .conops-table')).toContainText('HYP-001 — Les clients ont un smartphone')
+    await step('Cadrer')
+    await hyp.getByLabel('État de HYP-001').selectOption('verified')
+    await expect(page.locator('.journey-alert')).toHaveCount(0)
+    await expect.poll(async () => (await apiGetProduct(product.id)).conops.hypotheses?.[0]?.status, { timeout: 5000 }).toBe('verified')
+
     // Étape 3 — Scénariser : nominal depuis le chemin, lecture pas à pas.
     await step('Scénariser')
     const scenarios = page.locator('.conops-scenarios')

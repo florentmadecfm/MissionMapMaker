@@ -123,16 +123,24 @@ type Product struct {
 // ProductConops : contexte saisi du CONOPS du produit (textes libres,
 // listes, journal des décisions, validation par l'exploitant).
 type ProductConops struct {
-	Problem     string           `json:"problem,omitempty"`
-	Exclusions  string           `json:"exclusions,omitempty"`
-	Places      string           `json:"places,omitempty"`
-	Regulations string           `json:"regulations,omitempty"`
-	Safety      string           `json:"safety,omitempty"`
-	Deployment  string           `json:"deployment,omitempty"`
-	Training    string           `json:"training,omitempty"`
-	Maintenance string           `json:"maintenance,omitempty"`
-	Retirement  string           `json:"retirement,omitempty"`
-	Assumptions []string         `json:"assumptions"`
+	Problem     string `json:"problem,omitempty"`
+	Exclusions  string `json:"exclusions,omitempty"`
+	Places      string `json:"places,omitempty"`
+	Regulations string `json:"regulations,omitempty"`
+	Safety      string `json:"safety,omitempty"`
+	Deployment  string `json:"deployment,omitempty"`
+	Training    string `json:"training,omitempty"`
+	Maintenance string `json:"maintenance,omitempty"`
+	Retirement  string `json:"retirement,omitempty"`
+	// Assumptions : anciennes hypothèses en texte libre, reprises par le
+	// frontend dans Hypotheses (conservé pour les données existantes).
+	Assumptions []string `json:"assumptions"`
+	// Hypotheses : hypothèses qualifiées (énoncé, risque si elle est
+	// fausse, moyen de vérification, état, scénario de rechange) — « peu
+	// d'hypothèses, chacune liée à un risque et à une variante ».
+	Hypotheses []ConopsHypothesis `json:"hypotheses"`
+	// Limitations : ce que le CONOPS s'interdit (contraintes, cadre).
+	Limitations string           `json:"limitations,omitempty"`
 	Risks       []string         `json:"risks"`
 	Decisions   []ConopsDecision `json:"decisions"`
 	// Scenarios : scénarios opérationnels (§6) — récits courts, chacun
@@ -155,6 +163,19 @@ type ConopsDecision struct {
 	Subject  string `json:"subject,omitempty"`
 	Decision string `json:"decision,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+}
+
+// ConopsHypothesis : Status vaut "to_check" (à vérifier), "verified" ou
+// "fallen" (tombée : le CONOPS est à réviser) ; ScenarioID désigne le
+// scénario de rechange (lien tolérant, comme ceux des scénarios).
+type ConopsHypothesis struct {
+	ID           string `json:"id"`
+	Code         string `json:"code"`
+	Text         string `json:"text,omitempty"`
+	Risk         string `json:"risk,omitempty"`
+	Verification string `json:"verification,omitempty"`
+	Status       string `json:"status,omitempty"`
+	ScenarioID   string `json:"scenarioId,omitempty"`
 }
 
 // ConopsSnapshot : Document (le ConopsDocument assemblé, sections
@@ -276,6 +297,9 @@ func (p *Product) Normalize() {
 	}
 	if p.Conops.Snapshots == nil {
 		p.Conops.Snapshots = []ConopsSnapshot{}
+	}
+	if p.Conops.Hypotheses == nil {
+		p.Conops.Hypotheses = []ConopsHypothesis{}
 	}
 	for i := range p.Conops.Scenarios {
 		sc := &p.Conops.Scenarios[i]

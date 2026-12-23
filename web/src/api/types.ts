@@ -442,7 +442,13 @@ export interface ProductConops {
   training?: string
   maintenance?: string
   retirement?: string
+  // Anciennes hypothèses en texte libre : reprises dans `hypotheses` à la
+  // lecture (client.ts) ; conservé pour les versions figées.
   assumptions: string[]
+  // Hypothèses qualifiées (étape 1 — Cadrer).
+  hypotheses: ConopsHypothesis[]
+  // Ce que le concept subit ou s'interdit (réglementation, budget…).
+  limitations?: string
   risks: string[]
   decisions: ConopsDecision[]
   // Scénarios opérationnels (§6) — codes SCN-001… stables.
@@ -451,6 +457,22 @@ export interface ProductConops {
   snapshots: ConopsSnapshot[]
   validatedBy?: string
   validatedAt?: string
+}
+
+// « Peu d'hypothèses, chacune liée à un risque et à une variante » (état
+// de l'art CONOPS) : énoncé, risque si elle est fausse, moyen de la
+// vérifier, état, scénario de rechange. Une hypothèse « tombée » signale
+// que le CONOPS est à réviser.
+export type HypothesisStatus = 'to_check' | 'verified' | 'fallen'
+
+export interface ConopsHypothesis {
+  id: string
+  code: string
+  text?: string
+  risk?: string
+  verification?: string
+  status?: HypothesisStatus
+  scenarioId?: string
 }
 
 export interface ConopsDecision {

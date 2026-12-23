@@ -2,11 +2,13 @@ import type {
   Activity,
   Actor,
   ConopsDecisionShare,
+  ConopsHypothesis,
   ConopsScenario,
   ConopsScenarioContext,
   ConopsScenarioKind,
   ConopsScenarioStep,
   DraftConopsScenario,
+  HypothesisStatus,
   Product,
   ProductConops,
   Project,
@@ -14,6 +16,7 @@ import type {
 } from '../../api/types'
 import type { ConopsSnapshot } from '../../api/types'
 import { nextCode } from './codes'
+import type { JourneyStep } from './journey'
 import { computeMissionDiff, summarizeMissionDiff } from '../project-shell/missionDiff'
 import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionState, versionTagOf } from './productVersions'
 
@@ -29,7 +32,7 @@ import { ALL_VERSIONS, computeCoverage, OUT_OF_PRODUCT, versionLabel, versionSta
 //   que les missions ne disent pas est saisi (Product.conops) ;
 // - un seul modèle (ConopsDocument) pour l'onglet et l'export Word.
 
-export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'risks' | 'decisions' | 'scenarios' | 'snapshots'>
+export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'hypotheses' | 'risks' | 'decisions' | 'scenarios' | 'snapshots'>
 
 export type ConopsBlock =
   | { kind: 'heading'; text: string; level?: 3 }
@@ -44,7 +47,10 @@ export type ConopsBlock =
   | { kind: 'mapOrTable'; missionId: string; variant: 'current' | 'target'; caption: string; headers: string[]; rows: string[][] }
   | { kind: 'paragraph'; text: string }
   | { kind: 'list'; items: string[] }
-  | { kind: 'table'; headers: string[]; rows: string[][] }
+  // edit : étape du parcours où ce contenu se saisit (lien « Modifier »).
+  | { kind: 'table'; headers: string[]; rows: string[][]; edit?: JourneyStep }
+  // Alerte (ex. hypothèse tombée : le CONOPS est à réviser).
+  | { kind: 'alert'; text: string }
   // Texte à compléter (absent des missions) : signalé, jamais inventé.
   | { kind: 'missing'; text: string }
   // Champs saisis (Product.conops), éditables dans l'onglet.
@@ -198,6 +204,13 @@ function missionSection(product: Product, missions: Project[], document = false)
   if (!document)
     blocks.push(excluded.length > 0 ? { kind: 'list', items: excluded.map((e) => `Hors produit : ${e}`) } : { kind: 'missing', text: 'Aucune activité marquée « Hors produit ».' })
   blocks.push({ kind: 'field', field: 'exclusions', label: document ? 'Exclusions' : 'Autres exclusions', placeholder: 'Ce que le produit ne fera pas, même plus tard.' })
+  if (!document || product.conops.limitations?.trim())
+    blocks.push({
+      kind: 'field',
+      field: 'limitations',
+      label: 'Limitations',
+      placeholder: 'Ce que le concept subit ou s’interdit : réglementation, budget, délais, compétences disponibles…',
+    })
 
   return {
     id: 'mission',
@@ -653,7 +666,7 @@ function impactsSection(product: Product, missions: Project[], document = false)
     blocks.push({ kind: 'heading', text: 'Irritants encore présents dans la Cible' })
     blocks.push(document ? { kind: 'paragraph', text: `Restent à traiter : ${remaining.join(' ; ')}.` } : { kind: 'list', items: remaining })
   }
-  blocks.push({ kind: 'listField', field: 'assumptions', label: 'Hypothèses', placeholder: 'Une hypothèse par ligne (ex. le réseau est disponible en salle).' })
+  blocks.push(...hypothesesBlocks(product, document))
   blocks.push({ kind: 'listField', field: 'risks', label: 'Risques', placeholder: 'Un risque par ligne (ex. refus du personnel de saisir sur tablette).' })
   return {
     id: 'impacts',
@@ -662,6 +675,65 @@ function impactsSection(product: Product, missions: Project[], document = false)
     purpose: 'Ce qui change pour l’organisation, ce que l’on suppose, ce qui peut mal tourner.',
     blocks,
   }
+}
+
+export const HYPOTHESIS_STATUS_LABEL: Record<HypothesisStatus, string> = {
+  to_check: 'À vérifier',
+  verified: 'Vérifiée',
+  fallen: 'Tombée',
+}
+
+export const hypothesisStatus = (h: ConopsHypothesis): HypothesisStatus => h.status ?? 'to_check'
+
+// Hypothèses qualifiées non vides (une ligne laissée blanche ne compte pas).
+export const statedHypotheses = (c: ProductConops) => (c.hypotheses ?? []).filter((h) => filled(h.text))
+
+export const fallenHypotheses = (c: ProductConops) => statedHypotheses(c).filter((h) => hypothesisStatus(h) === 'fallen')
+
+// « HYP-002 (le Wi-Fi couvre la salle) »
+const hypothesisRef = (h: ConopsHypothesis) => `${h.code} (${bare(h.text ?? '')})`
+
+// Alerte « hypothèse tombée » : le concept repose sur quelque chose qui
+// s'est révélé faux — le CONOPS est à réviser, en commençant par le
+// scénario de rechange s'il existe.
+export function fallenAlert(product: Product): string | null {
+  const fallen = fallenHypotheses(product.conops)
+  if (fallen.length === 0) return null
+  const fallback = fallen
+    .map((h) => product.conops.scenarios.find((sc) => sc.id === h.scenarioId))
+    .filter((sc): sc is ConopsScenario => Boolean(sc))
+    .map((sc) => sc.code)
+  return `${fallen.length > 1 ? 'Hypothèses tombées' : 'Hypothèse tombée'} : ${joinFr(fallen.map(hypothesisRef))}. Le CONOPS est à réviser${
+    fallback.length > 0 ? ` — en partant du scénario de rechange ${joinFr(fallback)}` : ''
+  }.`
+}
+
+// §8 — les hypothèses qualifiées, en tableau (le même dans l'onglet et le
+// Word : un tableau se relit en revue mieux qu'une liste), précédées de
+// l'alerte si l'une d'elles est tombée.
+function hypothesesBlocks(product: Product, document: boolean): ConopsBlock[] {
+  const blocks: ConopsBlock[] = [{ kind: 'heading', text: 'Hypothèses' }]
+  const alert = fallenAlert(product)
+  if (alert) blocks.push({ kind: 'alert', text: alert })
+  const list = statedHypotheses(product.conops)
+  if (list.length === 0) {
+    blocks.push({ kind: 'missing', text: document ? 'hypothèses du concept.' : 'Aucune hypothèse : qualifiez-les à l’étape 1 (Cadrer).' })
+    return blocks
+  }
+  const scenarioCode = (id?: string) => product.conops.scenarios.find((sc) => sc.id === id)?.code
+  blocks.push({
+    kind: 'table',
+    headers: ['Hypothèse', 'Risque si elle est fausse', 'Vérification', 'État', 'Scénario de rechange'],
+    rows: list.map((h) => [
+      `${h.code} — ${h.text!.trim()}`,
+      h.risk?.trim() || '?',
+      h.verification?.trim() || '?',
+      HYPOTHESIS_STATUS_LABEL[hypothesisStatus(h)],
+      scenarioCode(h.scenarioId) ?? '—',
+    ]),
+    edit: 'cadrer',
+  })
+  return blocks
 }
 
 function moeSection(product: Product, missions: Project[], document = false): ConopsSection {
@@ -755,7 +827,7 @@ export function estimatePages(doc: ConopsDocument, conops: ProductConops): numbe
   const count = (s: string) => (words += s.split(/\s+/).filter(Boolean).length)
   for (const section of doc.sections) {
     for (const b of section.blocks) {
-      if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing' || b.kind === 'lead') count(b.text)
+      if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing' || b.kind === 'lead' || b.kind === 'alert') count(b.text)
       else if (b.kind === 'missionMap') words += 150 // une carte ≈ une demi-page
       else if (b.kind === 'mapOrTable') {
         words += 150
@@ -764,7 +836,7 @@ export function estimatePages(doc: ConopsDocument, conops: ProductConops): numbe
       else if (b.kind === 'list') b.items.forEach(count)
       else if (b.kind === 'table') b.rows.forEach((r) => r.forEach(count))
       else if (b.kind === 'field') count(conops[b.field] ?? '')
-      else if (b.kind === 'listField') conops[b.field].forEach(count)
+      else if (b.kind === 'listField') (conops[b.field] ?? []).forEach(count)
       else if (b.kind === 'decisions') conops.decisions.forEach((d) => [d.subject, d.decision, d.reason].forEach((x) => count(x ?? '')))
       else if (b.kind === 'scenarios')
         b.items.forEach((v) => [v.title, v.trigger, v.outcome, ...v.steps.map((st) => `${st.actor} ${st.action}`)].forEach(count))
@@ -839,7 +911,19 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
         missions.filter((m) => m.target).every((m) => c.scenarios.some((sc) => sc.missionId === m.id && (sc.kind === 'degraded' || sc.kind === 'exceptional'))),
       hint: '§6 — panne, information manquante, acteur absent, surcharge…',
     },
-    { id: 'risks', label: 'Hypothèses et risques listés', ok: c.assumptions.length > 0 && c.risks.length > 0, hint: '§8.' },
+    {
+      id: 'hypotheses',
+      label: 'Hypothèses qualifiées (risque et vérification)',
+      ok: statedHypotheses(c).length > 0 && statedHypotheses(c).every((h) => filled(h.risk) && filled(h.verification)),
+      hint: 'Étape 1 — peu d’hypothèses, chacune liée à un risque, à un moyen de la vérifier et si possible à un scénario de rechange.',
+    },
+    {
+      id: 'fallenHypotheses',
+      label: 'Aucune hypothèse tombée',
+      ok: fallenHypotheses(c).length === 0,
+      hint: 'Une hypothèse tombée remet le concept en cause : révisez-le, puis reformulez ou retirez l’hypothèse.',
+    },
+    { id: 'risks', label: 'Risques listés', ok: c.risks.length > 0 || statedHypotheses(c).some((h) => filled(h.risk)), hint: '§8.' },
     {
       id: 'moe',
       label: 'Mesures d’efficacité avec valeur de départ et cible',
@@ -975,6 +1059,11 @@ function decisionShares(product: Product, missions: Project[], document = false)
 }
 
 export const nextScenarioCode = (scenarios: ConopsScenario[]) => nextCode('SCN', scenarios.map((s) => s.code))
+export const newHypothesis = (hypotheses: ConopsHypothesis[]): ConopsHypothesis => ({
+  id: `hyp_${crypto.randomUUID().slice(0, 8)}`,
+  code: nextCode('HYP', hypotheses.map((h) => h.code)),
+  status: 'to_check',
+})
 const newScenarioId = () => `scn_${crypto.randomUUID().slice(0, 8)}`
 export const newStepId = () => `stp_${crypto.randomUUID().slice(0, 8)}`
 

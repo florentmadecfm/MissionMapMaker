@@ -15,7 +15,7 @@ import {
   type ConopsDocument,
 } from './conops'
 import { ConopsMapOrTable } from './ConopsMapOrTable'
-import type { JourneyStep } from './journey'
+import { stepDef, type JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
 
 interface Props {
@@ -105,6 +105,13 @@ export function ConopsPanel({
             ))}
           </ul>
         )
+      case 'alert':
+        return (
+          <p key={key} className="conops-alert" role="alert">
+            ⚠ {b.text}
+            {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
+          </p>
+        )
       case 'table':
         return (
           <div key={key} className="conops-table-wrap">
@@ -126,6 +133,7 @@ export function ConopsPanel({
                 ))}
               </tbody>
             </table>
+            {b.edit && onGoToStep && <EditLink onClick={() => onGoToStep(b.edit!)} step={`${stepDef(b.edit).number}. ${stepDef(b.edit).label}`} />}
           </div>
         )
       case 'missing':
@@ -163,9 +171,9 @@ export function ConopsPanel({
           return (
             <div key={key} className="conops-field conops-readonly">
               <span>{b.label}</span>
-              {conops[b.field].length > 0 ? (
+              {(conops[b.field] ?? []).length > 0 ? (
                 <ol className="conops-list">
-                  {conops[b.field].map((x, i) => (
+                  {(conops[b.field] ?? []).map((x, i) => (
                     <li key={i}>{x}</li>
                   ))}
                 </ol>
@@ -178,7 +186,7 @@ export function ConopsPanel({
         return (
           <div key={key} className="conops-field">
             <span>{b.label}</span>
-            <LinesTextarea value={conops[b.field]} onChange={(next) => update({ [b.field]: next })} placeholder={b.placeholder} aria-label={b.label} />
+            <LinesTextarea value={conops[b.field] ?? []} onChange={(next) => update({ [b.field]: next })} placeholder={b.placeholder} aria-label={b.label} />
           </div>
         )
       case 'snapshots':

@@ -12,7 +12,7 @@ import { VisionRefinementModal } from './VisionRefinementModal'
 import { ProductVersionsEditor } from './ProductVersionsEditor'
 import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
-import { buildConops, conopsChecklist } from './conops'
+import { buildConops, conopsChecklist, fallenAlert, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
 import { CartographierStep, EprouverStep, itemsOf, JourneyNav, StepFooter, StepIntro } from './ProductJourney'
 import { CadragePanel } from './CadragePanel'
@@ -722,7 +722,7 @@ export function ProductsScreen({
             status={stepStatus}
             items={{
               cadrer: itemsOf(
-                draft.conops.assumptions.filter((a) => a.trim()),
+                statedHypotheses(draft.conops).map((h) => h.code),
                 'hypothèse',
                 'hypothèses',
               ),
@@ -745,6 +745,16 @@ export function ProductsScreen({
             tags={draft.conops.snapshots.map((s, i) => s.versionName?.trim() || `V${i + 1}`)}
           />
           <StepIntro step={productTab} />
+          {fallenAlert(draft) && (
+            <p className="conops-alert journey-alert" role="alert">
+              ⚠ {fallenAlert(draft)}{' '}
+              {productTab !== 'cadrer' && (
+                <button type="button" className="conops-edit-link" onClick={() => setProductTab('cadrer')}>
+                  Voir les hypothèses — étape 1. Cadrer
+                </button>
+              )}
+            </p>
+          )}
           {missionsError && <p className="error">Missions liées illisibles : {missionsError}</p>}
 
           {productTab === 'cartographier' && (
