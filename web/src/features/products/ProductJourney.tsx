@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Product, Project } from '../../api/types'
 import type { OpenProductItem } from './traceability'
 import { ConopsMapOrTable, ConopsTable } from './ConopsMapOrTable'
@@ -156,77 +156,148 @@ export interface MissionWorkspace {
   ) => ReactNode
 }
 
-// Étape 2 — Cartographier : pour chaque mission liée, sa place du produit
-// (activités situées dans une version, hors produit, à préciser), ses
-// cartes Actuel et Cible (tableau ou diagramme) et le lien pour l'éditer.
-// Les cartes s'éditent dans la mission elle-même : ici, on les relit.
+// Étape 2 — Cartographier (refonte ergonomique, demandes utilisateur) :
+// un onglet par mission ; dans chaque mission, des sous-onglets pour la
+// VOIR (Carte, en lecture, Actuel ou Cible dans le même espace par un
+// bouton) et la MODIFIER (Diagramme, Édition : l'espace de travail de la
+// mission, fourni par le shell) sans quitter le parcours. Rattacher ou
+// délier des missions se fait dans un panneau repliable.
+export type CartoMode = 'map' | MissionWorkspaceMode
+
+const CARTO_LABEL: Record<CartoMode, string> = { map: 'Carte', diagram: 'Diagramme', edition: 'Édition' }
+
 export function CartographierStep({
   product,
   missions,
   doc,
-  onEditMission,
-  linking,
+  missionTabs,
+  selectedId,
+  onSelect,
+  mode,
+  onMode,
+  workspace,
+  manage,
 }: {
   product: Product
+  // Missions complètes (lecture : carte, tableau, résumé) ; null au chargement.
   missions: Project[] | null
   doc: ConopsDocument | null
-  // Ouvre le sous-menu Diagramme ou Édition sur cette mission.
-  onEditMission?: (missionId: string, mode: MissionWorkspaceMode) => void
-  // Section « Missions rattachées » (lier/délier), rendue en tête.
-  linking: ReactNode
+  // Missions rattachées (onglets), même avant leur chargement complet.
+  missionTabs: { id: string; name: string }[]
+  selectedId: string | null
+  onSelect: (missionId: string) => void
+  mode: CartoMode
+  onMode: (mode: CartoMode) => void
+  // Diagramme / Édition de la mission sélectionnée (absent : visite guidée).
+  workspace?: ReactNode
+  // Rattacher / délier des missions.
+  manage: ReactNode
 }) {
-  const mapBlocks = (doc?.sections ?? []).flatMap((s) => s.blocks).filter((b) => b.kind === 'mapOrTable')
+  const mission = missions?.find((m) => m.id === selectedId) ?? null
+  const modes: CartoMode[] = workspace === undefined ? ['map'] : ['map', 'diagram', 'edition']
   return (
-    <div className="journey-step-body">
-      {linking}
-      {missions === null && <p className="placeholder">Chargement des missions…</p>}
-      {missions?.map((m) => {
-        const t = m.target
-        const counts = { version: 0, out: 0, unset: 0 }
-        for (const a of t?.activities ?? []) {
-          const kind = versionState(a, product.versions).kind
-          counts[kind === 'version' ? 'version' : kind === 'out' ? 'out' : 'unset']++
-        }
-        const irritants = m.activities.reduce((n, a) => n + a.painPoints.length, 0)
-        const blocks = mapBlocks.filter((b) => b.kind === 'mapOrTable' && b.missionId === m.id)
-        return (
-          <section key={m.id} className="journey-mission" data-mission={m.id}>
-            <header className="journey-mission-head">
-              <h3>Mission « {m.name} »</h3>
-              {onEditMission && (
-                <span className="journey-mission-actions">
-                  <button type="button" onClick={() => onEditMission(m.id, 'diagram')}>
-                    Diagramme
-                  </button>
-                  <button type="button" onClick={() => onEditMission(m.id, 'edition')}>
-                    Édition
-                  </button>
-                </span>
-              )}
-            </header>
-            <p className="journey-mission-summary">
-              {t
-                ? `Cible : ${t.activities.length} activité(s) — ${counts.version} située(s) dans une version du produit, ${counts.out} hors produit, ${counts.unset} à préciser.`
-                : 'Pas encore de Cible : créez-la depuis le diagramme de la mission.'}{' '}
-              {`${irritants} irritant(s) relevé(s) sur l’état actuel.`}
-            </p>
-            {blocks.map((b, i) =>
-              b.kind === 'mapOrTable' ? (
-                <div key={i}>
-                  <h4>{b.variant === 'current' ? 'État actuel' : 'Avec le produit (Cible)'}</h4>
-                  <ConopsMapOrTable
-                    caption={b.caption}
-                    mission={m}
-                    variant={b.variant}
-                    product={product}
-                    table={<ConopsTable headers={b.headers} rows={b.rows} />}
-                  />
-                </div>
-              ) : null,
-            )}
-          </section>
-        )
-      })}
+    <div className="journey-step-body carto">
+      <div className="carto-missions-bar">
+        {missionTabs.length > 0 && (
+          <div className="carto-mission-tabs" role="tablist" aria-label="Missions du produit">
+            {missionTabs.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={m.id === selectedId}
+                className={m.id === selectedId ? 'active' : ''}
+                onClick={() => onSelect(m.id)}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <details className="carto-manage" open={missionTabs.length === 0}>
+          <summary>Gérer les missions rattachées ({missionTabs.length})</summary>
+          <div className="carto-manage-body">{manage}</div>
+        </details>
+      </div>
+
+      {missionTabs.length > 0 && selectedId && (
+        <section className="carto-mission" data-mission={selectedId}>
+          <div className="carto-toolbar">
+            <div className="journey-subnav" role="tablist" aria-label="Voir ou modifier la mission">
+              {modes.map((m) => (
+                <button key={m} type="button" role="tab" aria-selected={mode === m} className={mode === m ? 'active' : ''} onClick={() => onMode(m)}>
+                  {CARTO_LABEL[m]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {mode === 'map' ? (
+            mission ? (
+              <MissionMapView key={mission.id} product={product} mission={mission} doc={doc} />
+            ) : (
+              <p className="placeholder">Chargement de la mission…</p>
+            )
+          ) : (
+            workspace
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
+// Carte d'une mission en lecture : Actuel ou Cible dans le même espace
+// (bouton), avec le résumé de la variante affichée, en diagramme ou en
+// tableau (choix mémorisé, voir ConopsMapOrTable).
+function MissionMapView({ product, mission, doc }: { product: Product; mission: Project; doc: ConopsDocument | null }) {
+  const t = mission.target
+  const [variant, setVariant] = useState<'current' | 'target'>(t ? 'target' : 'current')
+  const shown = variant === 'target' && t ? 'target' : 'current'
+  const block = (doc?.sections ?? [])
+    .flatMap((s) => s.blocks)
+    .find((b) => b.kind === 'mapOrTable' && b.missionId === mission.id && b.variant === shown)
+  const counts = { version: 0, out: 0, unset: 0 }
+  for (const a of t?.activities ?? []) {
+    const kind = versionState(a, product.versions).kind
+    counts[kind === 'version' ? 'version' : kind === 'out' ? 'out' : 'unset']++
+  }
+  const irritants = mission.activities.reduce((n, a) => n + a.painPoints.length, 0)
+  return (
+    <div className="carto-map">
+      <div className="carto-map-head">
+        <div className="variant-switch" role="radiogroup" aria-label="Variante affichée">
+          <button type="button" role="radio" aria-checked={shown === 'current'} className={shown === 'current' ? 'active' : ''} onClick={() => setVariant('current')}>
+            État actuel
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={shown === 'target'}
+            className={shown === 'target' ? 'active' : ''}
+            disabled={!t}
+            title={t ? undefined : 'Pas encore de Cible : créez-la dans Diagramme'}
+            onClick={() => setVariant('target')}
+          >
+            Avec le produit (Cible)
+          </button>
+        </div>
+        <p className="journey-mission-summary">
+          {shown === 'target'
+            ? `${t!.activities.length} activité(s) — ${counts.version} dans une version du produit, ${counts.out} hors produit, ${counts.unset} à préciser.`
+            : `${mission.activities.length} activité(s), ${irritants} irritant(s) relevé(s).${t ? '' : ' Pas encore de Cible : créez-la dans Diagramme.'}`}
+        </p>
+      </div>
+      {block && block.kind === 'mapOrTable' ? (
+        <ConopsMapOrTable
+          caption={block.caption}
+          mission={mission}
+          variant={shown}
+          product={product}
+          table={<ConopsTable headers={block.headers} rows={block.rows} />}
+        />
+      ) : (
+        <p className="placeholder">Carte indisponible.</p>
+      )}
     </div>
   )
 }

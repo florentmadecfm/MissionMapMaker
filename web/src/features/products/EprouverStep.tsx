@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { ChallengeCategory, ChallengeStatus, ConopsChallenge, Product, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
@@ -12,7 +12,6 @@ import {
   newChallenge,
   retainedScenarios,
   scenarioFromChallenge,
-  syncMatrix,
 } from './conops'
 
 const CATEGORIES = Object.keys(CHALLENGE_CATEGORY_LABEL) as ChallengeCategory[]
@@ -27,9 +26,12 @@ const REASON_PLACEHOLDER: Record<ChallengeStatus, string> = {
 
 // Étape 4 — Éprouver : « un concept qui n'a pas été attaqué n'a pas été
 // testé ». Revue contradictoire (l'IA joue l'équipe rouge, chaque
-// objection se tranche), matrice de synchronisation (qui fait et décide
-// quoi, à quelle phase, par où passent les scénarios), puis relecture des
-// scénarios sur la carte.
+// objection se tranche), puis relecture des scénarios sur la carte. La
+// matrice de synchronisation (acteurs × phases) a été retirée : les
+// mission maps sont déjà des couloirs acteurs × phases, elle les
+// dupliquait (retour utilisateur) ; ses deux signaux utiles vivent
+// ailleurs — activités non parcourues (indicateur de l'étape 3, carte du
+// scénario) et décisions par acteur (§3 « qui décide quoi »).
 export function EprouverStep({
   product,
   missions,
@@ -47,7 +49,6 @@ export function EprouverStep({
   return (
     <div className="journey-step-body eprouver">
       {missions && <ChallengesPanel product={product} missions={missions} onChange={onChange} readOnly={readOnly} />}
-      {missions && <SyncMatrices product={product} missions={missions} />}
       <section className="actor-mission-section">
         <h3>Relire les scénarios sur la carte</h3>
         {scenarios.length === 0 ? (
@@ -237,82 +238,6 @@ function ChallengesPanel({ product, missions, onChange, readOnly }: { product: P
           </article>
         )
       })}
-    </section>
-  )
-}
-
-function SyncMatrices({ product, missions }: { product: Product; missions: Project[] }) {
-  const matrices = missions.map((m) => ({ mission: m, matrix: syncMatrix(product, m) })).filter((x) => x.matrix)
-  return (
-    <section className="actor-mission-section sync-matrix-section">
-      <h3>Matrice de synchronisation</h3>
-      <p className="conops-hint">
-        Qui fait quoi à chaque phase (Cible), par où passent les scénarios retenus, où se prennent les décisions et où restent des irritants : repérez un
-        acteur surchargé de décisions, une phase qu’aucun scénario ne traverse, un échange qui arrive trop tard.
-      </p>
-      {matrices.length === 0 && <p className="placeholder">Aucune mission avec une Cible.</p>}
-      {matrices.map(({ mission, matrix }) => (
-        <div key={mission.id} className="sync-matrix-wrap" data-mission={mission.id}>
-          <h4>Mission « {mission.name} »</h4>
-          <table className="sync-matrix">
-            <thead>
-              <tr>
-                <th>Acteur</th>
-                {matrix!.phases.map((p) => (
-                  <th key={p.id}>{p.name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {matrix!.actors.map((a) => (
-                <tr key={a.id}>
-                  <th scope="row">
-                    {a.name}
-                    {a.system && <small> (système)</small>}
-                  </th>
-                  {matrix!.phases.map((p) => {
-                    const cell = matrix!.cell(a.id, p.id)
-                    const empty = cell.activities.length === 0
-                    return (
-                      <td key={p.id} className={empty ? 'empty' : cell.scenarios.length === 0 ? 'uncovered' : ''}>
-                        {cell.activities.map((name, i) => (
-                          <Fragment key={i}>
-                            <span className="sync-activity">{name}</span>
-                          </Fragment>
-                        ))}
-                        {(cell.scenarios.length > 0 || cell.decisions > 0 || cell.irritants > 0) && (
-                          <span className="sync-marks">
-                            {cell.scenarios.map((code) => (
-                              <span key={code} className="conops-chip">
-                                {code}
-                              </span>
-                            ))}
-                            {cell.decisions > 0 && (
-                              <span className="sync-decision" title="Étapes de scénario où une personne décide (seule ou en validant)">
-                                ◆ {cell.decisions}
-                              </span>
-                            )}
-                            {cell.irritants > 0 && (
-                              <span className="sync-irritant" title="Irritants relevés sur ces activités">
-                                ⚠ {cell.irritants}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
-      {matrices.length > 0 && (
-        <p className="conops-hint sync-legend">
-          SCN : scénarios retenus qui passent par la case · ◆ n : décisions humaines · ⚠ n : irritants · case orangée : activités qu’aucun scénario ne traverse.
-        </p>
-      )}
     </section>
   )
 }

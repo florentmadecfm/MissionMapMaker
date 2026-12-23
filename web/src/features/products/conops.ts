@@ -623,44 +623,6 @@ function discardedSection(product: Product): ConopsSection {
   }
 }
 
-// Annexe C — matrice de synchronisation de chaque mission (étape 4), en
-// tableau acteurs × phases : activités, scénarios retenus qui y passent,
-// décisions humaines, irritants.
-function syncSection(product: Product, missions: Project[], document: boolean): ConopsSection {
-  const blocks: ConopsBlock[] = []
-  for (const m of missions) {
-    const matrix = syncMatrix(product, m, document)
-    if (!matrix) continue
-    const rows = matrix.actors
-      .map((a) => [
-        a.name,
-        ...matrix.phases.map((p) => {
-          const c = matrix.cell(a.id, p.id)
-          return [
-            ...c.activities,
-            c.scenarios.length > 0 ? `Scénarios : ${c.scenarios.join(', ')}` : '',
-            c.decisions > 0 ? `${c.decisions} décision${c.decisions > 1 ? 's' : ''} humaine${c.decisions > 1 ? 's' : ''}` : '',
-            c.irritants > 0 ? `${c.irritants} irritant${c.irritants > 1 ? 's' : ''}` : '',
-          ]
-            .filter(Boolean)
-            .join('\n')
-        }),
-      ])
-      // Document : un acteur sans activité dans le produit n'a pas de ligne.
-      .filter((row) => !document || row.slice(1).some(Boolean))
-    if (rows.length === 0) continue
-    blocks.push({ kind: 'heading', text: `Mission « ${m.name} »`, level: 3 })
-    blocks.push({ kind: 'table', headers: ['Acteur', ...matrix.phases.map((p) => p.name)], rows: rows.map((r) => r.map((x) => x || '—')), edit: 'eprouver' })
-  }
-  if (blocks.length === 0) blocks.push({ kind: 'missing', text: 'Aucune mission avec une Cible : pas de matrice de synchronisation.' })
-  return {
-    id: 'sync',
-    number: 'C',
-    title: 'Matrice de synchronisation',
-    purpose: 'Qui fait et décide quoi, à chaque phase, et par où passent les scénarios.',
-    blocks,
-  }
-}
 
 function supportSection(product: Product, missions: Project[], document = false): ConopsSection {
   const counts = new Map<string, number>()
@@ -891,10 +853,9 @@ export function buildConops(product: Product, missions: Project[], options: Cono
         blocks: [{ kind: 'decisions' }],
       },
       discardedSection(product),
-      syncSection(product, missions, d),
       {
         id: 'validation',
-        number: 'D',
+        number: 'C',
         title: 'Validation par l’exploitant',
         purpose: 'Validé par l’exploitant, puis figé pour chaque version du produit : le document vivant continue d’évoluer, la version validée reste telle quelle.',
         blocks: [
@@ -1052,7 +1013,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       ok: product.kpis.length > 0 && product.kpis.every((k) => filled(k.baseline) && filled(k.target)),
       hint: '§9 — KPI du produit.',
     },
-    { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe D — puis figé pour chaque version du produit.' },
+    { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe C — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
 }
@@ -1369,6 +1330,62 @@ function contextMissions(product: Product, missions: Project[]): ConopsScenarioC
       })
 }
 
+// --- Indicateurs de l'étape 3 (vue d'ensemble des scénarios) ---
+
+// Ce qu'il manque à la fiche d'un scénario retenu pour être complète.
+export function missingSheetFields(sc: ConopsScenario): string[] {
+  return [
+    filled(sc.trigger) ? '' : 'déclencheur',
+    filled(sc.decisionPoint?.who) ? '' : 'point de décision',
+    filled(sc.outcome) ? '' : 'résultat',
+    filled(sc.successCriterion) ? '' : 'critère de succès',
+  ].filter(Boolean)
+}
+
+export interface ScenarioIndicators {
+  retained: number
+  discarded: number
+  // Missions (avec une Cible) qui ont un nominal et une exception ou une panne.
+  missionsCovered: number
+  missionsTotal: number
+  // Couverture du concept : activités du produit (Cible, situées dans une
+  // version — à défaut, toutes sauf le hors produit) parcourues par au
+  // moins une étape d'un scénario retenu.
+  activitiesTraversed: number
+  activitiesTotal: number
+  complete: number
+  needs: number
+  needsWithSpec: number
+}
+
+export function scenarioIndicators(product: Product, missions: Project[]): ScenarioIndicators {
+  const retained = retainedScenarios(product.conops)
+  const coverage = scenarioCoverage(product, missions)
+  let traversed = 0
+  let total = 0
+  for (const m of missions) {
+    const t = m.target
+    if (!t) continue
+    const inVersion = t.activities.filter((a) => versionState(a, product.versions).kind === 'version')
+    const scope = inVersion.length > 0 ? inVersion : t.activities.filter((a) => !isOut(product, a))
+    const passed = new Set(retained.filter((sc) => sc.missionId === m.id).flatMap((sc) => sc.steps.map((st) => st.activityId)))
+    total += scope.length
+    traversed += scope.filter((a) => passed.has(a.id)).length
+  }
+  const needs = revealedNeeds(product)
+  return {
+    retained: retained.length,
+    discarded: discardedScenarios(product.conops).length,
+    missionsCovered: coverage.filter((row) => row.cells.nominal.length > 0 && row.cells.exception.length + row.cells.failure.length > 0).length,
+    missionsTotal: coverage.length,
+    activitiesTraversed: traversed,
+    activitiesTotal: total,
+    complete: retained.filter((sc) => missingSheetFields(sc).length === 0).length,
+    needs: needs.length,
+    needsWithSpec: needs.filter((n) => n.spec).length,
+  }
+}
+
 // --- Besoins révélés → exigences (étape 6 — Exiger et essayer) ---
 
 export interface RevealedNeed {
@@ -1521,60 +1538,6 @@ export function scenarioFromChallenge(ch: ConopsChallenge, product: Product, mis
   }
 }
 
-// --- Matrice de synchronisation (étape 4) ---
-
-// Phases en colonnes, acteurs en lignes (Cible) : dans chaque case, les
-// activités, les scénarios retenus qui y passent, le nombre d'étapes où
-// une personne décide (seule ou en validant une proposition du système)
-// et le nombre d'irritants — pour repérer un acteur surchargé de
-// décisions, une phase qu'aucun scénario ne traverse, un échange qui
-// arrive trop tard.
-export interface SyncCell {
-  activities: string[]
-  scenarios: string[]
-  decisions: number
-  irritants: number
-}
-
-export interface SyncMatrix {
-  phases: { id: string; name: string }[]
-  actors: { id: string; name: string; system: boolean }[]
-  cell: (actorId: string, phaseId: string) => SyncCell
-}
-
-// document : sans les activités hors produit (comme le reste du Word).
-export function syncMatrix(product: Product, mission: Project, document = false): SyncMatrix | null {
-  const t = mission.target
-  if (!t) return null
-  const kept = (a: Activity) => !document || !isOut(product, a)
-  const cells = new Map<string, SyncCell>()
-  const key = (actorId: string, phaseId: string) => `${actorId}|${phaseId}`
-  const at = (actorId: string, phaseId: string) => {
-    const k = key(actorId, phaseId)
-    if (!cells.has(k)) cells.set(k, { activities: [], scenarios: [], decisions: 0, irritants: 0 })
-    return cells.get(k)!
-  }
-  for (const a of sortedActivities(t).filter(kept)) {
-    const cell = at(a.actorId, a.phaseId)
-    cell.activities.push(a.name)
-    cell.irritants += a.painPoints.length
-  }
-  for (const sc of retainedScenarios(product.conops).filter((x) => x.missionId === mission.id)) {
-    for (const st of sc.steps) {
-      const a = t.activities.find((x) => x.id === st.activityId)
-      if (!a || !kept(a)) continue
-      const cell = at(a.actorId, a.phaseId)
-      if (!cell.scenarios.includes(sc.code)) cell.scenarios.push(sc.code)
-      if (effectiveDecision(st, mission) !== 'system') cell.decisions++
-    }
-  }
-  return {
-    phases: [...t.phases].sort((a, b) => a.order - b.order).map((p) => ({ id: p.id, name: p.name })),
-    actors: t.actors.map((a) => ({ id: a.id, name: a.name, system: a.kind === 'system' })),
-    cell: (actorId, phaseId) => cells.get(key(actorId, phaseId)) ?? { activities: [], scenarios: [], decisions: 0, irritants: 0 },
-  }
-}
-
 // Brouillons de l'IA → scénarios : mission retrouvée par son nom, étapes
 // rattachées à l'activité de la Cible par sa ref (ignorée si inconnue),
 // codes SCN à la suite des existants.
@@ -1609,7 +1572,7 @@ export function scenariosFromDrafts(drafts: DraftConopsScenario[], missions: Pro
   return out
 }
 
-// --- Versions validées (Annexe D) ---
+// --- Versions validées (Annexe C) ---
 
 // Contexte saisi tel qu'il est figé : sans les versions figées elles-mêmes.
 export function snapshotContext(conops: ProductConops): Omit<ProductConops, 'snapshots'> {
