@@ -41,6 +41,9 @@ interface Props {
   // Onglet Édition d'une mission : seuls ses scénarios sont montrés, et
   // les nouveaux lui sont rattachés (la mission ne se choisit pas).
   missionId?: string
+  // Aller à une autre étape du parcours (« Aller à Cartographier » quand
+  // aucune mission n'a de Cible).
+  onGoToCartographier?: () => void
 }
 
 const DECISIONS = Object.keys(DECISION_LABEL) as ConopsDecisionShare[]
@@ -60,7 +63,7 @@ type Panel = 'trace' | 'map' | 'play' | null
 //   un tableau d'étapes à en-têtes, point de décision, résultat, besoins
 //   révélés) ; exigences et tests liés, carte et lecture pas à pas dans
 //   le menu « Consulter ».
-export function ConopsScenarios({ product, missions, onChange, readOnly, focusScenarioId, onShowOnMap, missionId }: Props) {
+export function ConopsScenarios({ product, missions, onChange, readOnly, focusScenarioId, onShowOnMap, missionId, onGoToCartographier }: Props) {
   const [openId, setOpenId] = useState<string | null>(focusScenarioId ?? null)
   const [panel, setPanel] = useState<Panel>(null)
   const [consultOpen, setConsultOpen] = useState(false)
@@ -124,7 +127,7 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
   }
 
   function addEmpty() {
-    const sc = emptyScenario(scenarios, missionId ?? withTarget[0]?.id)
+    const sc = emptyScenario(scenarios, missionId ?? withTarget[0]?.id ?? missions[0]?.id)
     setScenarios([...scenarios, sc])
     openScenario(sc.id)
   }
@@ -241,10 +244,34 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
         />
       </div>
 
+      {/* Étape vide sans explication (retour utilisateur : « tout est vide
+          et Nouveau scénario est grisé ») : les scénarios se déroulent sur
+          la carte Cible des missions — on dit ce qui manque et où le faire. */}
+      {!missionId && withTarget.length === 0 && (
+        <div className="scenarios-empty-hint" role="note">
+          <p>
+            {missions.length === 0
+              ? 'Ce produit n’a pas encore de mission : les scénarios racontent le déroulement d’une mission. Créez-en une à l’étape 2, Cartographier.'
+              : 'Les scénarios se déroulent sur la carte Cible (avec le produit) d’une mission, et aucune mission n’en a encore : créez-la à l’étape 2, Cartographier (« + Créer la cible »). Vous pouvez déjà écrire un scénario ; ses étapes se relieront aux activités de la Cible.'}
+          </p>
+          {onGoToCartographier && (
+            <button type="button" onClick={onGoToCartographier}>
+              Aller à l’étape 2, Cartographier
+            </button>
+          )}
+        </div>
+      )}
+
       {!readOnly && (
         <div className="scenarios-actions">
           <div className="scenarios-actions-group">
-            <button type="button" className="btn-primary" onClick={addEmpty} disabled={withTarget.length === 0 && !missionId}>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={addEmpty}
+              disabled={missions.length === 0 && !missionId}
+              title={missions.length === 0 && !missionId ? 'Créez d’abord une mission (étape 2, Cartographier)' : undefined}
+            >
               + Nouveau scénario
             </button>
             {withTarget.map((m) => (
@@ -267,7 +294,12 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
                 )}
               </select>
             </label>
-            <button type="button" disabled={generating || withTarget.length === 0} onClick={() => void generate()}>
+            <button
+              type="button"
+              disabled={generating || withTarget.length === 0}
+              title={withTarget.length === 0 ? 'L’IA propose des scénarios sur la carte Cible des missions : aucune n’en a encore' : undefined}
+              onClick={() => void generate()}
+            >
               {generating ? 'Proposition en cours…' : 'Proposer des scénarios (IA)'}
             </button>
           </div>

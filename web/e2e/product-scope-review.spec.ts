@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiSaveProduct, apiSaveProject, gotoHome, uniqueName, selectProduct } from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiSaveProduct, apiSaveProject, gotoHome, uniqueName, openProduct } from './helpers.js'
 
 // Régression directe sur la demande : "quand je retire une mission d'un
 // produit, il faut aussi relancer une analyse de specs / proposer une
@@ -68,8 +68,7 @@ test('délier une mission fait apparaître un bandeau de périmètre et un avert
 
   try {
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
 
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await expect(page.locator('.impact-review-banner')).toHaveCount(0)
@@ -78,7 +77,8 @@ test('délier une mission fait apparaître un bandeau de périmètre et un avert
     // rattachées") — ciblée via la <li> qui contient son nom, jamais le
     // premier bouton "Délier" trouvé (il y en a un par mission liée).
     await page.locator('.tabs button', { hasText: 'Cartographier' }).click()
-    await page.locator('.carto-manage summary').click()
+    await page.locator('.carto-missions-toggle').click()
+    await page.locator('.carto-linked-missions summary').click()
     const mission2Row = page.locator('.item-list li', { hasText: mission2Name })
     await mission2Row.getByRole('button', { name: 'Délier' }).click()
     await expect(mission2Row).toHaveCount(0)
@@ -171,10 +171,10 @@ test('délier la dernière mission d\'un produit supprime directement toutes les
 
   try {
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Cartographier' }).click()
-    await page.locator('.carto-manage summary').click()
+    await page.locator('.carto-missions-toggle').click()
+    await page.locator('.carto-linked-missions summary').click()
 
     const missionRow = page.locator('.item-list li', { hasText: missionName })
     await missionRow.getByRole('button', { name: 'Délier' }).click()

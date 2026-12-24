@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 
@@ -872,9 +873,21 @@ func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
+	if err := json.NewEncoder(w).Encode(v); err != nil && !clientGone(err) {
 		log.Printf("encoding response: %v", err)
 	}
+}
+
+// clientGone : l'écriture a échoué parce que le navigateur a déjà fermé la
+// connexion (page rechargée ou quittée, requête abandonnée) — erreur
+// réseau (*net.OpError : « wsasend: An established connection was
+// aborted… » sous Windows, « broken pipe » / « connection reset » ailleurs),
+// sans rien à corriger côté serveur. Retour utilisateur : ces messages
+// encombraient le terminal. Une vraie erreur d'encodage JSON (type non
+// sérialisable…) reste journalisée.
+func clientGone(err error) bool {
+	var opErr *net.OpError
+	return errors.As(err, &opErr)
 }
 
 func writeError(w http.ResponseWriter, status int, err error) {

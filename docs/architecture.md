@@ -315,7 +315,10 @@ porter la SSS qui en naît). Une **option écartée** (`status: discarded` +
 `discardReason`) sort du récit, des cartes (`missionScenarios`), du
 pipeline SSS et des tags Robot Framework, mais reste listée en annexe B
 « Options écartées ». L'étape 3 se lit en deux temps
-(`ConopsScenarios.tsx`) : une **vue d'ensemble** — indicateurs
+(`ConopsScenarios.tsx`) : sans mission, ou sans mission dotée d'une
+Cible, un bandeau dit ce qui manque et mène à Cartographier ; « Nouveau
+scénario » reste possible dès qu'une mission existe. Puis une **vue
+d'ensemble** — indicateurs
 (`scenarioIndicators` : scénarios retenus, missions couvertes, activités
 du produit parcourues — les non parcourues au survol —, cas couverts —
 au moins un scénario par famille et par mission, les cases vides au
@@ -382,9 +385,18 @@ Framework `scenario:`) et au besoin (`ConopsNeed.specificationId`, affiché
 « → SSS-00n » dans la fiche). Bonne pratique « Chaque besoin révélé a sa
 SSS ».
 Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
-produits (« Ouvrir le parcours »), la barre latérale range les missions
-sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission
-liée affiche « ‹ Parcours CONOPS du produit » pour y revenir.
+produits (« Ouvrir le parcours ») ; la barre latérale liste tous les
+produits (même sans mission), libellés « Produit xxx », avec leurs
+« Mission yyy » dessous, et en bas Personas et Options — les boutons
+Missions et Produits ont été retirés (doublons de la liste). Le champ du
+haut crée un PRODUIT (« Nouveau produit… ») et ouvre son parcours ; ses
+missions se créent à l'étape Cartographier. Les missions sans produit
+déjà existantes restent listées sous « Sans produit ».
+Nom affiché dans l'interface : Pulse.ConOps (le marqueur « Généré par
+Pulse.MissionMap » des suites Robot Framework, qui protège les fichiers
+de l'équipe, et les exports restent inchangés). L'en-tête d'un groupe ouvre le
+parcours du produit ; une mission liée s'ouvre dans ce parcours (voir
+« Convergence vers le parcours »).
 
 **On reste dans le parcours** : l'étape Cartographier a un onglet par
 mission et, dans chacune, les sous-onglets « Carte / Édition ». La Carte
@@ -394,8 +406,18 @@ Mission (`variantRow`), avec une bascule Diagramme / Tableau (choix
 mémorisé, partagé avec le CONOPS ; tableau calculé sur la mission en
 cours d'édition : `currentMapTable` / `targetMapTable`). « Comparer »
 affiche la comparaison Actuel / Cible sur place (`journeyCompare`), sans
-quitter le parcours. Rattacher / délier des missions se fait dans le
-panneau repliable « Gérer les missions rattachées ». Carte et
+quitter le parcours. Les missions se créent ici : « + Ajouter une
+mission », au bout des onglets de missions, ouvre un panneau pleine
+largeur (`MissionsPanel`) avec un choix en tête — « Nouvelle mission »
+(un nom, « Créer la mission » : elle naît rattachée au produit et s'ouvre
+vide avec le panneau Générer, `handleCreateMission`) ou « Mission
+existante » (une ligne par mission, « Sans produit » d'abord puis celles
+d'un autre produit, bouton « Rattacher » ; la mission rattachée s'ouvre
+dans son onglet) — et, repliée en pied, « Missions de ce produit —
+délier ». Le panneau est ouvert d'office tant que le produit n'a aucune
+mission. Créer ou supprimer la Cible rafraîchit la liste des missions :
+Scénariser, Éprouver… la voient aussitôt.
+Carte et
 Édition sont
 l'espace de travail de la mission, fourni par le shell
 (`MissionWorkspace` : `loadMissionInJourney` + `renderMissionWorkspace`,

@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs'
 import { expect, test } from '@playwright/test'
 import { apiClearLlm, apiConfigureLlm, startFakeLlm } from './fakeLlm.js'
-import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiGetProject, apiSaveProduct, apiSaveProject, gotoHome, missionSubTab, uniqueName, selectProduct } from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiGetProject, apiSaveProduct, apiSaveProject, gotoHome, missionSubTab, uniqueName, openProduct } from './helpers.js'
 
 // Demandes utilisateur couvertes ici :
 // - « quand on lance la génération des specs, même si on change d'onglet
@@ -86,8 +86,7 @@ test('une génération lancée depuis le produit continue quand on change de vue
 
   try {
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await page.getByRole('button', { name: /Proposer les SSS/ }).click()
     const banner = page.locator('.spec-pipeline-status')
@@ -146,8 +145,7 @@ test('une génération de User Stories lancée depuis Exiger continue quand on c
     // L'onglet « Spécifications et VV » de la mission n'existe plus : les
     // User Stories se génèrent à l'étape Exiger du produit.
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
     const step = (label: string) => page.locator('.journey-nav button', { hasText: label }).click()
     await step('Exiger')
     await page.locator('.tabs.subtabs button', { hasText: 'User Stories' }).click()
@@ -207,8 +205,7 @@ test('export Excel des spécifications : cumul des missions, ou restreint à une
   try {
     // Produit : les SSS des deux missions.
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await page.locator('.tabs.subtabs button', { hasText: 'Export et Robot Framework' }).click()
     let download = page.waitForEvent('download')

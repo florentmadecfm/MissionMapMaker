@@ -185,7 +185,8 @@ export function CartographierStep({
   mode,
   onMode,
   workspace,
-  manage,
+  admin,
+  onCreateMission,
 }: {
   product: Product
   // Missions complètes (lecture : carte, tableau, résumé) ; null au chargement.
@@ -199,35 +200,70 @@ export function CartographierStep({
   onMode: (mode: CartoMode) => void
   // Diagramme / Édition de la mission sélectionnée (absent : visite guidée).
   workspace?: ReactNode
-  // Rattacher / délier des missions.
-  manage: ReactNode
+  // Rattacher / délier des missions (absent pendant la visite guidée).
+  admin: MissionsAdmin | null
+  // « + Nouvelle mission » : crée une mission (son diagramme) rattachée au
+  // produit — absent pendant la visite guidée.
+  onCreateMission?: (name: string) => Promise<void>
 }) {
   const mission = missions?.find((m) => m.id === selectedId) ?? null
+  // Panneau « Missions du produit » (demande utilisateur : la création et
+  // le rattachement au même endroit, au bout des onglets de missions —
+  // plus de panneau « Gérer les missions rattachées » relégué à droite).
+  // Ouvert d'office tant que le produit n'a aucune mission.
+  const [panelOpen, setPanelOpen] = useState(false)
+  const showPanel = panelOpen || missionTabs.length === 0
   const modes: CartoMode[] = workspace === undefined ? ['map'] : ['map', 'edition', 'personas']
   return (
     <div className="journey-step-body carto">
       <div className="carto-missions-bar">
-        {missionTabs.length > 0 && (
-          <div className="carto-mission-tabs" role="tablist" aria-label="Missions du produit">
-            {missionTabs.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="tab"
-                aria-selected={m.id === selectedId}
-                className={m.id === selectedId ? 'active' : ''}
-                onClick={() => onSelect(m.id)}
-              >
-                {m.name}
-              </button>
-            ))}
-          </div>
-        )}
-        <details className="carto-manage" open={missionTabs.length === 0}>
-          <summary>Gérer les missions rattachées ({missionTabs.length})</summary>
-          <div className="carto-manage-body">{manage}</div>
-        </details>
+        <div className="carto-missions-left">
+          {missionTabs.length > 0 && (
+            <div className="carto-mission-tabs" role="tablist" aria-label="Missions du produit">
+              {missionTabs.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={m.id === selectedId}
+                  className={m.id === selectedId ? 'active' : ''}
+                  onClick={() => onSelect(m.id)}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {missionTabs.length > 0 && (
+            <button
+              type="button"
+              className="carto-missions-toggle"
+              aria-expanded={showPanel}
+              onClick={() => setPanelOpen((v) => !v)}
+            >
+              + Ajouter une mission
+            </button>
+          )}
+        </div>
       </div>
+
+      {showPanel && (
+        <MissionsPanel
+          first={missionTabs.length === 0}
+          linked={missionTabs}
+          admin={admin}
+          onCreateMission={
+            onCreateMission
+              ? async (name) => {
+                  await onCreateMission(name)
+                  setPanelOpen(false)
+                }
+              : undefined
+          }
+          onLinked={() => setPanelOpen(false)}
+          onClose={missionTabs.length > 0 ? () => setPanelOpen(false) : undefined}
+        />
+      )}
 
       {missionTabs.length > 0 && selectedId && (
         <section className="carto-mission" data-mission={selectedId}>
@@ -251,6 +287,164 @@ export function CartographierStep({
           )}
         </section>
       )}
+    </div>
+  )
+}
+
+// Panneau « Ajouter une mission » de Cartographier (demande utilisateur :
+// création et rattachement au même endroit, plus ergonomiques) — un
+// choix en tête (nouvelle mission ou mission existante), une seule action
+// à la fois ; les missions du produit, à délier, en pied de panneau.
+export interface MissionsAdmin {
+  // Missions d'autres produits ou sans produit, à rattacher.
+  linkable: { id: string; name: string; otherProduct?: string }[]
+  onLink: (missionId: string) => void | Promise<void>
+  linkingId: string | null
+  onUnlink: (missionId: string) => void | Promise<void>
+  unlinkingId: string | null
+  error: string | null
+}
+
+function MissionsPanel({
+  first,
+  linked,
+  admin,
+  onCreateMission,
+  onLinked,
+  onClose,
+}: {
+  first: boolean
+  linked: { id: string; name: string }[]
+  admin: MissionsAdmin | null
+  onCreateMission?: (name: string) => Promise<void>
+  onLinked: () => void
+  onClose?: () => void
+}) {
+  const canCreate = onCreateMission !== undefined
+  const [choice, setChoice] = useState<'create' | 'link'>(canCreate ? 'create' : 'link')
+  const loose = admin?.linkable.filter((m) => !m.otherProduct) ?? []
+  const elsewhere = admin?.linkable.filter((m) => m.otherProduct) ?? []
+  const row = (m: { id: string; name: string; otherProduct?: string }) => (
+    <li key={m.id} data-mission-name={m.name}>
+      <span>
+        {m.name}
+        {m.otherProduct && <small> — produit « {m.otherProduct} »</small>}
+      </span>
+      <button
+        type="button"
+        disabled={admin?.linkingId !== null}
+        onClick={async () => {
+          await admin?.onLink(m.id)
+          onLinked()
+        }}
+      >
+        {admin?.linkingId === m.id ? 'Rattachement…' : 'Rattacher'}
+      </button>
+    </li>
+  )
+  return (
+    <section className="carto-missions-panel" aria-label="Ajouter une mission">
+      <header>
+        <h4>{first ? 'Ce produit n’a pas encore de mission' : 'Ajouter une mission au produit'}</h4>
+        {onClose && (
+          <button type="button" onClick={onClose}>
+            Fermer
+          </button>
+        )}
+      </header>
+      {canCreate && admin && (
+        <div className="journey-subnav carto-missions-choice" role="tablist" aria-label="Nouvelle mission ou mission existante">
+          <button type="button" role="tab" aria-selected={choice === 'create'} className={choice === 'create' ? 'active' : ''} onClick={() => setChoice('create')}>
+            Nouvelle mission
+          </button>
+          <button type="button" role="tab" aria-selected={choice === 'link'} className={choice === 'link' ? 'active' : ''} onClick={() => setChoice('link')}>
+            Mission existante ({admin.linkable.length})
+          </button>
+        </div>
+      )}
+
+      {choice === 'create' && onCreateMission && <NewMissionForm onCreate={onCreateMission} />}
+
+      {choice === 'link' && admin && (
+        <div className="carto-link-missions">
+          {admin.linkable.length === 0 ? (
+            <p className="placeholder">Aucune autre mission : créez-en une nouvelle.</p>
+          ) : (
+            <>
+              {loose.length > 0 && (
+                <>
+                  <h5>Sans produit</h5>
+                  <ul className="item-list carto-linkable-list">{loose.map(row)}</ul>
+                </>
+              )}
+              {elsewhere.length > 0 && (
+                <>
+                  <h5>Rattachées à un autre produit — elles en seront détachées</h5>
+                  <ul className="item-list carto-linkable-list">{elsewhere.map(row)}</ul>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {admin && linked.length > 0 && (
+        <details className="carto-linked-missions">
+          <summary>Missions de ce produit ({linked.length}) — délier</summary>
+          <ul className="item-list">
+            {linked.map((m) => (
+              <li key={m.id}>
+                <span>{m.name}</span>
+                <div className="item-list-actions">
+                  <button type="button" className="danger" onClick={() => void admin.onUnlink(m.id)} disabled={admin.unlinkingId === m.id}>
+                    {admin.unlinkingId === m.id ? 'Déliaison…' : 'Délier'}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {admin?.error && <p className="error">{admin.error}</p>}
+    </section>
+  )
+}
+
+// Créer une mission du produit : un nom, puis sa carte (diagramme) se
+// décrit — en langage naturel, depuis un PDF ou à la main.
+function NewMissionForm({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = async () => {
+    if (!name.trim() || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await onCreate(name.trim())
+      setName('')
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="carto-new-mission-form">
+      <div className="add-item-row">
+        <input
+          aria-label="Nom de la nouvelle mission"
+          placeholder="Nom de la mission — ex. Service en salle"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void submit()}
+        />
+        <button type="button" className="btn-primary" disabled={!name.trim() || busy} onClick={() => void submit()}>
+          {busy ? 'Création…' : 'Créer la mission'}
+        </button>
+      </div>
+      <p className="conops-hint">Une mission = un processus métier que le produit sert. Sa carte se décrit ensuite : l’état actuel, puis la Cible avec le produit.</p>
+      {error && <p className="error">{error}</p>}
     </div>
   )
 }

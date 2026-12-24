@@ -490,7 +490,7 @@ export function ProductSpecVVPanel({
       {!demoMissionProjects && linkedMissions.length === 0 && (
         <p className="placeholder">
           Aucune mission rattachée à ce produit pour l'instant — rattachez-en au moins une (étape 2, Cartographier ›
-          « Gérer les missions rattachées ») pour générer des spécifications et les relier à leurs activités.
+          « + Ajouter une mission ») pour générer des spécifications et les relier à leurs activités.
         </p>
       )}
       {pendingImpactMissions.length > 0 && (

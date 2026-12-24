@@ -51,8 +51,8 @@ export interface TourStep {
 export const TOUR_STEPS: TourStep[] = [
   {
     icon: Map,
-    title: 'Bienvenue dans Pulse.MissionMap',
-    body: "Cartographiez un processus métier — personas, étapes, échanges — avec traçabilité vers vos exigences et vos tests. Tout commence ici : donnez un nom à votre mission.",
+    title: 'Bienvenue dans Pulse.ConOps',
+    body: "Cartographiez un processus métier — personas, étapes, échanges — avec traçabilité vers vos exigences et vos tests. Tout commence ici : donnez un nom à votre produit ; ses missions se cartographient ensuite à l’étape 2, Cartographier.",
     target: '.new-project',
   },
   {

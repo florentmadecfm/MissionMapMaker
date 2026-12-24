@@ -14,7 +14,7 @@ import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
 import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
-import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type CartoMode, type MissionWorkspace } from './ProductJourney'
+import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type CartoMode, type MissionsAdmin, type MissionWorkspace } from './ProductJourney'
 import type { SpecVVItemKind } from './traceability'
 import { EprouverStep } from './EprouverStep'
 import { RevealedNeeds } from './RevealedNeeds'
@@ -155,8 +155,9 @@ export function ProductsScreen({
   const [aiModalMode, setAiModalMode] = useState<'vision' | 'kpis' | null>(null)
   // Liaison d'une mission déjà existante à ce produit — voir
   // handleLinkMission ci-dessous.
-  const [linkTargetId, setLinkTargetId] = useState('')
-  const [linking, setLinking] = useState(false)
+  // Id de la mission en cours de rattachement (bouton « Rattacher » par
+  // ligne du panneau « Missions du produit »).
+  const [linkingId, setLinkingId] = useState<string | null>(null)
   const [linkError, setLinkError] = useState<string | null>(null)
   // Id de la mission en cours de déliaison (handleUnlinkMission) — bouton
   // par ligne plutôt qu'un état global, pour ne désactiver que celui sur
@@ -588,25 +589,40 @@ export function ProductsScreen({
   // (pas setDraftDirty+autosave) : un geste ponctuel déclenché par un
   // clic, comme le reste de cette fonction, pas une frappe continue à
   // déboucher.
-  async function handleLinkMission() {
-    if (!linkTargetId || !draft) return
-    setLinking(true)
+  async function handleLinkMission(missionId: string) {
+    if (!draft) return
+    setLinkingId(missionId)
     setLinkError(null)
     try {
-      const project = await api.getProject(linkTargetId)
+      const project = await api.getProject(missionId)
       await api.saveProject({ ...project, productId: draft.id })
       await api.saveProduct({
         ...draft,
-        pendingImpactReviewMissionIds: [...new Set([...draft.pendingImpactReviewMissionIds, linkTargetId])],
+        pendingImpactReviewMissionIds: [...new Set([...draft.pendingImpactReviewMissionIds, missionId])],
       })
-      setLinkTargetId('')
+      // La mission rattachée s'ouvre dans son onglet.
+      setCartoMissionId(missionId)
+      setCartoMode('map')
       onMissionsChanged()
       onProductsChanged()
     } catch (e) {
       setLinkError(String(e))
     } finally {
-      setLinking(false)
+      setLinkingId(null)
     }
+  }
+
+  // Cartographier › « + Nouvelle mission » : la mission (son diagramme)
+  // naît rattachée au produit et s'ouvre dans l'étape — vide, elle
+  // propose d'emblée de la décrire (panneau Générer). Pas d'analyse
+  // d'impact : une mission vide ne change encore rien au produit.
+  async function handleCreateMission(name: string) {
+    if (!draft) return
+    const created = await api.createProject(name)
+    await api.saveProject({ ...created, productId: draft.id })
+    setCartoMissionId(created.id)
+    setCartoMode('map')
+    onMissionsChanged()
   }
 
   // Délie une mission de ce produit — sens inverse de handleLinkMission
@@ -687,46 +703,21 @@ export function ProductsScreen({
   // Missions rattachées (lier/délier) : panneau repliable de l'étape
   // Cartographier. Plus de « Ouvrir cette mission » : la mission se voit
   // et se modifie dans l'étape même (onglets, sous-onglets).
-  const missionsManage = draft ? (
-    <>
-      {linkedMissions.length === 0 ? (
-        <p className="placeholder">Aucune mission rattachée à ce produit pour l'instant : rattachez-en une pour la cartographier.</p>
-      ) : (
-        <ul className="item-list">
-          {linkedMissions.map((m) => (
-            <li key={m.id}>
-              <span>{m.name}</span>
-              <div className="item-list-actions">
-                <button type="button" className="danger" onClick={() => handleUnlinkMission(m.id)} disabled={unlinkingId === m.id}>
-                  {unlinkingId === m.id ? 'Déliaison…' : 'Délier'}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {linkableMissions.length > 0 && (
-        <div className="add-item-row">
-          <select value={linkTargetId} onChange={(e) => setLinkTargetId(e.target.value)} aria-label="Mission à rattacher">
-            <option value="">Lier une mission…</option>
-            {linkableMissions.map((m) => {
-              const otherProductName = m.productId ? products.find((p) => p.id === m.productId)?.name : undefined
-              return (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                  {otherProductName ? ` — déjà liée à « ${otherProductName} »` : ''}
-                </option>
-              )
-            })}
-          </select>
-          <button type="button" onClick={handleLinkMission} disabled={!linkTargetId || linking}>
-            {linking ? 'Liaison…' : 'Lier'}
-          </button>
-        </div>
-      )}
-      {linkError && <p className="error">{linkError}</p>}
-    </>
-  ) : null
+  // Panneau « Missions du produit » de Cartographier : missions à
+  // rattacher (sans produit d'abord, puis celles d'un autre produit) et
+  // actions — le rendu vit dans CartographierStep.
+  const missionsAdmin: MissionsAdmin | null = draft
+    ? {
+        linkable: linkableMissions
+          .map((m) => ({ id: m.id, name: m.name, otherProduct: m.productId ? products.find((p) => p.id === m.productId)?.name : undefined }))
+          .sort((a, b) => Number(Boolean(a.otherProduct)) - Number(Boolean(b.otherProduct)) || a.name.localeCompare(b.name)),
+        onLink: handleLinkMission,
+        linkingId,
+        onUnlink: handleUnlinkMission,
+        unlinkingId,
+        error: linkError,
+      }
+    : null
 
   // En-tête commun du parcours, sur une ligne : le nom du produit en titre
   // (éditable) et un seul menu burger (demande utilisateur) qui regroupe
@@ -890,7 +881,8 @@ export function ProductsScreen({
                     : <p className="placeholder">Chargement de la mission…</p>
                   : undefined
               }
-              manage={missionsManage}
+              admin={missionsAdmin}
+              onCreateMission={demoMissionProjects ? undefined : handleCreateMission}
             />
           )}
 
@@ -903,6 +895,7 @@ export function ProductsScreen({
                   onChange={setDraftDirty}
                   readOnly={demoMissionProjects !== undefined}
                   focusScenarioId={localScenarioFocus ?? initialConopsScenarioId}
+                  onGoToCartographier={() => setProductTab('cartographier')}
                 />
               ) : (
                 <p className="placeholder">Chargement des missions liées…</p>
@@ -968,7 +961,7 @@ export function ProductsScreen({
             <h3>Vision</h3>
             <textarea
               rows={3}
-              placeholder="Ex. Pour les Product Owners et Designers qui veulent ancrer leurs missions dans une vision produit claire, Pulse.MissionMap est l'outil de story mapping qui relie chaque activité du diagramme à un KPI mesurable — contrairement aux outils de mapping génériques, sans lien avec la stratégie produit."
+              placeholder="Ex. Pour les Product Owners et Designers qui veulent ancrer leurs missions dans une vision produit claire, Pulse.ConOps est l'outil de story mapping qui relie chaque activité du diagramme à un KPI mesurable — contrairement aux outils de mapping génériques, sans lien avec la stratégie produit."
               value={draft.visionStatement ?? ''}
               onChange={(e) => setDraftDirty({ ...draft, visionStatement: e.target.value })}
             />

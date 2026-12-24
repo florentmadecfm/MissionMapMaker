@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiGetProject, apiSaveProduct, apiSaveProject, gotoHome, missionSubTab, openMission, uniqueName, selectProduct } from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiGetProject, apiSaveProduct, apiSaveProject, gotoHome, missionSubTab, openMission, uniqueName, openProduct } from './helpers.js'
 
 // Demande utilisateur : « améliorer l'outil afin de générer un CONOPS par
 // produit en fonction des mission maps », d'après les bonnes pratiques
@@ -64,8 +64,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
 
     // Parcours CONOPS du produit, étape par étape.
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
     const step = (label: string) => page.locator('.journey-nav button', { hasText: label }).click()
 
     // Étape 5 — Rédiger : le document assemblé depuis les missions.

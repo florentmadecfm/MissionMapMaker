@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiDeleteProduct, apiCreateProduct, apiGetProduct, gotoHome, uniqueName, selectProduct } from './helpers.js'
+import { apiDeleteProduct, apiCreateProduct, apiGetProduct, gotoHome, uniqueName, openProduct } from './helpers.js'
 
 // Renommer un produit (CRUD complet sur le nom, pas seulement à la
 // création — demande utilisateur) : le nom était jusqu'ici affiché en
@@ -13,8 +13,7 @@ test('renomme un produit existant et le nouveau nom survit à un rechargement', 
 
   try {
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: originalName })
+    await openProduct(page, { name: originalName })
 
     const nameInput = page.locator('.product-name-input')
     await expect(nameInput).toHaveValue(originalName)
@@ -24,12 +23,8 @@ test('renomme un produit existant et le nouveau nom survit à un rechargement', 
     // products-autosave.spec.ts pour les différenciateurs.
     await page.waitForTimeout(1300)
     await page.reload()
-    await page.waitForSelector('.sidebar-products', { timeout: 10000 })
-    await page.locator('.sidebar-products').click()
-    // L'option ne porte plus l'ancien nom : sélectionne par id (stable),
-    // comme le ferait un utilisateur qui vient de renommer le produit et
-    // le retrouve dans la liste sous son nouveau nom.
-    await selectProduct(page, { id: product.id })
+    await page.waitForSelector('.project-list', { timeout: 10000 })
+    await openProduct(page, { id: product.id })
 
     await expect(page.locator('.product-name-input')).toHaveValue(renamedName)
     await page.locator('.products-menu-trigger').click()
@@ -52,8 +47,7 @@ test("vider le nom affiche une erreur inline et n'enregistre rien", async ({ pag
 
   try {
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: originalName })
+    await openProduct(page, { name: originalName })
 
     await page.locator('.product-name-input').fill('')
     await expect(page.getByText('Le nom du produit ne peut pas être vide.')).toBeVisible()

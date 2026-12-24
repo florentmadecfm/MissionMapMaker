@@ -109,3 +109,16 @@ export async function selectProduct(page: Page, product: { name?: string; id?: s
   if (product.id) await list.locator(`button[data-product-id="${product.id}"]`).click()
   else await list.getByRole('button', { name: product.name, exact: true }).click()
 }
+
+// Ouvre le parcours d'un produit depuis la barre latérale (en-tête du
+// groupe du produit, par nom exact ou par id), sur l'étape Cadrer — comme
+// l'ancien bouton « Produits » de la barre latérale, retiré.
+export async function openProduct(page: Page, product: { name?: string; id?: string }): Promise<void> {
+  const title = product.id
+    ? page.locator(`.project-list .project-group-title[data-product-id="${product.id}"]`)
+    : page.locator('.project-list .project-group-title').filter({
+        has: page.locator('.project-group-name', { hasText: new RegExp(`^${(product.name ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }),
+      })
+  await title.click()
+  await page.locator('.journey-nav button', { hasText: 'Cadrer' }).click()
+}

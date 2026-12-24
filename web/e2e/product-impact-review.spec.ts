@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiSaveProduct, apiSaveProject, gotoHome, uniqueName, selectProduct } from './helpers.js'
+import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject, apiGetProduct, apiSaveProduct, apiSaveProject, gotoHome, uniqueName, openProduct } from './helpers.js'
 
 // Régression directe sur la demande : "quand on lie une nouvelle mission à
 // un produit, il faut relancer la génération des SSS et VV du système en
@@ -57,18 +57,21 @@ test('lier une nouvelle mission fait apparaître un bandeau d\'impact, "Ignorer"
 
   try {
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
 
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
     await expect(page.locator('.impact-review-banner')).toHaveCount(0)
 
     // Lie la mission 2 depuis l'onglet Stratégie (section "Missions rattachées").
     await page.locator('.tabs button', { hasText: 'Cartographier' }).click()
-    await page.locator('.carto-manage summary').click()
-    await page.locator('.add-item-row select').selectOption({ label: mission2Name })
-    await page.getByRole('button', { name: 'Lier', exact: true }).click()
-    await expect(page.locator('.add-item-row select option', { hasText: mission2Name })).toHaveCount(0)
+    // Cartographier › « + Ajouter une mission » › « Mission existante » :
+    // une ligne par mission, bouton « Rattacher ».
+    await page.locator('.carto-missions-toggle').click()
+    await page.locator('.carto-missions-panel').getByRole('tab', { name: /^Mission existante/ }).click()
+    await page.locator('.carto-linkable-list li', { hasText: mission2Name }).getByRole('button', { name: 'Rattacher' }).click()
+    // Rattachée : elle a son onglet, et le panneau se referme.
+    await expect(page.locator('.carto-mission-tabs [role="tab"]', { hasText: mission2Name })).toBeVisible()
+    await expect(page.locator('.carto-missions-panel')).toHaveCount(0)
 
     // Le bandeau d'impact apparaît, avec le nom de la mission fraîchement
     // liée ET le DELTA exact qu'elle apporte (acteur + phase + nom, voir
@@ -136,8 +139,7 @@ test("bouton grisé sans variante Cible : un message explique pourquoi et quoi f
 
   try {
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
     await page.locator('.tabs button', { hasText: 'Spécification et VV' }).click()
 
     await expect(page.locator('.impact-review-banner')).toBeVisible()

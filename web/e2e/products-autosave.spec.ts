@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiCreateProduct, apiDeleteProduct, gotoHome, uniqueName, selectProduct } from './helpers.js'
+import { apiCreateProduct, apiDeleteProduct, gotoHome, uniqueName, openProduct } from './helpers.js'
 
 // Sauvegarde automatique de l'écran Produits (différenciateurs/piliers/
 // KPI) : un différenciateur ajouté doit survivre sans avoir cliqué
@@ -11,8 +11,7 @@ test('un différenciateur ajouté survit à un rechargement sans cliquer "Enregi
 
   try {
     await gotoHome(page)
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await openProduct(page, { name: productName })
     await page.getByRole('tab', { name: 'Stratégie produit' }).click()
 
     await page.locator('input[placeholder="Nouveau différenciateur"]').fill('Lien direct KPI ↔ diagramme')
@@ -25,9 +24,8 @@ test('un différenciateur ajouté survit à un rechargement sans cliquer "Enregi
     // sur la vue par défaut, il faut donc re-naviguer vers Produits.
     await page.waitForTimeout(1300)
     await page.reload()
-    await page.waitForSelector('.sidebar-products', { timeout: 10000 })
-    await page.locator('.sidebar-products').click()
-    await selectProduct(page, { name: productName })
+    await page.waitForSelector('.project-list', { timeout: 10000 })
+    await openProduct(page, { name: productName })
     await page.getByRole('tab', { name: 'Stratégie produit' }).click()
 
     await expect(page.getByText('Lien direct KPI ↔ diagramme')).toBeVisible()
