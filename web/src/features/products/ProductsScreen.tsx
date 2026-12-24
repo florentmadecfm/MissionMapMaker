@@ -127,12 +127,9 @@ export function ProductsScreen({
   const [productTab, setProductTab] = useState<ProductTab>('cadrer')
   // Sous-onglets de l'étape Cadrer : le cadrage du CONOPS (problème,
   // périmètre, hypothèses, risques) et la stratégie produit (vision,
-  // différenciateurs, piliers, versions, KPI). La visite guidée montre la
-  // stratégie (KPI).
-  const [cadrerTab, setCadrerTab] = useState<'cadrage' | 'strategie'>(demoMissionProjects ? 'strategie' : 'cadrage')
-  useEffect(() => {
-    if (demoMissionProjects) setCadrerTab('strategie')
-  }, [demoMissionProjects])
+  // différenciateurs, piliers, versions, KPI). La visite guidée montre le
+  // cadrage (lot C : visite réécrite sur le parcours).
+  const [cadrerTab, setCadrerTab] = useState<'cadrage' | 'strategie'>('cadrage')
   // Sous-menu de l'étape Cartographier : vue d'ensemble des missions, ou
   // diagramme / édition d'une mission sans quitter le parcours.
   const [cartoMode, setCartoMode] = useState<CartoMode>('map')
@@ -171,10 +168,7 @@ export function ProductsScreen({
   // Bascule Configuration/Graphe/Valeur des missions de la section KPI
   // (retour utilisateur : un onglet dédié plutôt que le graphe affiché en
   // permanence au-dessus des cartes) — 'config' par défaut, l'édition
-  // reste le cas d'usage principal. TOUR_STEPS[1] (tourSteps.ts) cible
-  // '.product-kpi-table', rendu seulement en vue 'config' : la valeur par
-  // défaut doit rester 'config' pour que cette étape de la visite guidée
-  // continue de trouver sa cible sans changement de sa part. 'impact'
+  // reste le cas d'usage principal. 'impact'
   // (angle "Missions → Produit", plan Produit/KPI/Missions) charge à la
   // demande les projets complets des missions rattachées — voir l'effet
   // ci-dessous.
@@ -215,7 +209,11 @@ export function ProductsScreen({
   // Cartographier : la mission éditée (celle choisie, sinon la première du
   // produit) est chargée dans l'espace de travail du shell à l'ouverture
   // du sous-menu Diagramme ou Édition.
-  const productMissionIds = missions.filter((m) => m.productId === selectedId).map((m) => m.id)
+  // Visite guidée : la mission de démonstration n'est pas enregistrée,
+  // donc absente de la liste du shell — ses onglets viennent d'elle.
+  const productMissionIds = demoMissionProjects
+    ? demoMissionProjects.map((m) => m.id)
+    : missions.filter((m) => m.productId === selectedId).map((m) => m.id)
   const cartoTargetId = cartoMissionId && productMissionIds.includes(cartoMissionId) ? cartoMissionId : (productMissionIds[0] ?? null)
   const workspaceLoadedId = missionWorkspace?.loadedId ?? null
   useEffect(() => {
@@ -822,7 +820,7 @@ export function ProductsScreen({
               product={draft}
               missions={missionList}
               doc={conopsDoc}
-              missionTabs={linkedMissions.map((m) => ({ id: m.id, name: m.name }))}
+              missionTabs={(demoMissionProjects ?? linkedMissions).map((m) => ({ id: m.id, name: m.name }))}
               selectedId={cartoTargetId}
               onSelect={setCartoMissionId}
               mode={missionWorkspace ? cartoMode : 'map'}

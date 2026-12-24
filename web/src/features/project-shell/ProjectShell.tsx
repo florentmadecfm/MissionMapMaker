@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleHelp, Map, Menu, Package, Settings, Sparkles, Users } from 'lucide-react'
+import { BookOpen, CircleHelp, Map, Menu, Package, Settings, Sparkles, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import type { ActorSummary, Product, Project, ProjectSummary } from '../../api/types'
 import { JOURNEY_STEPS, type JourneyStep } from '../products/journey'
@@ -14,6 +14,8 @@ import { ProcessDiagram } from '../process-diagram/ProcessDiagram'
 import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
+import { GlossaryPanel, GlossaryProvider } from '../help/Glossary'
+import { loadEmergencyExample } from '../help/emergencyExample'
 import { ProductsScreen } from '../products/ProductsScreen'
 import type { OpenProductItem, SpecVVItemKind } from '../products/traceability'
 import {
@@ -133,6 +135,11 @@ export function ProjectShell() {
   const [initialActorId, setInitialActorId] = useState<string | undefined>(undefined)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(loadSidebarCollapsed)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Glossaire (lot C) : ouvert depuis la barre latérale ou un terme
+  // souligné du parcours (focus = ce terme).
+  const [glossary, setGlossary] = useState<{ focus?: string } | null>(null)
+  const openGlossary = useCallback((term?: string) => setGlossary({ focus: term }), [])
+  const [loadingExample, setLoadingExample] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   // « Gérer les versions… » du diagramme (versions du produit lié).
   const [versionsOpen, setVersionsOpen] = useState(false)
@@ -280,7 +287,7 @@ export function ProjectShell() {
     if (!preTourStateRef.current) {
       preTourStateRef.current = { project, tab, view, activeVariant, sidebarCollapsed, products }
     }
-    setView('project')
+    setView('products')
     setProject(TOUR_DEMO_PROJECT)
     setActiveVariant('current')
     setSidebarCollapsed(false)
@@ -307,10 +314,7 @@ export function ProjectShell() {
   // affichée au lieu de revenir sur le diagramme/l'édition attendus.
   useEffect(() => {
     if (!tourOpen) return
-    const step = TOUR_STEPS[tourStep]
-    if (step.tab) setTab(step.tab)
-    setGenerateOpen(step.target === '.nl-input')
-    setView(step.view ?? 'project')
+    setView('products')
   }, [tourOpen, tourStep])
 
   // "Passer" et "Terminer" de la visite guidée (WelcomeTour.tsx) déclenchent
@@ -692,6 +696,22 @@ export function ProjectShell() {
       if (updated.productId) runMissionSpecJob(updated)
     }
     await refreshList()
+  }
+
+  // Lot C : second produit d'exemple (centre d'appels d'urgence 112),
+  // enregistré comme un produit ordinaire puis ouvert sur son parcours.
+  async function handleLoadExample() {
+    setLoadingExample(true)
+    try {
+      await flushPendingMissionSave()
+      const productId = await loadEmergencyExample(api)
+      await Promise.all([refreshProducts(), refreshList()])
+      openProductJourney(productId, 'cadrer')
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setLoadingExample(false)
+    }
   }
 
   // Génération en langage naturel terminée (NlInput.tsx) : bascule sur
@@ -1172,6 +1192,7 @@ export function ProjectShell() {
   // de mission y lancent leurs générations et en suivent l'état.
   return (
     <SpecGenerationContext.Provider value={specGeneration}>
+    <GlossaryProvider open={openGlossary}>
     <div className="shell">
       <aside className={`shell-sidebar${sidebarCollapsed ? ' collapsed' : ''}`}>
         <div className="sidebar-top">
@@ -1306,6 +1327,11 @@ export function ProjectShell() {
               </>
             )}
           </button>
+          {/* Lot C : le vocabulaire CONOPS expliqué, à portée de main. */}
+          <button type="button" className="sidebar-glossary" onClick={() => openGlossary()} title="Glossaire — les notions du CONOPS expliquées">
+            <BookOpen size={16} aria-hidden="true" />
+            {!sidebarCollapsed && <span className="sidebar-nav-label">Glossaire</span>}
+          </button>
         </div>
 
         {/* Menu Paramètres/visite guidée, sous Personas — retour utilisateur :
@@ -1343,6 +1369,9 @@ export function ProjectShell() {
             </button>
             <button type="button" onClick={() => setTourOpen(true)}>
               <CircleHelp size={14} aria-hidden="true" /> Revoir la visite guidée
+            </button>
+            <button type="button" disabled={loadingExample} onClick={() => void handleLoadExample()}>
+              <Package size={14} aria-hidden="true" /> {loadingExample ? 'Chargement de l’exemple…' : 'Charger l’exemple 112 (appels d’urgence)'}
             </button>
           </HeaderMenu>
         </div>
@@ -1637,10 +1666,19 @@ export function ProjectShell() {
               Nommez votre premier produit dans la barre latérale, puis cliquez sur « Créer » : ses missions se
               cartographient ensuite à l'étape 2, Cartographier.
             </p>
+            {/* Lot C : un CONOPS déjà avancé, à explorer et modifier. */}
+            <p className="empty-state-hint">
+              Ou partez d’un exemple complet :{' '}
+              <button type="button" className="empty-state-example" disabled={loadingExample} onClick={() => void handleLoadExample()}>
+                {loadingExample ? 'Chargement…' : 'charger l’exemple « Centre d’appels d’urgence 112 »'}
+              </button>
+            </p>
           </div>
         )}
       </main>
     </div>
+    {glossary && <GlossaryPanel focus={glossary.focus} onClose={() => setGlossary(null)} />}
+    </GlossaryProvider>
     </SpecGenerationContext.Provider>
   )
 }

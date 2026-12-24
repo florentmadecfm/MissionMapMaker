@@ -286,8 +286,7 @@ Spécification et VV / CONOPS :
    indicateurs, problème, exclusions et limitations côte à côte,
    hypothèses en tableau — état modifiable sur place — avec une fiche par
    hypothèse, autres risques) et « Stratégie produit » (vision,
-   différenciateurs et piliers côte à côte, versions, KPI ; ouvert d'office
-   pendant la visite guidée) ;
+   différenciateurs et piliers côte à côte, versions, KPI) ;
 2. **Cartographier** — missions rattachées, et pour chacune ses cartes
    Actuel et Cible (tableau ou diagramme) ; on les modifie dans la mission ;
 3. **Scénariser** — scénarios opérationnels (éditeur unique côté produit,
@@ -480,7 +479,7 @@ mission, modifications fusionnées dans le produit par `mergeScoped`,
 « Reprendre une spécification du produit »), et les scénarios se
 modifient à l'étape 3.
 
-**Écran Mission** (missions sans produit, et visite guidée) : le nom de la
+**Écran Mission** (missions sans produit) : le nom de la
 mission en titre — seul champ de renommage de l'écran (l'Édition ne le
 répète pas : `showName` de `ProjectEditor` ; il reste dans l'Édition du
 parcours, sans titre) —, un bandeau qui invite à la rattacher à un
@@ -494,3 +493,26 @@ la mission a du contenu, sinon l'Édition avec le panneau ouvert
 (`isEmptyMission`, `generateOpen` dans `ProjectShell`). La bascule
 Actuel / Cible est la même barre (`variantRow`) que dans Cartographier.
 
+### Prise en main (lot C de l'audit)
+
+- **Visite guidée** (`onboarding/tourSteps.ts`, 9 étapes) : sur le
+  parcours du produit de démonstration (« Le Bistrot Rapide », jamais
+  enregistré — `tourDemoProject.ts`, enrichi d'un problème, d'une
+  hypothèse, de deux scénarios et d'une objection) : accueil, le parcours,
+  une étape par étape du parcours, puis le glossaire. L'ancienne visite
+  (11 étapes) passait par l'écran Mission. Pendant la visite,
+  Cartographier tire ses onglets de la mission de démonstration
+  (`demoMissionProjects`), absente de la liste du shell.
+- **Glossaire** (`help/glossary.ts`, `help/Glossary.tsx`) : une seule
+  source pour le panneau (barre latérale › « Glossaire », filtrable),
+  les termes cliquables `<Term>` (soulignés en pointillé, définition au
+  survol, glossaire au clic) et, au lot D, l'annexe du document.
+- **Aide de chaque étape** (`help/StepHelp.tsx`) : « À quoi sert cette
+  étape ? » sous la question de l'étape, replié — pourquoi, ce que l'on
+  produit, un exemple tiré du cas 112.
+- **Exemple 112** (`help/emergencyExample.ts`) : « Centre d'appels
+  d'urgence 112 », un CONOPS déjà avancé (problème, exclusions,
+  hypothèses, une mission Actuel → Cible versionnée V1/V2, quatre
+  scénarios dont une option écartée, une objection tranchée), chargé
+  depuis Options ou l'écran d'accueil et ENREGISTRÉ comme un produit
+  ordinaire (modifiable, supprimable). Builders purs, testés.

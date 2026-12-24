@@ -6,6 +6,7 @@ import { currentMapTable, targetMapTable, type ConopsDocument } from './conops'
 import { JOURNEY_STEPS, stepDef, type JourneyStep, type StepStatus } from './journey'
 import { versionState } from './productVersions'
 import type { WriteOpenMission } from './useLinkedMissions'
+import { StepHelp } from '../help/StepHelp'
 
 // Éléments produits par une étape (hypothèses, missions, scénarios…).
 export interface JourneyItems {
@@ -118,9 +119,13 @@ export function itemsOf(list: string[], singular: string, plural: string): Journ
 export function StepIntro({ step }: { step: JourneyStep }) {
   const s = stepDef(step)
   return (
-    <p className="journey-question">
-      <span className="journey-question-step">Étape {s.number} ·</span> {s.question}
-    </p>
+    <div className="journey-intro">
+      <p className="journey-question">
+        <span className="journey-question-step">Étape {s.number} ·</span> {s.question}
+      </p>
+      {/* Lot C : ce que l'étape produit et un exemple, repliés. */}
+      <StepHelp step={step} />
+    </div>
   )
 }
 

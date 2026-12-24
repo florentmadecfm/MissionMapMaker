@@ -100,7 +100,8 @@
   border-radius: var(--radius-md);
 }
 
-.sidebar-actors {
+.sidebar-actors,
+.sidebar-glossary {
   position: relative;
   display: flex;
   align-items: center;
@@ -115,7 +116,8 @@
   font-size: 0.85rem;
 }
 
-.sidebar-actors svg {
+.sidebar-actors svg,
+.sidebar-glossary svg {
   flex-shrink: 0;
 }
 
@@ -144,7 +146,8 @@
   font-weight: 600;
 }
 
-.sidebar-actors:hover {
+.sidebar-actors:hover,
+.sidebar-glossary:hover {
   background: var(--color-surface-hover);
   color: var(--color-text);
 }
@@ -160,7 +163,8 @@
   color: var(--color-primary);
 }
 
-.shell-sidebar.collapsed .sidebar-actors {
+.shell-sidebar.collapsed .sidebar-actors,
+.shell-sidebar.collapsed .sidebar-glossary {
   justify-content: center;
   padding: 0.45rem 0;
 }
@@ -4305,8 +4309,16 @@ button.us-chip.chip-link:hover:not(:disabled) {
    actif dit déjà où l'on est). */
 /* Dans .products-screen (colonne flex, gap 1.1rem) : la ligne remonte
    contre le parcours qu'elle légende, sans marge propre en dessous. */
-.journey-question {
+/* Lot C : la question et, repliée dessous, l'aide de l'étape. */
+.journey-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
   margin: -0.5rem 0 0;
+}
+
+.journey-question {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: 0.92rem;
 }
@@ -5995,3 +6007,106 @@ button.us-chip.chip-link:hover:not(:disabled) {
   background: var(--color-surface);
 }
 
+
+/* Lot C — aide de l'étape (« À quoi sert cette étape ? »), repliée. */
+.step-help {
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+}
+
+.step-help summary {
+  width: fit-content;
+  color: var(--color-primary);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.step-help dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 0.9rem;
+  max-width: 70rem;
+  margin: 0.4rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.step-help dt {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.step-help dd {
+  margin: 0;
+}
+
+/* Lot C — terme du glossaire dans un texte : souligné en pointillé,
+   définition au survol, glossaire au clic. */
+.glossary-term {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+.glossary-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(720px, 94vw);
+  max-height: 85vh;
+}
+
+.glossary-search {
+  width: 100%;
+}
+
+.glossary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.glossary-entry {
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+}
+
+.glossary-entry.focused {
+  background: var(--color-primary-bg);
+  outline: 1px solid var(--color-primary-border);
+}
+
+.glossary-entry dt {
+  font-weight: 600;
+}
+
+.glossary-entry dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+}
+
+.glossary-aliases,
+.glossary-step {
+  color: var(--color-text-faint);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.empty-state-example {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
