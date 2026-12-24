@@ -6,7 +6,8 @@ import { nextCode } from './codes'
 import type { ActivityRow } from './mergeSpecDraftsAcrossMissions'
 import { formatActivityList, phaseNameOf, rowsNotIn } from './activityDelta'
 import { useSpecGeneration } from './specGeneration'
-import { withTraceLinks } from './specPipeline'
+import { toggledTraceLink, withoutTraceLink } from './specPipeline'
+import type { MissionUpdate } from './useLinkedMissions'
 import { awaitsSpecification, OUT_OF_PRODUCT } from './productVersions'
 import { exportSpecsToExcel } from './exportSpecs'
 import { RobotFrameworkExport } from './RobotFrameworkExport'
@@ -33,11 +34,16 @@ interface Props {
   // (ADR : décision utilisateur lors du déplacement des specs/tests vers
   // le produit, seule la Cible participe désormais à la traçabilité).
   linkedMissions: ProjectSummary[]
-  // Rafraîchit la liste de missions du shell après une sauvegarde directe
-  // d'une mission depuis ce panneau (liaison d'une activité, génération,
-  // suppression d'une spécification) — même rôle que onMissionsChanged
-  // dans ProductsScreen.tsx (ex. after handleLinkMission).
-  onMissionsChanged: () => void
+  // Missions complètes rattachées, depuis la source unique du parcours
+  // (useLinkedMissions.ts, ProductsScreen.tsx) — null tant qu'elles n'ont
+  // jamais été chargées. Plus de copie propre à ce panneau.
+  missions: Project[] | null
+  missionsLoading: boolean
+  missionsError: string | null
+  // Modifie une mission (liens de traçabilité) par la source unique : la
+  // mission ouverte dans l'espace de travail est modifiée là, jamais
+  // écrasée par une copie plus ancienne.
+  writeMission: (missionId: string, update: MissionUpdate) => Promise<void>
   // Sous-onglet imposé par la visite guidée (WelcomeTour.tsx) — undefined
   // en usage normal, où subTab reste piloté uniquement par les clics
   // ci-dessous. Même patron que l'ancien SpecificationsPanel.tsx.
@@ -68,18 +74,20 @@ interface Props {
 // features/specifications) lors du passage des spécifications/tests au
 // niveau du PRODUIT : une exigence qualifie le produit, pas une mission,
 // et doit pouvoir tracer des activités réparties sur plusieurs missions
-// rattachées au même produit. Charge le Project complet de chaque mission
-// liée (pour leur variante CIBLE uniquement, voir activityRows ci-dessous)
-// — même patron que KpiMissionImpact.tsx (ProductsScreen.tsx, vue
-// 'impact'), mais en état local indépendant : ce panneau sauvegarde
-// directement une mission dès qu'une de ses activités change (liaison
-// depuis la carte d'une spécification), jamais via l'autosave de
-// ProductsScreen (qui ne porte que sur le produit).
+// rattachées au même produit. Travaille sur le Project complet de chaque
+// mission liée (leur variante CIBLE uniquement, voir activityRows
+// ci-dessous), fourni par la source unique du parcours ; une mission dont
+// une activité change (liaison depuis la carte d'une spécification) est
+// enregistrée par writeMission, jamais via l'autosave de ProductsScreen
+// (qui ne porte que sur le produit).
 export function ProductSpecVVPanel({
   product,
   onChange,
   linkedMissions,
-  onMissionsChanged,
+  missions,
+  missionsLoading,
+  missionsError,
+  writeMission,
   forcedSubTab,
   demoMissionProjects,
   forcedFocusId,
@@ -102,9 +110,10 @@ export function ProductSpecVVPanel({
     setSubTab(tab)
   }
 
-  const [missionProjects, setMissionProjects] = useState<Project[]>([])
-  const [loadingMissions, setLoadingMissions] = useState(false)
-  const [missionsError, setMissionsError] = useState<string | null>(null)
+  const missionProjects = missions ?? []
+  // En chargement tant qu'une mission rattachée manque encore (premier
+  // chargement, ou mission tout juste rattachée).
+  const loadingMissions = missions === null || (missionsLoading && missions.length < linkedMissions.length)
   const [mutationError, setMutationError] = useState<string | null>(null)
 
   // Générations exécutées par le shell (specGeneration.ts) : elles
@@ -128,53 +137,9 @@ export function ProductSpecVVPanel({
   const productRef = useRef(product)
   productRef.current = product
 
-  // Clé stable (liste d'ids triée) plutôt que `linkedMissions` lui-même
-  // (un nouveau tableau à chaque rendu de ProductsScreen, qui le recalcule
-  // par filter()) : sans elle, cet effet se redéclencherait à CHAQUE
-  // rendu du parent, pas seulement quand l'ensemble de missions liées
-  // change réellement.
-  const linkedMissionIds = [...linkedMissions.map((m) => m.id)].sort().join(',')
-
-  useEffect(() => {
-    if (demoMissionProjects) {
-      setMissionProjects(demoMissionProjects)
-      return
-    }
-    const ids = linkedMissions.map((m) => m.id)
-    if (ids.length === 0) {
-      setMissionProjects([])
-      return
-    }
-    setLoadingMissions(true)
-    setMissionsError(null)
-    Promise.all(ids.map((id) => api.getProject(id)))
-      .then(setMissionProjects)
-      .catch((e) => setMissionsError(String(e)))
-      .finally(() => setLoadingMissions(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedMissionIds, demoMissionProjects])
-
   // Une mission liée enregistrée ailleurs (sa carte modifiée dans
-  // Cartographier, liens posés par une génération) : relue sans bandeau de
-  // chargement, pour que les liens et le périmètre « Mission » restent à
-  // jour sans quitter l'étape.
-  const linkedMissionsVersion = linkedMissions
-    .map((m) => `${m.id}@${m.updatedAt}`)
-    .sort()
-    .join(',')
-  const firstVersion = useRef(linkedMissionsVersion)
-  useEffect(() => {
-    if (demoMissionProjects || firstVersion.current === linkedMissionsVersion) return
-    firstVersion.current = linkedMissionsVersion
-    const ids = linkedMissions.map((m) => m.id)
-    if (ids.length === 0) return
-    Promise.all(ids.map((id) => api.getProject(id)))
-      .then(setMissionProjects)
-      .catch(() => {
-        // Relecture opportuniste : l'état chargé reste affiché.
-      })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedMissionsVersion, demoMissionProjects])
+  // Cartographier, liens posés par une génération) arrive par `missions` :
+  // la source unique relit seulement les missions modifiées.
 
   // Activités CIBLE de toutes les missions liées, aplaties en une seule
   // liste avec de quoi retrouver leur mission/acteur d'origine — une
@@ -285,9 +250,6 @@ export function ProductSpecVVPanel({
     return { missionId: mp.id, missionName: mp.name, removedRows: rowsNotIn(ownRows, activityRowsWithPhase) }
   })
 
-  const missionProjectsRef = useRef(missionProjects)
-  missionProjectsRef.current = missionProjects
-
   // Activités Cible qui tracent chaque spécification — affichées (liens
   // vers la mission) sur les cartes SSS et User Story, et transmises au
   // LLM (rôle "En tant que…" des User Stories générées depuis l'onglet
@@ -297,31 +259,9 @@ export function ProductSpecVVPanel({
     [...rowsBySpec].map(([specId, rows]) => [specId, rows.map((r) => ({ name: r.activity.name, actorName: r.actorName }))]),
   )
 
-  // Liens posés par une génération terminée (même si elle a été lancée
-  // ailleurs) : reportés sur les missions chargées ici, pour que les cartes
-  // affichent aussitôt leurs activités sans recharger les missions.
-  const { subscribe } = generation
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.productId !== product.id) return
-        const validSpecIds = new Set(event.after.specifications.map((s) => s.id))
-        setMissionProjects((prev) =>
-          prev.map((p) => {
-            const links = event.links.get(p.id)
-            return links ? withTraceLinks(p, links, validSpecIds) : p
-          }),
-        )
-      }),
-    [subscribe, product.id],
-  )
-
-  async function saveMissionProject(updated: Project) {
-    const saved = await api.saveProject(updated)
-    setMissionProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
-    onMissionsChanged()
-    return saved
-  }
+  // Liens posés par une génération terminée (même lancée ailleurs) : la
+  // mission ouverte les reçoit dans l'espace de travail, les autres sont
+  // enregistrées puis relues par la source unique (date de modification).
 
   // Partagé par les deux déclencheurs de génération de ce panneau :
   // `handleGenerateSss` (bouton général, TOUTES les activités sans
@@ -375,9 +315,9 @@ export function ProductSpecVVPanel({
   // traçabilité pendants dans CHAQUE mission liée (sa variante Cible) —
   // contrairement à l'ancien SpecificationsPanel.tsx (une seule mission,
   // un seul objet à mettre à jour dans le même onChange), ce nettoyage
-  // touche potentiellement plusieurs missions : sauvegardes directes,
-  // best-effort (une mission en échec n'empêche pas le retrait côté
-  // produit, déjà fait, ni le nettoyage des autres).
+  // touche potentiellement plusieurs missions : écritures par la source
+  // unique (writeMission), best-effort (une mission en échec n'empêche pas
+  // le retrait côté produit, déjà fait, ni le nettoyage des autres).
   // Ses User Stories et ses tests disparaissent avec elle (ils n'ont plus
   // d'objet ; Product.Validate refuserait d'ailleurs une référence
   // pendante).
@@ -391,12 +331,7 @@ export function ProductSpecVVPanel({
     setMutationError(null)
     for (const mp of missionProjects) {
       if (!mp.target || !mp.target.activities.some((a) => a.traceLinks.includes(id))) continue
-      const updatedActivities = mp.target.activities.map((a) =>
-        a.traceLinks.includes(id) ? { ...a, traceLinks: a.traceLinks.filter((specId) => specId !== id) } : a,
-      )
-      saveMissionProject({ ...mp, target: { ...mp.target, activities: updatedActivities } }).catch((e) =>
-        setMutationError(String(e)),
-      )
+      writeMission(mp.id, (p) => withoutTraceLink(p, id)).catch((e) => setMutationError(String(e)))
     }
   }
 
@@ -422,36 +357,13 @@ export function ProductSpecVVPanel({
     onChange({ ...product, pendingScopeReviewMissionIds: [] })
   }
 
-  // Mise à jour OPTIMISTE de missionProjects avant même l'envoi (plutôt que
-  // d'attendre la réponse de saveMissionProject, voir son commentaire) :
-  // la case cochée/décochée est une action ponctuelle d'un clic, pas une
-  // frappe continue — sans cet affichage immédiat, la case reviendrait
-  // visuellement en arrière le temps de l'aller-retour réseau (sauvegarde
-  // directe de CETTE mission, hors de l'autosave débouncée du produit)
-  // avant de se recocher d'elle-même une fois la réponse arrivée, un
-  // comportement déroutant pour un simple clic. Repli explicite sur l'état
-  // précédent si la sauvegarde échoue (mutationError déjà affiché).
+  // Affichage IMMÉDIAT (writeMission met à jour la source avant l'envoi,
+  // et revient en arrière si l'enregistrement échoue) : la case cochée/
+  // décochée est une action ponctuelle d'un clic, elle ne doit pas revenir
+  // visuellement en arrière le temps de l'aller-retour réseau.
   function handleToggleTraceLink(missionId: string, activityId: string, specId: string) {
-    const mp = missionProjects.find((p) => p.id === missionId)
-    if (!mp?.target) return
     setMutationError(null)
-    const updatedActivities = mp.target.activities.map((a) => {
-      if (a.id !== activityId) return a
-      const linked = a.traceLinks.includes(specId)
-      return { ...a, traceLinks: linked ? a.traceLinks.filter((id) => id !== specId) : [...a.traceLinks, specId] }
-    })
-    const optimistic: Project = { ...mp, target: { ...mp.target, activities: updatedActivities } }
-    setMissionProjects((prev) => prev.map((p) => (p.id === missionId ? optimistic : p)))
-    api
-      .saveProject(optimistic)
-      .then((saved) => {
-        setMissionProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
-        onMissionsChanged()
-      })
-      .catch((e) => {
-        setMutationError(String(e))
-        setMissionProjects((prev) => prev.map((p) => (p.id === missionId ? mp : p)))
-      })
+    writeMission(missionId, (p) => toggledTraceLink(p, activityId, specId)).catch((e) => setMutationError(String(e)))
   }
 
   // Périmètre des listes et des exports (Excel, Robot Framework).

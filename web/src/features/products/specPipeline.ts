@@ -487,6 +487,28 @@ export function withTraceLinks(project: Project, links: Map<string, string[]>, v
   return changed ? { ...project, target: { ...project.target, activities } } : project
 }
 
+// Retire le lien vers cette spécification de toutes les activités CIBLE
+// (spécification supprimée) — même projet si aucune ne la référence.
+export function withoutTraceLink(project: Project, specId: string): Project {
+  if (!project.target || !project.target.activities.some((a) => a.traceLinks.includes(specId))) return project
+  const activities = project.target.activities.map((a) =>
+    a.traceLinks.includes(specId) ? { ...a, traceLinks: a.traceLinks.filter((id) => id !== specId) } : a,
+  )
+  return { ...project, target: { ...project.target, activities } }
+}
+
+// Coche ou décoche le lien d'une activité CIBLE vers une spécification —
+// même projet si l'activité n'existe plus.
+export function toggledTraceLink(project: Project, activityId: string, specId: string): Project {
+  if (!project.target || !project.target.activities.some((a) => a.id === activityId)) return project
+  const activities = project.target.activities.map((a) => {
+    if (a.id !== activityId) return a
+    const linked = a.traceLinks.includes(specId)
+    return { ...a, traceLinks: linked ? a.traceLinks.filter((id) => id !== specId) : [...a.traceLinks, specId] }
+  })
+  return { ...project, target: { ...project.target, activities } }
+}
+
 // Activités Cible d'une mission encore sans spécification — l'entrée de
 // la chaîne automatique (ProjectShell.tsx).
 export function untracedTargetRows(project: Project): ActivityRow[] {

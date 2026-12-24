@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiDeleteProduct, apiDeleteProject, gotoHome, missionSubTab, uniqueName } from './helpers.js'
+import { apiDeleteProduct, apiDeleteProject, gotoHome, missionSubTab, nameInput, uniqueName } from './helpers.js'
 
 // Parcours "mission vierge", golden path d'un nouvel utilisateur : créer un
 // PRODUIT depuis la barre latérale (le champ du haut), puis sa première
@@ -34,28 +34,15 @@ test('créer un produit puis sa mission dans Cartographier, et ajouter persona/p
     await missionSubTab(page, 'Édition')
 
     await page.getByRole('button', { name: '+ Ajouter un persona' }).click()
-    // Une ligne persona a 3 <input> (couleur, nom, case à cocher back-
-    // stage) : seul le nom n'a pas de `type` explicite (donc "text" par
-    // défaut).
-    await page
-      .locator('section', { has: page.getByRole('heading', { name: 'Personas' }) })
-      .locator('ul li input:not([type])')
-      .last()
-      .fill('Client')
+    // Le champ NOM de chaque ligne (nameInput) — le dernier champ d'une
+    // phase ou d'une activité est sa durée.
+    await nameInput(page, 'Personas').fill('Client')
 
     await page.getByRole('button', { name: '+ Ajouter une phase' }).click()
-    await page
-      .locator('section', { has: page.getByRole('heading', { name: 'Phases' }) })
-      .locator('ul li input:not([type])')
-      .last()
-      .fill('Accueil')
+    await nameInput(page, 'Phases').fill('Accueil')
 
     await page.getByRole('button', { name: '+ Ajouter une activité' }).click()
-    await page
-      .locator('section', { has: page.getByRole('heading', { name: 'Activités' }) })
-      .locator('ul li input')
-      .last()
-      .fill('Entrer dans le restaurant')
+    await nameInput(page, 'Activités').fill('Entrer dans le restaurant')
 
     // Sauvegarde automatique (ProjectShell.tsx) : laisse le débounce
     // passer avant de changer d'onglet.

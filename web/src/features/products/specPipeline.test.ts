@@ -21,7 +21,9 @@ import {
   type ProductCollections,
   runSpecPipeline,
   type SpecPipelineGenerators,
+  toggledTraceLink,
   untracedTargetRows,
+  withoutTraceLink,
   withTraceLinks,
 } from './specPipeline'
 
@@ -308,5 +310,16 @@ describe('traçabilité', () => {
     const updated = withTraceLinks(latest, links, new Set(['spec1', 'manual']))
     expect(updated.target!.activities[0].traceLinks).toEqual(['manual', 'spec1'])
     expect(withTraceLinks(updated, links, new Set(['spec1']))).toBe(updated)
+  })
+
+  it('toggledTraceLink / withoutTraceLink : appliqués à la version la plus récente, même projet si rien ne change', () => {
+    const p = project([activity({ id: 'act1', traceLinks: ['s1'] }), activity({ id: 'act2', traceLinks: ['s1', 's2'] })])
+    const toggled = toggledTraceLink(p, 'act1', 's2')
+    expect(toggled.target!.activities[0].traceLinks).toEqual(['s1', 's2'])
+    expect(toggledTraceLink(toggled, 'act1', 's2').target!.activities[0].traceLinks).toEqual(['s1'])
+    expect(toggledTraceLink(p, 'supprimée', 's2')).toBe(p)
+    const cleaned = withoutTraceLink(p, 's1')
+    expect(cleaned.target!.activities.map((a) => a.traceLinks)).toEqual([[], ['s2']])
+    expect(withoutTraceLink(cleaned, 's1')).toBe(cleaned)
   })
 })

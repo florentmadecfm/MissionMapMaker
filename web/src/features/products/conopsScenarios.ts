@@ -1,0 +1,317 @@
+import type { Activity, Actor, ConopsDecisionShare, ConopsHypothesis, ConopsScenario, ConopsScenarioContext, ConopsScenarioKind, ConopsScenarioStep, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
+import { nextCode } from './codes'
+import { versionLabel, versionState } from './productVersions'
+import { actorOf, bare, isOut, sortedActivities } from './conopsShared'
+import { HYPOTHESIS_STATUS_LABEL, hypothesisStatus, statedHypotheses } from './conopsHypotheses'
+
+// --- Scénarios opérationnels (§6) ---
+
+// Familles d'un CONOPS système (état de l'art fourni) — ordre de la grille
+// de couverture.
+export const SCENARIO_KIND_LABEL: Record<ConopsScenarioKind, string> = {
+  nominal: 'Nominal',
+  load: 'Charge',
+  exception: 'Exception',
+  failure: 'Panne',
+  maintenance: 'Maintenance',
+}
+
+export const SCENARIO_KIND_HINT: Record<ConopsScenarioKind, string> = {
+  nominal: 'Le déroulé le plus fréquent.',
+  load: 'Pic de charge, afflux, saturation.',
+  exception: 'Cas hors norme : information manquante ou erronée, refus, annulation, acteur absent, urgence.',
+  failure: 'Panne d’un système ou d’un moyen, et le mode dégradé qui s’ensuit.',
+  maintenance: 'Mise à jour, intervention, reprise après un arrêt.',
+}
+
+// Libellé d'une famille, y compris les anciennes valeurs (versions figées).
+const LEGACY_KIND_LABEL: Record<string, string> = { degraded: 'Dégradé', exceptional: 'Exceptionnel' }
+export const scenarioKindLabel = (kind: string | undefined) =>
+  SCENARIO_KIND_LABEL[(kind ?? 'nominal') as ConopsScenarioKind] ?? LEGACY_KIND_LABEL[kind ?? ''] ?? kind ?? 'Nominal'
+
+// Retenu par défaut ; une option écartée reste listée avec sa raison
+// (§6, « Options écartées ») mais sort du récit, des cartes et des tests.
+export const isRetained = (sc: ConopsScenario) => sc.status !== 'discarded'
+export const retainedScenarios = (c: Pick<ProductConops, 'scenarios'>) => c.scenarios.filter(isRetained)
+export const discardedScenarios = (c: Pick<ProductConops, 'scenarios'>) => c.scenarios.filter((sc) => !isRetained(sc))
+
+// Grille de couverture : pour chaque mission qui a une Cible, ses
+// scénarios retenus par famille.
+export interface CoverageRow {
+  mission: Project
+  cells: Record<ConopsScenarioKind, ConopsScenario[]>
+}
+
+export function scenarioCoverage(product: Product, missions: Project[]): CoverageRow[] {
+  const retained = retainedScenarios(product.conops)
+  return missions
+    .filter((m) => m.target)
+    .map((m) => ({
+      mission: m,
+      cells: Object.fromEntries(KINDS.map((k) => [k, retained.filter((sc) => sc.missionId === m.id && (sc.kind ?? 'nominal') === k)])) as Record<
+        ConopsScenarioKind,
+        ConopsScenario[]
+      >,
+    }))
+}
+
+export const DECISION_LABEL: Record<ConopsDecisionShare, string> = {
+  human: 'une personne décide',
+  system: 'le système décide',
+  shared: 'le système propose, une personne valide',
+}
+
+export const DECISIONS: ConopsDecisionShare[] = ['human', 'system', 'shared']
+export const KINDS: ConopsScenarioKind[] = ['nominal', 'load', 'exception', 'failure', 'maintenance']
+
+export interface ScenarioStepView {
+  activityId?: string
+  activityName?: string
+  actor: string
+  action: string
+  decision: ConopsDecisionShare
+}
+
+export interface ScenarioView {
+  id: string
+  code: string
+  title: string
+  kind: ConopsScenarioKind
+  missionName?: string
+  rationale: string
+  trigger: string
+  steps: ScenarioStepView[]
+  // « Le chef de salle décide, à la réception du refus, sur le motif
+  // affiché » — vide si aucun point de décision n'est saisi.
+  decisionPoint: string
+  outcome: string
+  successCriterion: string
+  needs: string[]
+  // Hypothèses dont ce scénario est le scénario de rechange.
+  hypotheses: string[]
+  // Codes des SSS liées et des tests qui les vérifient (liens morts ignorés).
+  specs: string[]
+  tests: string[]
+}
+
+const scenarioMission = (sc: ConopsScenario, missions: Project[]) => missions.find((m) => m.id === sc.missionId)
+
+// Qui décide à cette étape : la valeur saisie, sinon le type de l'acteur
+// (un système décide seul, une personne décide) — décision validée :
+// partage saisi par étape, avec le type d'acteur pour défaut.
+export function effectiveDecision(step: ConopsScenarioStep, mission: Project | undefined): ConopsDecisionShare {
+  if (step.decision && DECISIONS.includes(step.decision)) return step.decision
+  return stepActor(step, mission)?.kind === 'system' ? 'system' : 'human'
+}
+
+// Une étape liée à une activité de la Cible en suit l'état courant : son
+// acteur et son libellé sont relus dans la mission à chaque affichage
+// (renommer l'acteur ou l'activité met le scénario à jour) ; seule une
+// saisie explicite dans l'étape les remplace.
+function stepActivity(step: ConopsScenarioStep, mission: Project | undefined): Activity | undefined {
+  return step.activityId ? mission?.target?.activities.find((a) => a.id === step.activityId) : undefined
+}
+
+function stepActor(step: ConopsScenarioStep, mission: Project | undefined): Actor | undefined {
+  const variant = mission?.target ?? mission
+  const typed = (step.actor ?? '').trim().toLowerCase()
+  if (typed) return variant?.actors.find((a) => a.name.trim().toLowerCase() === typed)
+  const activity = stepActivity(step, mission)
+  return activity && variant ? actorOf(variant, activity) : undefined
+}
+
+export function stepActorName(step: ConopsScenarioStep, mission: Project | undefined): string {
+  return step.actor?.trim() || stepActor(step, mission)?.name || ''
+}
+
+export function stepActionText(step: ConopsScenarioStep, mission: Project | undefined): string {
+  return step.action?.trim() || stepActivity(step, mission)?.name || ''
+}
+
+// document : les étapes posées sur une activité hors produit sont retirées.
+export function decisionPointText(dp: ConopsScenario['decisionPoint']): string {
+  const who = dp?.who?.trim()
+  if (!who) return ''
+  const when = dp?.when?.trim()
+  const info = dp?.information?.trim()
+  return `${who} décide${when ? `, ${bare(when)}` : ''}${info ? `, sur la base de : ${bare(info)}` : ''}.`
+}
+
+export function scenarioViews(product: Product, missions: Project[], document = false): ScenarioView[] {
+  return retainedScenarios(product.conops).map((sc) => {
+    const mission = scenarioMission(sc, missions)
+    const target = mission?.target
+    const steps = document
+      ? sc.steps.filter((st) => {
+          const a = target?.activities.find((x) => x.id === st.activityId)
+          return !a || !isOut(product, a)
+        })
+      : sc.steps
+    const specs = product.specifications.filter((sp) => sc.specificationIds.includes(sp.id))
+    const specIds = new Set(specs.map((sp) => sp.id))
+    return {
+      id: sc.id,
+      code: sc.code,
+      title: sc.title?.trim() || '(sans titre)',
+      kind: sc.kind ?? 'nominal',
+      missionName: mission?.name,
+      rationale: sc.rationale?.trim() ?? '',
+      trigger: sc.trigger?.trim() ?? '',
+      steps: steps.map((st) => ({
+        activityId: st.activityId,
+        activityName: target?.activities.find((a) => a.id === st.activityId)?.name,
+        actor: stepActorName(st, mission) || '?',
+        action: stepActionText(st, mission),
+        decision: effectiveDecision(st, mission),
+      })),
+      decisionPoint: decisionPointText(sc.decisionPoint),
+      outcome: sc.outcome?.trim() ?? '',
+      successCriterion: sc.successCriterion?.trim() ?? '',
+      needs: (sc.needs ?? []).map((n) => n.text?.trim() ?? '').filter(Boolean),
+      hypotheses: statedHypotheses(product.conops)
+        .filter((h) => h.scenarioId === sc.id)
+        .map((h) => h.code),
+      specs: specs.map((sp) => sp.code),
+      tests: product.testScenarios.filter((t) => specIds.has(t.specificationId)).map((t) => t.code),
+    }
+  })
+}
+
+// Synthèse « qui décide quoi » par acteur, sur toutes les étapes des scénarios.
+export function decisionShares(product: Product, missions: Project[], document = false): string[] {
+  const byActor = new Map<string, Record<ConopsDecisionShare, number>>()
+  for (const v of scenarioViews(product, missions, document)) {
+    for (const st of v.steps) {
+      const row = byActor.get(st.actor) ?? { human: 0, system: 0, shared: 0 }
+      row[st.decision]++
+      byActor.set(st.actor, row)
+    }
+  }
+  return [...byActor.entries()].map(([actor, r]) => {
+    const parts = DECISIONS.filter((d) => r[d] > 0).map((d) => `${r[d]} étape(s) où ${DECISION_LABEL[d]}`)
+    return `${actor} : ${parts.join(', ')}`
+  })
+}
+
+export const nextScenarioCode = (scenarios: ConopsScenario[]) => nextCode('SCN', scenarios.map((s) => s.code))
+export const newHypothesis = (hypotheses: ConopsHypothesis[]): ConopsHypothesis => ({
+  id: `hyp_${crypto.randomUUID().slice(0, 8)}`,
+  code: nextCode('HYP', hypotheses.map((h) => h.code)),
+  status: 'to_check',
+})
+export const newScenarioId = () => `scn_${crypto.randomUUID().slice(0, 8)}`
+export const newStepId = () => `stp_${crypto.randomUUID().slice(0, 8)}`
+
+// Chemin principal de la Cible : les activités dans l'ordre des phases,
+// sans celles qu'on n'atteint QUE par une alternative conditionnelle
+// (elles relèvent d'un scénario dégradé, pas du nominal).
+export function mainPath(target: ProjectVariant): Activity[] {
+  const incoming = new Map<string, { conditional: number; plain: number }>()
+  for (const i of target.interactions) {
+    const c = incoming.get(i.toActivityId) ?? { conditional: 0, plain: 0 }
+    if (i.condition?.trim()) c.conditional++
+    else c.plain++
+    incoming.set(i.toActivityId, c)
+  }
+  return sortedActivities(target).filter((a) => {
+    const c = incoming.get(a.id)
+    return !c || c.plain > 0 || c.conditional === 0
+  })
+}
+
+// Scénario nominal pré-rempli depuis le chemin de la mission — un point
+// de départ à raconter, pas un scénario fini (déclencheur et résultat à
+// écrire par l'équipe avec l'exploitant).
+export function scenarioFromPath(mission: Project, existing: ConopsScenario[]): ConopsScenario {
+  const target = mission.target
+  const steps: ConopsScenarioStep[] = target
+    ? mainPath(target).map((a) => ({ id: newStepId(), activityId: a.id }))
+    : []
+  return {
+    id: newScenarioId(),
+    code: nextScenarioCode(existing),
+    title: `${mission.name} — déroulé nominal`,
+    kind: 'nominal',
+    missionId: mission.id,
+    steps,
+    needs: [],
+    specificationIds: [],
+  }
+}
+
+export function emptyScenario(existing: ConopsScenario[], missionId?: string, kind: ConopsScenarioKind = 'exception'): ConopsScenario {
+  return { id: newScenarioId(), code: nextScenarioCode(existing), kind, missionId, steps: [], needs: [], specificationIds: [] }
+}
+
+export const newNeedId = () => `need_${crypto.randomUUID().slice(0, 8)}`
+
+// SSS tracées par les activités des étapes (Activity.traceLinks) : la
+// proposition de liens « depuis le chemin » du scénario.
+export function suggestedSpecIds(sc: ConopsScenario, mission: Project | undefined, product: Product): string[] {
+  const activityIds = new Set(sc.steps.map((st) => st.activityId).filter(Boolean))
+  const ids = new Set((mission?.target?.activities ?? []).filter((a) => activityIds.has(a.id)).flatMap((a) => a.traceLinks))
+  return product.specifications.filter((sp) => ids.has(sp.id)).map((sp) => sp.id)
+}
+
+// Contexte envoyé à l'IA : la Cible de chaque mission (activités dans
+// l'ordre avec leur ref = id, acteur, version), ses alternatives, les
+// irritants de l'Actuel, et les scénarios déjà rédigés.
+export function conopsScenarioContext(
+  product: Product,
+  missions: Project[],
+  focus?: { missionId: string; kind: ConopsScenarioKind },
+): ConopsScenarioContext {
+  const focusMission = focus ? missions.find((m) => m.id === focus.missionId) : undefined
+  const hypotheses = statedHypotheses(product.conops).map((h) => ({
+    code: h.code,
+    text: h.text!.trim(),
+    ...(h.risk?.trim() ? { risk: h.risk.trim() } : {}),
+    status: HYPOTHESIS_STATUS_LABEL[hypothesisStatus(h)],
+  }))
+  return {
+    ...(focusMission && focus ? { focus: { mission: focusMission.name, kind: focus.kind } } : {}),
+    ...(hypotheses.length > 0 ? { hypotheses } : {}),
+    productName: product.name,
+    vision: product.visionStatement?.trim() || undefined,
+    problem: product.conops.problem?.trim() || undefined,
+    missions: contextMissions(product, missions),
+    // Options écartées comprises : l'IA ne doit pas les reproposer.
+    existingScenarios: product.conops.scenarios.map(
+      (sc) =>
+        `${sc.code} — ${sc.title ?? ''} (${scenarioKindLabel(sc.kind)}${scenarioMission(sc, missions) ? `, ${scenarioMission(sc, missions)!.name}` : ''}${
+          isRetained(sc) ? '' : ', écartée'
+        })`,
+    ),
+  }
+}
+
+export function contextMissions(product: Product, missions: Project[]): ConopsScenarioContext['missions'] {
+  return missions
+      .filter((m) => m.target)
+      .map((m) => {
+        const t = m.target!
+        return {
+          name: m.name,
+          activities: sortedActivities(t).map((a) => {
+            const actor = actorOf(t, a)
+            const state = versionState(a, product.versions)
+            return {
+              ref: a.id,
+              phase: t.phases.find((p) => p.id === a.phaseId)?.name ?? '',
+              name: a.name,
+              actor: actor?.name ?? '',
+              ...(actor?.kind === 'system' ? { actorIsSystem: true } : {}),
+              ...(state.kind === 'version' ? { version: versionLabel(state.version) } : state.kind === 'out' ? { version: 'hors produit' } : {}),
+            }
+          }),
+          alternatives: t.interactions
+            .filter((i) => i.condition?.trim())
+            .map((i) => {
+              const from = t.activities.find((a) => a.id === i.fromActivityId)
+              const to = t.activities.find((a) => a.id === i.toActivityId)
+              return `Si ${i.condition!.trim()} : ${from?.name ?? '?'} → ${to?.name ?? '?'}`
+            }),
+          painPoints: sortedActivities(m).flatMap((a) => a.painPoints.map((pp) => `${a.name} : ${pp.text}`)),
+        }
+      })
+}
