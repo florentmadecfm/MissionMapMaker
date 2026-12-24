@@ -22,7 +22,7 @@ import { GLOSSARY } from '../help/glossary'
 
 export type ConopsTextField = Exclude<
   keyof ProductConops,
-  'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots' | 'modes' | 'glossary' | 'references'
+  'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots' | 'modes' | 'glossary' | 'references' | 'comments' | 'review'
 >
 // Listes de lignes saisies (une par ligne).
 export type ConopsListField = 'assumptions' | 'risks' | 'glossary' | 'references'
@@ -54,6 +54,8 @@ export type ConopsBlock =
   | { kind: 'scenarios'; items: ScenarioView[] }
   // Versions validées (figées) du CONOPS.
   | { kind: 'snapshots' }
+  // Circuit de relecture (lot E1) : relecteurs par rôle et leurs avis.
+  | { kind: 'review' }
 
 export interface ConopsSection {
   id: string
@@ -946,9 +948,11 @@ export function buildConops(product: Product, missions: Project[], options: Cono
       {
         id: 'validation',
         number: 'C',
-        title: 'Validation par l’exploitant',
-        purpose: 'Validé par l’exploitant, puis figé pour chaque version du produit : le document vivant continue d’évoluer, la version validée reste telle quelle.',
+        title: 'Relecture et validation par l’exploitant',
+        purpose:
+          'Relu par l’exploitant, la maîtrise d’ouvrage et la maîtrise d’œuvre, validé par l’exploitant, puis figé pour chaque version du produit : le document vivant continue d’évoluer, la version validée reste telle quelle.',
         blocks: [
+          { kind: 'review' },
           { kind: 'field', field: 'validatedBy', label: 'Validé par', placeholder: 'Nom et rôle côté exploitant' },
           { kind: 'field', field: 'validatedAt', label: 'Le', placeholder: '', inputType: 'date' },
           { kind: 'snapshots' },

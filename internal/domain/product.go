@@ -176,6 +176,42 @@ type ProductConops struct {
 	// documents de référence.
 	Glossary   []string `json:"glossary,omitempty"`
 	References []string `json:"references,omitempty"`
+
+	// Lot E1 (travail à plusieurs, sans comptes) : commentaires de
+	// relecture par section du document, et circuit de relecture
+	// (brouillon → en relecture → validé, un relecteur par rôle).
+	Comments []ConopsComment `json:"comments,omitempty"`
+	Review   *ConopsReview   `json:"review,omitempty"`
+}
+
+// ConopsComment : commentaire de relecture sur une section du document
+// (SectionID : mission, current, …, glossary). Author : nom saisi par la
+// personne (pas de comptes) ; Resolved : traité.
+type ConopsComment struct {
+	ID        string `json:"id"`
+	SectionID string `json:"sectionId"`
+	Author    string `json:"author,omitempty"`
+	Text      string `json:"text,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	Resolved  bool   `json:"resolved,omitempty"`
+}
+
+// ConopsReview : circuit de relecture du CONOPS. Status : "draft",
+// "in_review" ou "validated".
+type ConopsReview struct {
+	Status      string           `json:"status,omitempty"`
+	SubmittedAt string           `json:"submittedAt,omitempty"`
+	Reviewers   []ConopsReviewer `json:"reviewers"`
+}
+
+// ConopsReviewer : un relecteur par rôle (Role : "exploitant", "moa",
+// "moe") et son avis (Decision : "pending", "approved", "changes").
+type ConopsReviewer struct {
+	Role     string `json:"role"`
+	Name     string `json:"name,omitempty"`
+	Decision string `json:"decision,omitempty"`
+	Comment  string `json:"comment,omitempty"`
+	At       string `json:"at,omitempty"`
 }
 
 // ConopsMode : un mode de fonctionnement du produit et les scénarios qui

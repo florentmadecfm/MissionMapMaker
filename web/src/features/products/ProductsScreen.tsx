@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Maximize2, Menu } from 'lucide-react'
-import { api } from '../../api/client'
+import { api, ConflictError, normalizeProduct } from '../../api/client'
 import type { Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
 import { rebaseOnGeneration, useSpecGeneration } from './specGeneration'
 import { buildKpiTree, excludeSelfAndDescendants } from './kpiTree'
@@ -186,6 +186,36 @@ export function ProductsScreen({
   const savingRef = useRef(false)
   const draftRef = useRef<Product | null>(null)
   draftRef.current = draft
+  // Lot E1 : produit enregistré ailleurs depuis sa lecture — la sauvegarde
+  // automatique attend que l'utilisateur choisisse (recharger ou garder).
+  const [productConflict, setProductConflict] = useState<Product | null>(null)
+  const productConflictRef = useRef<Product | null>(null)
+  productConflictRef.current = productConflict
+  useEffect(() => {
+    setProductConflict(null)
+  }, [selectedId])
+  function reloadConflictedProduct() {
+    if (!productConflict) return
+    dirtyRef.current = false
+    setDraft(productConflict)
+    setSaveError(null)
+    setProductConflict(null)
+    onProductsChanged()
+  }
+  async function keepMyProduct() {
+    const mine = draftRef.current
+    if (!mine) return
+    try {
+      const saved = await api.saveProduct(mine, { force: true })
+      setDraft(saved)
+      setProductConflict(null)
+      setSaveError(null)
+      setSavedAt(new Date().toLocaleTimeString())
+      onProductsChanged()
+    } catch (e) {
+      setSaveError(String(e))
+    }
+  }
 
   useEffect(() => {
     if (!products) return
@@ -356,7 +386,7 @@ export function ProductsScreen({
   // l'envoi est reprise juste après plutôt que perdue).
   async function runSave() {
     const current = draftRef.current
-    if (!current || !dirtyRef.current || savingRef.current) return
+    if (!current || !dirtyRef.current || savingRef.current || productConflictRef.current) return
     // Nom vidé par l'utilisateur (voir l'input dans le rendu ci-dessous,
     // et le message d'erreur inline déjà affiché tant qu'il l'est) :
     // n'envoie rien plutôt que de laisser le serveur rejeter (name is
@@ -377,7 +407,10 @@ export function ProductsScreen({
       onProductsChanged()
     } catch (e) {
       setSaveError(String(e))
-      dirtyRef.current = true // à retenter — rien n'a été perdu
+      // Lot E1 : modifié ailleurs — pas de nouvel essai (il écraserait
+      // l'autre version) ; l'utilisateur choisit dans le bandeau.
+      if (e instanceof ConflictError) setProductConflict(normalizeProduct(e.current as Product))
+      else dirtyRef.current = true // à retenter — rien n'a été perdu
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -686,6 +719,20 @@ export function ProductsScreen({
   const fallen = draft ? fallenAlert(draft) : null
   return (
     <div className="products-screen">
+      {productConflict && draft && productConflict.id === draft.id && (
+        <div className="conflict-banner" role="alert">
+          <span>
+            <strong>Produit « {productConflict.name} » modifié ailleurs</strong> (un autre onglet ou une autre personne) depuis votre dernière lecture :
+            vos dernières modifications ne sont pas enregistrées.
+          </span>
+          <button type="button" onClick={reloadConflictedProduct}>
+            Recharger la version enregistrée
+          </button>
+          <button type="button" className="danger" onClick={() => void keepMyProduct()}>
+            Garder ma version
+          </button>
+        </div>
+      )}
       <div className="products-header">
         {draft ? (
           <input

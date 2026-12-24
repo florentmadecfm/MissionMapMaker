@@ -3,6 +3,7 @@ import type { Product, ProductConops, Project } from '../../api/types'
 import { DECISION_LABEL, scenarioKindLabel, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
 import { versionState } from './productVersions'
 import { charterColor, charterHeaderText, DEFAULT_FONT, DEFAULT_TITLE_COLOR, loadCharter, type ExportCharter } from './exportCharter'
+import { DECISION_LABEL_REVIEW, reviewOf, ROLE_LABEL, STATUS_LABEL } from './conopsReview'
 
 type Docx = typeof import('docx')
 
@@ -157,6 +158,20 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
             ),
           ]
         : missing(docx, 'aucune décision tracée')
+    case 'review': {
+      // Lot E1 : qui a relu, avec quel avis.
+      const review = reviewOf(conops)
+      const named = review.reviewers.filter((r) => r.name?.trim())
+      if (named.length === 0) return missing(docx, 'relecteurs à nommer (exploitant, maîtrise d’ouvrage, maîtrise d’œuvre)')
+      return [
+        new docx.Paragraph({ children: [new docx.TextRun({ text: `Circuit de relecture : ${STATUS_LABEL[review.status ?? 'draft']}`, bold: true })] }),
+        table(
+          docx,
+          ['Rôle', 'Relecteur', 'Avis', 'Date', 'Commentaire'],
+          named.map((r) => [ROLE_LABEL[r.role], r.name!.trim(), DECISION_LABEL_REVIEW[r.decision ?? 'pending'], r.at ?? '—', r.comment ?? '—']),
+        ),
+      ]
+    }
     case 'snapshots':
       return (conops.snapshots ?? []).length > 0
         ? [

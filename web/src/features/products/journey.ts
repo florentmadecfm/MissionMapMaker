@@ -78,6 +78,8 @@ export const CHECK_STEP: Record<string, JourneyStep> = {
   length: 'rediger',
   analysis: 'rediger',
   references: 'rediger',
+  reviewApproved: 'rediger',
+  comments: 'rediger',
   needs: 'exiger',
 }
 

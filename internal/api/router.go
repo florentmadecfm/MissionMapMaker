@@ -30,10 +30,13 @@ type Handler struct {
 	// products : produits (vision, différenciateurs, piliers, KPI) —
 	// entité indépendante des missions, voir service.ProductService.
 	products *service.ProductService
+	// guard : protection contre l'écrasement silencieux (lot E1, voir
+	// concurrency.go).
+	guard *writeGuard
 }
 
 func NewRouter(projects *service.ProjectService, generate *service.GenerateService, images *service.ImageService, products *service.ProductService) http.Handler {
-	h := &Handler{projects: projects, generate: generate, images: images, products: products}
+	h := &Handler{projects: projects, generate: generate, images: images, products: products, guard: newWriteGuard()}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/projects", h.listProjects)
@@ -148,6 +151,15 @@ func (h *Handler) updateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Lot E1 : refusée si quelqu'un d'autre a enregistré cette mission
+	// depuis la version sur laquelle le client travaillait.
+	h.guard.mu.Lock()
+	defer h.guard.mu.Unlock()
+	key := "project:" + id
+	if current, err := h.projects.Get(id); err == nil && h.guard.conflict(key, r, current.UpdatedAt) {
+		writeJSON(w, http.StatusConflict, current)
+		return
+	}
 	updated, err := h.projects.Update(id, &p)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
@@ -161,6 +173,7 @@ func (h *Handler) updateProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	h.guard.wrote(key, r)
 	writeJSON(w, http.StatusOK, updated)
 }
 
@@ -216,6 +229,13 @@ func (h *Handler) updateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.guard.mu.Lock()
+	defer h.guard.mu.Unlock()
+	key := "product:" + id
+	if current, err := h.products.Get(id); err == nil && h.guard.conflict(key, r, current.UpdatedAt) {
+		writeJSON(w, http.StatusConflict, current)
+		return
+	}
 	updated, err := h.products.Update(id, p)
 	if err != nil {
 		if errors.Is(err, storage.ErrProductNotFound) {
@@ -229,6 +249,7 @@ func (h *Handler) updateProduct(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	h.guard.wrote(key, r)
 	writeJSON(w, http.StatusOK, updated)
 }
 

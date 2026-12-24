@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, CircleHelp, Map, Menu, Package, Settings, Sparkles, Users } from 'lucide-react'
-import { api } from '../../api/client'
+import { api, ConflictError, normalizeProject } from '../../api/client'
 import type { ActorSummary, Product, Project, ProjectSummary } from '../../api/types'
 import { JOURNEY_STEPS, type JourneyStep } from '../products/journey'
 import { ListFilterInput } from '../../components/ListFilterInput'
@@ -140,6 +140,12 @@ export function ProjectShell() {
   const [glossary, setGlossary] = useState<{ focus?: string } | null>(null)
   const openGlossary = useCallback((term?: string) => setGlossary({ focus: term }), [])
   const [loadingExample, setLoadingExample] = useState(false)
+  // Lot E1 : la mission ouverte a été enregistrée ailleurs (autre onglet,
+  // autre personne) depuis qu'on l'a lue — la sauvegarde automatique est
+  // suspendue tant que l'utilisateur n'a pas choisi.
+  const [missionConflict, setMissionConflict] = useState<Project | null>(null)
+  const missionConflictRef = useRef<Project | null>(null)
+  missionConflictRef.current = missionConflict
   const [historyOpen, setHistoryOpen] = useState(false)
   // « Gérer les versions… » du diagramme (versions du produit lié).
   const [versionsOpen, setVersionsOpen] = useState(false)
@@ -441,7 +447,7 @@ export function ProjectShell() {
   // toujours projectRef.current, tenu à jour à chaque rendu.
   async function runSave() {
     const current = projectRef.current
-    if (!current || !dirtyRef.current || savingRef.current) return
+    if (!current || !dirtyRef.current || savingRef.current || missionConflictRef.current) return
     savingRef.current = true
     dirtyRef.current = false
     setSaveStatus('saving')
@@ -461,7 +467,13 @@ export function ProjectShell() {
     } catch (e) {
       setSaveStatus('error')
       setSaveErrorMsg(String(e))
-      dirtyRef.current = true // à retenter — rien n'a été perdu
+      if (e instanceof ConflictError) {
+        // Pas de nouvel essai : il écraserait l'autre version. L'utilisateur
+        // choisit (bandeau) ; sa modification reste à l'écran.
+        setMissionConflict(normalizeProject(e.current as Project))
+      } else {
+        dirtyRef.current = true // à retenter — rien n'a été perdu
+      }
     } finally {
       savingRef.current = false
       // Une modification est arrivée pendant l'envoi (dirtyRef remis à
@@ -513,6 +525,7 @@ export function ProjectShell() {
     setSaveStatus('idle')
     setSaveErrorMsg(null)
     setSavedAt(null)
+    setMissionConflict(null)
   }
 
   // Toute modification est enregistrée automatiquement, sans bouton
@@ -528,6 +541,33 @@ export function ProjectShell() {
     dirtyRef.current = false
     try {
       await api.saveProject(current)
+      handleSaved()
+    } catch (e) {
+      if (e instanceof ConflictError) setMissionConflict(normalizeProject(e.current as Project))
+      else setError(String(e))
+    }
+  }
+
+  // Lot E1 — conflit d'enregistrement de la mission ouverte : recharger la
+  // version enregistrée par l'autre (la sienne est abandonnée), ou garder
+  // la sienne (elle remplace l'autre).
+  function reloadConflictedMission() {
+    if (!missionConflict) return
+    setProject(missionConflict)
+    resetAutosaveState()
+    setMissionConflict(null)
+    void refreshList()
+  }
+  async function keepMyMission() {
+    const mine = projectRef.current
+    if (!mine) return
+    try {
+      const saved = await api.saveProject(mine, { force: true })
+      setProject((prev) => (prev === mine ? saved : prev))
+      setMissionConflict(null)
+      setSaveStatus('saved')
+      setSaveErrorMsg(null)
+      setSavedAt(new Date().toLocaleTimeString())
       handleSaved()
     } catch (e) {
       setError(String(e))
@@ -1402,6 +1442,20 @@ export function ProjectShell() {
       )}
 
       <main className="shell-main">
+        {missionConflict && project?.id === missionConflict.id && (
+          <div className="conflict-banner" role="alert">
+            <span>
+              <strong>Mission « {missionConflict.name} » modifiée ailleurs</strong> (un autre onglet ou une autre personne) depuis que vous l’avez
+              ouverte : vos dernières modifications ne sont pas enregistrées.
+            </span>
+            <button type="button" onClick={reloadConflictedMission}>
+              Recharger la version enregistrée
+            </button>
+            <button type="button" className="danger" onClick={() => void keepMyMission()}>
+              Garder ma version
+            </button>
+          </div>
+        )}
         {/* Bandeau des générations d'exigences (runSpecJob) : au niveau du
             shell, visible dans toutes les vues — une génération continue
             quand on change d'onglet, de vue ou de mission. */}

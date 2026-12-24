@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectSummary } from '../../api/types'
 import { linkedMissionList, staleMissionIds, useLinkedMissions } from './useLinkedMissions'
 
-vi.mock('../../api/client', () => ({
-  api: { getProject: vi.fn(), saveProject: vi.fn() },
-}))
-import { api } from '../../api/client'
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual<typeof import('../../api/client')>('../../api/client')
+  return { ...actual, api: { getProject: vi.fn(), saveProject: vi.fn() } }
+})
+import { api, ConflictError } from '../../api/client'
 
 const mission = (id: string, updatedAt: string, extra: Partial<Project> = {}): Project =>
   ({ id, name: id, createdAt: '', updatedAt, actors: [], phases: [], activities: [], interactions: [], ...extra }) as Project
@@ -90,6 +91,19 @@ describe('useLinkedMissions', () => {
       await expect(result.current.write('a', (p) => ({ ...p, name: 'renommée' }))).rejects.toThrow('réseau')
     })
     expect(result.current.list?.[0].name).toBe('a')
+  })
+
+  it('modifiée ailleurs (409) : montre la version enregistrée et le dit', async () => {
+    getProject.mockImplementation(async (id: string) => mission(id, 't1'))
+    saveProject.mockRejectedValue(new ConflictError(mission('a', 't9', { name: 'par quelqu’un d’autre' })))
+    const onSaved = vi.fn()
+    const { result } = renderHook(() => useLinkedMissions({ productId: 'p1', linked: [summary('a', 't1')], onSaved }))
+    await waitFor(() => expect(result.current.list).toHaveLength(1))
+    await act(async () => {
+      await expect(result.current.write('a', (p) => ({ ...p, name: 'ma version' }))).rejects.toThrow('modifiée ailleurs')
+    })
+    expect(result.current.list?.[0].name).toBe('par quelqu’un d’autre')
+    expect(onSaved).toHaveBeenCalled()
   })
 
   it('confie à l’espace de travail l’écriture de la mission qui y est ouverte', async () => {

@@ -556,3 +556,40 @@ tant qu'il n'existe pas de paramètres partagés. **PDF** : « Imprimer /
 PDF » affiche le document entier puis ouvre l'impression du navigateur ;
 une feuille de style d'impression (`body.printing-conops`) n'imprime que
 le document.
+
+### Travail à plusieurs, sans comptes (lot E1 de l'audit)
+
+- **Protection contre l'écrasement** (`internal/api/concurrency.go`) :
+  chaque onglet s'identifie (`X-Client-Id`, `api/client.ts`) et dit sur
+  quelle version il a travaillé (`X-Base-Updated-At`). Le serveur refuse
+  l'enregistrement d'une mission ou d'un produit (409, avec la version
+  enregistrée) si cette version a été remplacée depuis par UN AUTRE
+  client ; un onglet qui enchaîne ses propres sauvegardes n'est jamais
+  bloqué. Côté écran : bandeau « modifié ailleurs » (`.conflict-banner`)
+  — « Recharger la version enregistrée » ou « Garder ma version »
+  (`X-Force-Overwrite`) ; la sauvegarde automatique est suspendue en
+  attendant (pas de nouvel essai qui écraserait l'autre version). Une
+  écriture de la source des missions (`useLinkedMissions.write`) refusée
+  affiche la version enregistrée et le dit. Sans en-têtes (scripts,
+  anciens clients) ou après un redémarrage du serveur (auteurs gardés en
+  mémoire) : pas de vérification.
+- **Commentaires par section** (`SectionComments.tsx`,
+  `ProductConops.comments`) : dans Rédiger, sous le titre de chaque
+  section ; signés du nom saisi (gardé dans le navigateur) ; « Marquer
+  comme traité » ; le sommaire signale les sections avec des commentaires
+  en suspens (💬n). Hors du Word (notes de travail).
+- **Circuit de relecture** (`ReviewCircuit.tsx`, `conopsReview.ts`,
+  `ProductConops.review`, annexe C « Relecture et validation par
+  l'exploitant ») : Brouillon (un relecteur nommé par rôle : exploitant
+  obligatoire, MOA et maîtrise d'œuvre facultatifs) → « Soumettre en
+  relecture » → avis de chacun (approuve / demande des modifications, avec
+  commentaire) → tous d'accord : « Valider le CONOPS (exploitant) »
+  (renseigne la validation, puis figer une version comme avant). Repris
+  dans le Word (tableau des relecteurs et de leurs avis).
+- Bonnes pratiques ajoutées : relu et approuvé, aucun commentaire en
+  suspens (étape Rédiger).
+
+Sans comptes, un avis est saisi par la personne au clavier sous le nom du
+relecteur : le circuit trace qui a dit quoi, il ne l'authentifie pas —
+c'est l'objet du lot E2 (comptes, rôles, droits), qui suppose de décider
+de l'hébergement.

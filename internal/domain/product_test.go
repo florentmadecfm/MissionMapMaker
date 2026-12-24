@@ -229,3 +229,28 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 		t.Fatalf("annexes perdues : %+v / %+v", c.Glossary, c.References)
 	}
 }
+
+// Lot E1 : commentaires et circuit de relecture enregistrés tels quels.
+func TestProductConops_CommentsAndReviewRoundTrip(t *testing.T) {
+	raw := []byte(`{"name":"P","conops":{"comments":[{"id":"c1","sectionId":"concept","author":"Alex","text":"Et la nuit ?","createdAt":"2026-12-24T10:00:00Z","resolved":true}],` +
+		`"review":{"status":"in_review","submittedAt":"2026-12-24","reviewers":[{"role":"exploitant","name":"Chef de salle","decision":"approved","comment":"OK","at":"2026-12-24"}]}}}`)
+	var p Product
+	if err := json.Unmarshal(raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Product
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatal(err)
+	}
+	c := back.Conops
+	if len(c.Comments) != 1 || c.Comments[0].SectionID != "concept" || !c.Comments[0].Resolved || c.Comments[0].Author != "Alex" {
+		t.Fatalf("commentaires perdus : %+v", c.Comments)
+	}
+	if c.Review == nil || c.Review.Status != "in_review" || len(c.Review.Reviewers) != 1 || c.Review.Reviewers[0].Decision != "approved" {
+		t.Fatalf("relecture perdue : %+v", c.Review)
+	}
+}

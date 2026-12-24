@@ -19,6 +19,9 @@ import { ConopsMapOrTable } from './ConopsMapOrTable'
 import { CHECK_STEP, conopsReadiness, JOURNEY_STEPS, stepDef, type JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
 import { ExportCharterModal } from './ExportCharterModal'
+import { ReviewCircuit } from './ReviewCircuit'
+import { SectionComments } from './SectionComments'
+import { openComments } from './conopsReview'
 
 interface Props {
   // Brouillon du produit (sauvegarde automatique de l'écran Produits).
@@ -80,6 +83,7 @@ const EDITABLE_FIELDS = new Set<string>([
   'alternatives',
 ])
 const isEditableBlock = (b: ConopsBlock) =>
+  b.kind === 'review' ||
   (b.kind === 'field' && EDITABLE_FIELDS.has(b.field)) ||
   (b.kind === 'listField' && !CADRAGE_FIELDS.has(b.field)) ||
   b.kind === 'decisions' ||
@@ -303,6 +307,8 @@ export function ConopsPanel({
             <LinesTextarea value={conops[b.field] ?? []} onChange={(next) => update({ [b.field]: next })} placeholder={b.placeholder} aria-label={b.label} />
           </div>
         )
+      case 'review':
+        return <ReviewCircuit key={key} product={product} onChange={onChange} readOnly={readOnly} />
       case 'snapshots':
         return <ConopsSnapshots key={key} product={product} doc={documentDoc ?? doc!} onChange={onChange} readOnly={readOnly} />
       case 'scenarios':
@@ -382,6 +388,8 @@ export function ConopsPanel({
         {/^[A-Z]$/.test(section.number) ? `Annexe ${section.number}` : section.number}. {section.title}
       </h3>
       <p className="conops-purpose">{section.purpose}</p>
+      {/* Lot E1 : commentaires de relecture sur la section. */}
+      <SectionComments product={product} sectionId={section.id} onChange={onChange} readOnly={readOnly} />
       {blocks.map((b, i) => renderBlock(b, `${section.id}-${i}`))}
       {extra}
     </section>
@@ -521,12 +529,18 @@ export function ConopsPanel({
               </li>
               {doc.sections.map((s) => {
                 const todo = sectionTodo(s)
+                const pending = openComments(conops.comments, s.id).length
                 return (
                   <li key={s.id}>
                     <button type="button" data-toc={s.id} className={view.section === s.id ? 'active' : ''} onClick={() => setView({ section: s.id })}>
                       <span className="toc-title">
                         {s.number}. {s.title}
                       </span>
+                      {pending > 0 && (
+                        <span className="toc-comments" title={`${pending} commentaire(s) en suspens`}>
+                          💬{pending}
+                        </span>
+                      )}
                       <span className={todo > 0 ? 'toc-todo' : 'toc-ok'} title={todo > 0 ? `${todo} élément(s) à compléter` : 'Complète'}>
                         {todo > 0 ? todo : '✓'}
                       </span>

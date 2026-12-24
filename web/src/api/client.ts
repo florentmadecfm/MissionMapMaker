@@ -31,11 +31,44 @@ import type {
   UserStorySpecRef,
 } from './types'
 
+// Lot E1 de l'audit (travail à plusieurs, sans comptes) : chaque onglet
+// s'identifie auprès du serveur, et dit sur quelle version il a travaillé.
+// Si quelqu'un d'autre (un autre onglet, une autre personne) a enregistré
+// entre-temps, le serveur refuse (409) au lieu d'écraser en silence — voir
+// internal/api/concurrency.go.
+export const CLIENT_ID = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Math.random())
+
+// Enregistrement refusé : `current` est la version enregistrée par
+// l'autre, pour choisir entre la recharger et garder la sienne.
+export class ConflictError<T = unknown> extends Error {
+  readonly current: T
+  constructor(current: T) {
+    super('Modifié ailleurs (un autre onglet ou une autre personne) depuis votre dernière lecture.')
+    this.name = 'ConflictError'
+    this.current = current
+  }
+}
+
+export interface SaveOptions {
+  // « Garder ma version » : écrase la version enregistrée par l'autre.
+  force?: boolean
+}
+
+function writeHeaders(updatedAt: string | undefined, options?: SaveOptions): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    'X-Client-Id': CLIENT_ID,
+    ...(updatedAt ? { 'X-Base-Updated-At': updatedAt } : {}),
+    ...(options?.force ? { 'X-Force-Overwrite': '1' } : {}),
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
   })
+  if (res.status === 409) throw new ConflictError(await res.json().catch(() => null))
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(body.error ?? `HTTP ${res.status}`)
@@ -51,7 +84,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 // planter tout composant qui suppose toujours un tableau — arrivé en
 // pratique (voir ADR-022). On complète ici par une valeur vide plutôt que
 // de faire confiance à la forme exacte de la réponse réseau.
-function normalizeProject(project: Project): Project {
+export function normalizeProject(project: Project): Project {
   return {
     ...project,
     actors: (project.actors ?? []).map((a) => ({
@@ -109,7 +142,7 @@ export function normalizeScenarioKind(kind: string | undefined): ConopsScenarioK
 // Même filet de sécurité que normalizeProject ci-dessus, pour un produit —
 // specifications/testScenarios inclus depuis leur déplacement ici depuis
 // Project (voir types.ts).
-function normalizeProduct(product: Product): Product {
+export function normalizeProduct(product: Product): Product {
   return {
     ...product,
     differentiators: product.differentiators ?? [],
@@ -158,15 +191,19 @@ export const api = {
   createProject: (name: string) =>
     request<Project>('/projects', { method: 'POST', body: JSON.stringify({ name }) }).then(normalizeProject),
   getProject: (id: string) => request<Project>(`/projects/${id}`).then(normalizeProject),
-  saveProject: (project: Project) =>
-    request<Project>(`/projects/${project.id}`, { method: 'PUT', body: JSON.stringify(project) }).then(normalizeProject),
+  saveProject: (project: Project, options?: SaveOptions) =>
+    request<Project>(`/projects/${project.id}`, { method: 'PUT', headers: writeHeaders(project.updatedAt, options), body: JSON.stringify(project) }).then(
+      normalizeProject,
+    ),
   deleteProject: (id: string) => request<void>(`/projects/${id}`, { method: 'DELETE' }),
   listProducts: () => request<Product[]>('/products').then((list) => list.map(normalizeProduct)),
   createProduct: (name: string) =>
     request<Product>('/products', { method: 'POST', body: JSON.stringify({ name }) }).then(normalizeProduct),
   getProduct: (id: string) => request<Product>(`/products/${id}`).then(normalizeProduct),
-  saveProduct: (product: Product) =>
-    request<Product>(`/products/${product.id}`, { method: 'PUT', body: JSON.stringify(product) }).then(normalizeProduct),
+  saveProduct: (product: Product, options?: SaveOptions) =>
+    request<Product>(`/products/${product.id}`, { method: 'PUT', headers: writeHeaders(product.updatedAt, options), body: JSON.stringify(product) }).then(
+      normalizeProduct,
+    ),
   deleteProduct: (id: string) => request<void>(`/products/${id}`, { method: 'DELETE' }),
   // Export Robot Framework (internal/robot) du produit TEL QU'AFFICHÉ (une
   // modification de moins de 900 ms n'est pas encore enregistrée) : archive

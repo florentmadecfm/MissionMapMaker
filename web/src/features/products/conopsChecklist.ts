@@ -1,6 +1,7 @@
 import type { Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import { OUT_OF_PRODUCT, versionState } from './productVersions'
 import { filled, targetOf } from './conopsShared'
+import { allApproved, openComments, reviewOf } from './conopsReview'
 import { type ConopsDocument, actorRows } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
 import { discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
@@ -178,6 +179,18 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: '§10 — y compris les autres concepts envisagés et les compromis retenus.',
     },
     { id: 'references', label: 'Documents de référence listés', ok: (c.references ?? []).some((r) => filled(r)), hint: 'Annexe E — textes applicables et documents cités.' },
+    {
+      id: 'reviewApproved',
+      label: 'Relu et approuvé (exploitant, et MOA / maîtrise d’œuvre s’ils sont sollicités)',
+      ok: allApproved(reviewOf(c)),
+      hint: 'Annexe C — nommer les relecteurs, « Soumettre en relecture », recueillir les avis.',
+    },
+    {
+      id: 'comments',
+      label: 'Aucun commentaire de relecture en suspens',
+      ok: openComments(c.comments).length === 0,
+      hint: 'Chaque commentaire traité (« Marquer comme traité ») ; le sommaire signale les sections concernées (💬).',
+    },
     { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe C — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
