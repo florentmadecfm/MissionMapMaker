@@ -675,6 +675,25 @@ export function ProjectShell() {
     }
   }
 
+  // Lot B de l'audit : Cible d'une mission créée depuis une étape du
+  // parcours (Scénariser, Éprouver, fiche d'un scénario) sans passer par
+  // Cartographier. Mission ouverte : même chemin que « + Créer la cible » ;
+  // sinon relue, copiée de son Actuel, enregistrée — puis même chaîne
+  // SSS → User Stories → tests. Une erreur remonte à l'appelant.
+  async function createTargetFor(missionId: string) {
+    const open = projectRef.current
+    if (open?.id === missionId) {
+      if (!open.target) await handleCreateTarget()
+      return
+    }
+    const mission = await api.getProject(missionId)
+    if (!mission.target) {
+      const updated = await api.saveProject(createTargetFromCurrent(mission))
+      if (updated.productId) runMissionSpecJob(updated)
+    }
+    await refreshList()
+  }
+
   // Génération en langage naturel terminée (NlInput.tsx) : bascule sur
   // l'onglet Édition comme avant, puis enchaîne la chaîne SSS → User
   // Stories → tests quand elle a un sens — décision utilisateur
@@ -1409,7 +1428,14 @@ export function ProjectShell() {
             missionWorkspace={
               tourOpen
                 ? undefined
-                : { loadedId: project?.id ?? null, live: project, writeOpen: writeOpenMission, load: loadMissionInJourney, render: renderMissionWorkspace }
+                : {
+                    loadedId: project?.id ?? null,
+                    live: project,
+                    writeOpen: writeOpenMission,
+                    createTarget: createTargetFor,
+                    load: loadMissionInJourney,
+                    render: renderMissionWorkspace,
+                  }
             }
           />
         ) : view === 'compare' && project ? (

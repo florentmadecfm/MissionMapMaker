@@ -297,6 +297,18 @@ Spécification et VV / CONOPS :
    lecture, avec « Modifier — étape n » ; validation, figeage, Word ;
 6. **Exiger et essayer** — SSS, User Stories, tests, Robot Framework.
 
+La Cible d'une mission reste l'ancrage des scénarios (ils décrivent le
+système futur), mais son absence ne bloque plus rien (lot B de l'audit,
+`TargetPrerequisite.tsx`) : Scénariser, la fiche d'un scénario et
+Éprouver disent « À faire après la Cible » et proposent « Créer la Cible
+de « X » » sur place (copie de l'Actuel, puis même chaîne SSS → User
+Stories → tests que « + Créer la cible », `ProjectShell.createTargetFor`
+via `MissionWorkspace.createTarget`) ; un scénario s'écrit avant la Cible
+et ses étapes s'y relient ensuite ; la revue grisée dit pourquoi et mène à
+l'étape 3 ; les bonnes pratiques qui portent sur la Cible (périmètre,
+couverture) sont marquées « à faire après la Cible » (`ConopsCheck.after`)
+plutôt que comme de simples manques.
+
 Chaque contrôle de bonne pratique (`conopsChecklist`) est rattaché à une
 étape (`CHECK_STEP`) : la barre du parcours affiche ✓ ou n/m par étape.
 La barre est dessinée comme un graphe git en lecture linéaire : un tronc,

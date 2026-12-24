@@ -206,6 +206,19 @@ describe('mode document (export Word)', () => {
 })
 
 describe('conopsChecklist', () => {
+  it('sans Cible : les bonnes pratiques qui en dépendent sont « à faire après la Cible »', () => {
+    const noTarget = { ...mission, target: undefined } as Project
+    const checks = conopsChecklist(product, [noTarget], buildConops(product, [noTarget]))
+    const byId = Object.fromEntries(checks.map((c) => [c.id, c]))
+    expect(byId.scope.after).toBe('target')
+    expect(byId.coverage.after).toBe('target')
+    expect(byId.missions.hint).toContain('directement depuis Scénariser')
+    // Une bonne pratique sans lien avec la Cible reste un manque ordinaire.
+    expect(byId.problem.after).toBeUndefined()
+    // Avec une Cible, rien n'est plus « après la Cible ».
+    expect(conopsChecklist(product, [mission], buildConops(product, [mission])).some((c) => c.after)).toBe(false)
+  })
+
   it('signale ce qui manque, coche ce qui est déjà là', () => {
     const doc = buildConops(product, [mission])
     const checks = Object.fromEntries(conopsChecklist(product, [mission], doc).map((c) => [c.id, c.ok]))

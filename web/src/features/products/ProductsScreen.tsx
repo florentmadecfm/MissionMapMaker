@@ -858,6 +858,7 @@ export function ProductsScreen({
                   readOnly={demoMissionProjects !== undefined}
                   focusScenarioId={localScenarioFocus ?? initialConopsScenarioId}
                   onGoToCartographier={() => setProductTab('cartographier')}
+                  createTarget={missionWorkspace?.createTarget}
                 />
               ) : (
                 <p className="placeholder">Chargement des missions liées…</p>
@@ -875,6 +876,8 @@ export function ProductsScreen({
                 setLocalScenarioFocus(scenarioId)
                 setProductTab('scenariser')
               }}
+              createTarget={missionWorkspace?.createTarget}
+              onGoToStep={setProductTab}
             />
           )}
 

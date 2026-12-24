@@ -162,6 +162,9 @@ export interface MissionWorkspace {
   // Modifie la mission ouverte et l'enregistre (false si elle n'est pas
   // ouverte) — les écritures du parcours sur cette mission passent par là.
   writeOpen: WriteOpenMission
+  // Crée la Cible d'une mission (copie de son Actuel) depuis une étape du
+  // parcours — lot B : Scénariser, Éprouver, fiche d'un scénario.
+  createTarget: (missionId: string) => Promise<void>
   load: (missionId: string) => void | Promise<void>
   render: (
     mode: MissionWorkspaceMode,

@@ -14,7 +14,13 @@ export interface ConopsCheck {
   label: string
   ok: boolean
   hint: string
+  // Lot B : ne peut se régler qu'une fois la Cible d'une mission créée —
+  // affiché « à faire après la Cible » plutôt que comme un simple manque.
+  after?: 'target'
 }
+
+// Bonnes pratiques qui portent sur la Cible des missions.
+const NEEDS_TARGET = new Set(['scope', 'coverage'])
 
 
 // Nombre de pages estimé du document exporté (≈ 300 mots par page) :
@@ -53,7 +59,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const retained = retainedScenarios(c)
   const coverage = scenarioCoverage(product, missions)
   const needs = revealedNeeds(product)
-  return [
+  const checks: ConopsCheck[] = [
     { id: 'problem', label: 'Problème à résoudre décrit', ok: filled(c.problem), hint: '§1 — du point de vue de l’exploitant, sans solution technique.' },
     { id: 'missions', label: 'Au moins une mission liée avec une Cible', ok: targets.length > 0, hint: 'Le concept proposé se lit dans la Cible des missions.' },
     {
@@ -154,4 +160,10 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe C — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
+  if (targets.length > 0) return checks
+  return checks.map((check) => {
+    if (check.id === 'missions' && missions.length > 0)
+      return { ...check, hint: 'Créez la Cible d’une mission : étape 2, Cartographier, ou directement depuis Scénariser.' }
+    return NEEDS_TARGET.has(check.id) && !check.ok ? { ...check, after: 'target' } : check
+  })
 }

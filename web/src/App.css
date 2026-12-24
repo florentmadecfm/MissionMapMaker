@@ -3806,6 +3806,11 @@ button.us-chip.chip-link:hover:not(:disabled) {
   color: var(--color-text);
 }
 
+.conops-checklist li.todo.after {
+  opacity: 0.75;
+  font-style: italic;
+}
+
 .conops-hint {
   color: var(--color-text-faint);
   font-size: 0.78rem;
@@ -5139,6 +5144,39 @@ button.us-chip.chip-link:hover:not(:disabled) {
   min-width: 260px;
   margin: 0;
   font-size: 0.9rem;
+}
+
+/* Lot B : ce qui attend la Cible d'une mission, à faire sur place. */
+.target-prereq {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--color-primary-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-bg);
+  font-size: 0.9rem;
+}
+
+.target-prereq p {
+  margin: 0;
+}
+
+.target-prereq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.target-prereq-carto {
+  align-self: flex-start;
+}
+
+.eprouver-why-disabled {
+  margin: 0.25rem 0 0.5rem;
 }
 
 .scenarios-actions {

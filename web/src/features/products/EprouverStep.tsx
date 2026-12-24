@@ -3,6 +3,8 @@ import { api } from '../../api/client'
 import type { ChallengeCategory, ChallengeStatus, ConopsChallenge, ConopsScenario, Product, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { ScenarioMapFigure } from './ConopsScenarios'
+import { TargetPrerequisite } from './TargetPrerequisite'
+import type { JourneyStep } from './journey'
 import {
   CHALLENGE_CATEGORY_LABEL,
   CHALLENGE_STATUS_LABEL,
@@ -45,6 +47,8 @@ export function EprouverStep({
   onChange,
   readOnly,
   onOpenScenario,
+  createTarget,
+  onGoToStep,
 }: {
   product: Product
   missions: Project[] | null
@@ -52,6 +56,10 @@ export function EprouverStep({
   readOnly: boolean
   // Ouvre le scénario dans Scénariser (étape 3) pour le modifier.
   onOpenScenario?: (scenarioId: string) => void
+  // Lot B : ce qui manque se fait d'ici (Cible d'une mission) ou s'atteint
+  // d'un clic (étape où le faire).
+  createTarget?: (missionId: string) => Promise<void>
+  onGoToStep?: (step: JourneyStep) => void
 }) {
   const scenarios = retainedScenarios(product.conops)
   // Carte d'un scénario affichée sur place (on reste dans l'étape).
@@ -75,14 +83,24 @@ export function EprouverStep({
     )
   }
 
+  const withoutTarget = (missions ?? []).filter((m) => !m.target)
   return (
     <div className="journey-step-body eprouver">
+      {missions && missions.length > 0 && withoutTarget.length === missions.length && (
+        <TargetPrerequisite
+          missions={withoutTarget}
+          why="On éprouve des scénarios, et ils se déroulent sur la carte Cible des missions : aucune n’en a encore."
+          createTarget={readOnly ? undefined : createTarget}
+          onGoToCartographier={onGoToStep ? () => onGoToStep('cartographier') : undefined}
+        />
+      )}
       {missions && (
         <ChallengesPanel
           product={product}
           missions={missions}
           onChange={onChange}
           readOnly={readOnly}
+          onGoToStep={onGoToStep}
           onConsult={(challengeId, scenarioId) => {
             setFocus({ challengeId, scenarioId })
             window.setTimeout(() => document.querySelector('.journey-nav')?.scrollIntoView({ block: 'start' }), 0)
@@ -92,7 +110,14 @@ export function EprouverStep({
       <section className="actor-mission-section">
         <h3>Relire les scénarios sur la carte</h3>
         {scenarios.length === 0 ? (
-          <p className="placeholder">Aucun scénario : créez-en à l’étape 3 (Scénariser).</p>
+          <p className="placeholder">
+            Aucun scénario retenu : écrivez-en à l’étape 3, Scénariser.{' '}
+            {onGoToStep && (
+              <button type="button" className="conops-edit-link" onClick={() => onGoToStep('scenariser')}>
+                Aller à l’étape 3
+              </button>
+            )}
+          </p>
         ) : (
           <ul className="item-list">
             {scenarios.map((sc) => {
@@ -212,12 +237,14 @@ function ChallengesPanel({
   onChange,
   readOnly,
   onConsult,
+  onGoToStep,
 }: {
   product: Product
   missions: Project[]
   onChange: (p: Product) => void
   readOnly: boolean
   onConsult: (challengeId: string, scenarioId: string) => void
+  onGoToStep?: (step: JourneyStep) => void
 }) {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -275,6 +302,18 @@ function ChallengesPanel({
             + Objection
           </button>
         </div>
+      )}
+      {/* Bouton grisé sans explication (même retour que Scénariser) : on
+          dit pourquoi, et où le débloquer. */}
+      {!readOnly && retainedScenarios(product.conops).length === 0 && (
+        <p className="conops-hint eprouver-why-disabled">
+          La revue par l’IA attaque les scénarios retenus : il n’y en a pas encore. Écrivez-en un à l’étape 3, ou ajoutez une objection à la main.{' '}
+          {onGoToStep && (
+            <button type="button" className="conops-edit-link" onClick={() => onGoToStep('scenariser')}>
+              Aller à l’étape 3, Scénariser
+            </button>
+          )}
+        </p>
       )}
       {error && <p className="error">{error}</p>}
       {info && <p className="conops-hint">{info}</p>}

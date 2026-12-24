@@ -412,9 +412,11 @@ export function ConopsPanel({
                 </h5>
                 <ul>
                   {items.map((c) => (
-                    <li key={c.id} className={c.ok ? 'ok' : 'todo'}>
+                    <li key={c.id} className={c.ok ? 'ok' : c.after ? 'todo after' : 'todo'}>
                       <span aria-hidden="true">{c.ok ? '✓' : '○'}</span> {c.label}
-                      {!c.ok && <span className="conops-hint"> — {c.hint}</span>}
+                      {!c.ok && (
+                        <span className="conops-hint"> — {c.after === 'target' ? 'à faire après la Cible (étape 2, Cartographier)' : c.hint}</span>
+                      )}
                     </li>
                   ))}
                 </ul>
