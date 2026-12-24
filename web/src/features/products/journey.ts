@@ -54,6 +54,7 @@ export const JOURNEY_STEPS: JourneyStepDef[] = [
 // règle : l'indicateur d'une étape dit ce qu'il y reste à faire.
 export const CHECK_STEP: Record<string, JourneyStep> = {
   problem: 'cadrer',
+  justification: 'cadrer',
   exclusions: 'cadrer',
   hypotheses: 'cadrer',
   risks: 'cadrer',
@@ -68,12 +69,15 @@ export const CHECK_STEP: Record<string, JourneyStep> = {
   degraded: 'scenariser',
   coverage: 'scenariser',
   scenarioDetails: 'scenariser',
+  modes: 'scenariser',
   review: 'eprouver',
   fallenHypotheses: 'eprouver',
   environment: 'rediger',
   support: 'rediger',
   validation: 'rediger',
   length: 'rediger',
+  analysis: 'rediger',
+  references: 'rediger',
   needs: 'exiger',
 }
 

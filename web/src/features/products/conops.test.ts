@@ -1,6 +1,6 @@
 import * as docx from 'docx'
 import { describe, expect, it } from 'vitest'
-import type { Activity, Actor, ConopsHypothesis, Product, Project } from '../../api/types'
+import type { Activity, Actor, ConopsHypothesis, ConopsScenario, Product, Project } from '../../api/types'
 import { migrateHypotheses, normalizeScenarioKind } from '../../api/client'
 import {
   buildConops,
@@ -26,9 +26,11 @@ import {
   scenarioFromPath,
   scenariosFromDrafts,
   suggestedSpecIds,
+  suggestedModes,
   type ConopsBlock,
 } from './conops'
-import { buildConopsDocx, mapKey } from './exportConops'
+import { buildConopsDocx, documentStyles, mapKey } from './exportConops'
+import { charterColor, charterHeaderText } from './exportCharter'
 import { conopsReadiness } from './journey'
 
 const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
@@ -85,11 +87,64 @@ const texts = (blocks: ConopsBlock[]) =>
   blocks.flatMap((b) => (b.kind === 'list' ? b.items : b.kind === 'table' || b.kind === 'mapOrTable' ? b.rows.flat() : 'text' in b ? [b.text] : []))
 
 describe('buildConops', () => {
-  it('annonce le niveau OpsCon et suit les 9 sections + annexes', () => {
+  it('annonce le niveau OpsCon et suit les 10 sections + annexes', () => {
     const doc = buildConops(product, [mission])
     expect(doc.level).toContain('OpsCon')
-    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C'])
-    expect(doc.sections.slice(-3).map((s) => s.id)).toEqual(['decisions', 'discarded', 'validation'])
+    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'A', 'B', 'C', 'D', 'E'])
+    expect(doc.sections.slice(-6).map((s) => s.id)).toEqual(['analysis', 'decisions', 'discarded', 'validation', 'glossary', 'references'])
+  })
+
+  // Lot D de l'audit : ce que l'IEEE 1362 demande et que le document
+  // n'avait pas — justification du changement, modes, analyse, glossaire,
+  // documents de référence.
+  it('§2 : justification du changement, saisie au cadrage', () => {
+    const blocks = section('current').blocks
+    expect(blocks.some((b) => b.kind === 'heading' && b.text === 'Justification du changement')).toBe(true)
+    expect(blocks.filter((b) => b.kind === 'field').map((b) => (b as { field: string }).field)).toEqual(['changeReasons', 'changePriorities', 'changesNotRetained'])
+  })
+
+  it('§5 : modes de fonctionnement — à décrire, puis en tableau avec leurs scénarios', () => {
+    expect(texts(section('concept').blocks).join(' ')).toContain('Modes de fonctionnement à décrire')
+    const withModes = {
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: [{ id: 's1', code: 'SCN-001', steps: [], specificationIds: [] }],
+        modes: [{ id: 'm1', name: 'Dégradé', description: 'Sans caisse', scenarioIds: ['s1', 'mort'] }],
+      },
+    } as Product
+    const table = buildConops(withModes, [mission]).sections.find((s) => s.id === 'concept')!.blocks.find((b) => b.kind === 'table' && b.headers[0] === 'Mode')
+    expect(table).toMatchObject({ rows: [['Dégradé', 'Sans caisse', 'SCN-001']], edit: 'scenariser' })
+    const word = texts(buildConops(withModes, [mission], { document: true }).sections.find((s) => s.id === 'concept')!.blocks)
+    expect(word).toContain('Mode « Dégradé » : Sans caisse. Scénarios : SCN-001.')
+  })
+
+  it('§10 : analyse — gains visés (KPI), limitations du cadrage, issue de la revue', () => {
+    const p = {
+      ...product,
+      conops: {
+        ...product.conops,
+        limitations: 'Pas de travaux en salle',
+        challenges: [
+          { id: 'c1', code: 'OBJ-001', title: 'Wi-Fi saturé', status: 'risk', reason: 'Accepté' },
+          { id: 'c2', code: 'OBJ-002', title: 'Pas de repli', status: 'retained', reason: 'SCN-002 ajouté' },
+        ],
+      },
+    } as Product
+    const t = texts(buildConops(p, [mission]).sections.find((s) => s.id === 'analysis')!.blocks)
+    expect(t).toContain('Gain visé — Temps de commande : 10 → 2 min')
+    expect(t).toContain('Limitations posées au cadrage : Pas de travaux en salle.')
+    expect(t).toContain('Risque accepté à la revue — OBJ-001 Wi-Fi saturé — Accepté')
+    expect(t).toContain('Changé après la revue — OBJ-002 Pas de repli — SCN-002 ajouté')
+  })
+
+  it('annexes D et E : termes du produit, notions de la méthode employées, documents de référence', () => {
+    const doc = buildConops(product, [mission])
+    const glossary = doc.sections.find((s) => s.id === 'glossary')!
+    expect(glossary.blocks[0]).toMatchObject({ kind: 'listField', field: 'glossary' })
+    const methodTerms = glossary.blocks.find((b) => b.kind === 'table')
+    expect(methodTerms && methodTerms.kind === 'table' && methodTerms.rows.map((r) => r[0])).toEqual(expect.arrayContaining(['Cible', 'Scénario opérationnel']))
+    expect(doc.sections.find((s) => s.id === 'references')!.blocks[0]).toMatchObject({ kind: 'listField', field: 'references' })
   })
 
   it('§1 : effets attendus (KPI), périmètre par version, exclusions « Hors produit »', () => {
@@ -328,6 +383,24 @@ describe('export Word', () => {
     // Le XML du document est compressé : on vérifie le contenu via le
     // modèle passé au générateur (pas d'exception, sections rendues).
     expect(buffer.length).toBeGreaterThan(5000)
+  })
+
+  // Lot D : export à la charte de l'organisation.
+  it('suit la charte : police et couleur des titres, en-tête, logo en page de garde', async () => {
+    const charter = {
+      organisation: 'SDIS 99',
+      classification: 'Diffusion restreinte',
+      color: '#0a3d62',
+      font: 'Arial',
+      logo: { type: 'png' as const, width: 1, height: 1, data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' },
+    }
+    const styles = documentStyles(docx, charter)
+    expect(styles.default.heading1.run).toMatchObject({ font: 'Arial', color: '0A3D62' })
+    expect(documentStyles(docx).default.document.run.font).toBe('Calibri')
+    expect(charterHeaderText(charter)).toBe('SDIS 99 — Diffusion restreinte')
+    expect(charterColor('nope')).toBeUndefined()
+    const buffer = await docx.Packer.toBuffer(buildConopsDocx(docx, buildConops(product, [mission]), product.conops, new Date(), new Map(), 'note', charter))
+    expect(buffer.subarray(0, 2).toString()).toBe('PK')
   })
 })
 
@@ -728,5 +801,43 @@ describe('vue d’ensemble des scénarios (étape 3)', () => {
     const empty = { ...p, conops: { ...p.conops, scenarios: [{ ...nominal, steps: [] }] } } as Product
     expect(scenarioIndicators(empty, [mission]).activitiesUntraversed).toHaveLength(2)
     expect(scenarioIndicators(empty, [mission]).activitiesUntraversed[0]).toMatch(new RegExp(`^${mission.name} › `))
+  })
+})
+
+// Lot D de l'audit : bonnes pratiques des nouvelles sections et modes
+// proposés d'après les familles de scénarios.
+describe('lot D — sections IEEE 1362', () => {
+  const sc = (id: string, kind: string, status?: string) => ({ id, code: id.toUpperCase(), kind, status, steps: [], specificationIds: [] }) as unknown as ConopsScenario
+  it('propose les modes illustrés par les scénarios retenus, sans doublon de nom', () => {
+    const scenarios = [sc('n', 'nominal'), sc('l', 'load'), sc('f', 'failure'), sc('x', 'maintenance', 'discarded')]
+    const modes = suggestedModes(scenarios)
+    expect(modes.map((m) => [m.name, m.scenarioIds])).toEqual([
+      ['Normal', ['n', 'l']],
+      ['Dégradé', ['f']],
+    ])
+    expect(suggestedModes(scenarios, [{ id: 'm', name: 'normal', scenarioIds: [] }]).map((m) => m.name)).toEqual(['Dégradé'])
+  })
+
+  it('coche justification, modes, analyse et références quand ils sont renseignés', () => {
+    const check = (p: Product) => Object.fromEntries(conopsChecklist(p, [mission], buildConops(p, [mission])).map((c) => [c.id, c.ok]))
+    expect(check(product)).toMatchObject({ justification: false, modes: false, analysis: false, references: false })
+    const scenarios = [sc('s1', 'failure')]
+    const done = {
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios,
+        changeReasons: 'Attente',
+        changePriorities: 'Commande d’abord',
+        modes: [{ id: 'm', name: 'Dégradé', scenarioIds: ['s1'] }],
+        advantages: 'Plus rapide',
+        disadvantages: 'Dépend du Wi-Fi',
+        alternatives: 'Tablettes au comptoir, écartées',
+        references: ['Règlement sanitaire'],
+      },
+    } as Product
+    expect(check(done)).toMatchObject({ justification: true, modes: true, analysis: true, references: true })
+    // Un mode sans scénario existant (lien mort) ne compte pas.
+    expect(check({ ...done, conops: { ...done.conops, modes: [{ id: 'm', name: 'Dégradé', scenarioIds: ['mort'] }] } } as Product).modes).toBe(false)
   })
 })

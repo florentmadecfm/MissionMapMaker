@@ -516,3 +516,43 @@ Actuel / Cible est la même barre (`variantRow`) que dans Cartographier.
   scénarios dont une option écartée, une objection tranchée), chargé
   depuis Options ou l'écran d'accueil et ENREGISTRÉ comme un produit
   ordinaire (modifiable, supprimable). Builders purs, testés.
+
+### Conformité aux normes (lot D de l'audit)
+
+Le document suit désormais ce que l'IEEE 1362 / ISO/IEC/IEEE 29148
+demandent et qui manquait, sans renuméroter les sections existantes
+(renvois « §n » des écrans et versions figées inchangés) :
+
+- **§2 — Justification du changement** (IEEE 1362 §4) : pourquoi changer,
+  priorités entre les changements, changements envisagés mais non
+  retenus (`changeReasons`, `changePriorities`, `changesNotRetained`) —
+  saisis à l'étape Cadrer (bloc « Justification du changement »), en
+  lecture dans Rédiger avec « Modifier — étape 1 ».
+- **§5 — Modes de fonctionnement** (IEEE 1362 §5.4) : `modes` (nom,
+  description, scénarios qui l'illustrent, liens tolérants), édités à
+  l'étape Scénariser (`ConopsModes.tsx`, « Proposer depuis les familles
+  des scénarios » : normal / dégradé / maintenance, `suggestedModes`).
+- **§10 — Analyse du système proposé** (IEEE 1362 §8) : avantages,
+  inconvénients et limites, alternatives au niveau du concept et
+  compromis (`advantages`, `disadvantages`, `alternatives`, saisis dans
+  Rédiger), complétés de ce que les étapes ont déjà établi : gains visés
+  (KPI départ → cible), limitations du cadrage, objections acceptées comme
+  risque ou retenues, options écartées (annexe B).
+- **Annexe D — Glossaire** : termes propres au produit (`glossary`,
+  « Terme : définition ») et notions de la méthode que le document
+  emploie (repérées dans son texte, depuis `help/glossary.ts`).
+- **Annexe E — Documents de référence** (`references`).
+- Bonnes pratiques ajoutées : justification (Cadrer), modes (Scénariser),
+  analyse et références (Rédiger).
+
+Côté serveur, ces champs sont déclarés dans `domain.ProductConops` (sans
+eux, ils étaient perdus à la première sauvegarde).
+
+Export : **Word à la charte** de l'organisation (`exportCharter.ts`,
+« Charte de l'export… » dans Rédiger) — organisation et logo en page de
+garde, mention de diffusion en en-tête et pied de page, numéros de page,
+police et couleur des titres ; gardée dans le navigateur (`localStorage`)
+tant qu'il n'existe pas de paramètres partagés. **PDF** : « Imprimer /
+PDF » affiche le document entier puis ouvre l'impression du navigateur ;
+une feuille de style d'impression (`body.printing-conops`) n'imprime que
+le document.

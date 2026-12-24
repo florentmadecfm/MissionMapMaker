@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { ConopsDecision, Product, ProductConops, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
@@ -18,6 +18,7 @@ import {
 import { ConopsMapOrTable } from './ConopsMapOrTable'
 import { CHECK_STEP, conopsReadiness, JOURNEY_STEPS, stepDef, type JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
+import { ExportCharterModal } from './ExportCharterModal'
 
 interface Props {
   // Brouillon du produit (sauvegarde automatique de l'écran Produits).
@@ -37,7 +38,7 @@ interface Props {
 }
 
 // Champs saisis à l'étape 1 (Cadrer) — en lecture dans le document.
-const CADRAGE_FIELDS = new Set<string>(['problem', 'exclusions', 'limitations', 'assumptions', 'risks'])
+const CADRAGE_FIELDS = new Set<string>(['problem', 'exclusions', 'limitations', 'assumptions', 'risks', 'changeReasons', 'changePriorities', 'changesNotRetained'])
 
 const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 
@@ -63,8 +64,26 @@ function loadView(): RedigeView {
 }
 
 // Ce qui se saisit dans le document même (le reste vient des étapes).
-const EDITABLE_FIELDS = new Set<string>(['places', 'regulations', 'safety', 'deployment', 'training', 'maintenance', 'retirement', 'validatedBy', 'validatedAt'])
-const isEditableBlock = (b: ConopsBlock) => (b.kind === 'field' && EDITABLE_FIELDS.has(b.field)) || b.kind === 'decisions' || b.kind === 'snapshots'
+const EDITABLE_FIELDS = new Set<string>([
+  'places',
+  'regulations',
+  'safety',
+  'deployment',
+  'training',
+  'maintenance',
+  'retirement',
+  'validatedBy',
+  'validatedAt',
+  // Lot D : analyse du système proposé (§10).
+  'advantages',
+  'disadvantages',
+  'alternatives',
+])
+const isEditableBlock = (b: ConopsBlock) =>
+  (b.kind === 'field' && EDITABLE_FIELDS.has(b.field)) ||
+  (b.kind === 'listField' && !CADRAGE_FIELDS.has(b.field)) ||
+  b.kind === 'decisions' ||
+  b.kind === 'snapshots'
 
 // Onglet « CONOPS » du produit : le document assemblé depuis les missions
 // liées (conops.ts), avec en place les champs que les missions ne disent
@@ -90,6 +109,26 @@ export function ConopsPanel({
     }
   }
   const [exporting, setExporting] = useState(false)
+  // Lot D : charte de l'export Word, et PDF par l'impression du navigateur
+  // — le document entier en aperçu, puis la vue d'avant revient.
+  const [charterOpen, setCharterOpen] = useState(false)
+  const [printFrom, setPrintFrom] = useState<RedigeView | null>(null)
+  useEffect(() => {
+    if (!printFrom) return
+    const timer = window.setTimeout(() => {
+      document.body.classList.add('printing-conops')
+      try {
+        window.print()
+      } finally {
+        document.body.classList.remove('printing-conops')
+        setView(printFrom)
+        setPrintFrom(null)
+      }
+    }, 50)
+    return () => window.clearTimeout(timer)
+    // setView : nouvelle fermeture à chaque rendu ; seul printFrom compte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printFrom])
   const doc = useMemo(() => (missions ? buildConops(product, missions) : null), [product, missions])
   // Le Word (et la version validée figée) : même contenu rédigé en texte,
   // sans les éléments hors produit (mode document, conops.ts).
@@ -236,6 +275,28 @@ export function ConopsPanel({
               {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
             </div>
           )
+        // Lot D : glossaire et documents de référence se saisissent ici
+        // (mode « À compléter ») ; en aperçu, ils se lisent.
+        if (view.mode === 'preview' || readOnly)
+          return (
+            <div key={key} className="conops-field conops-readonly">
+              <span>{b.label}</span>
+              {(conops[b.field] ?? []).length > 0 ? (
+                <ul className="conops-list">
+                  {(conops[b.field] ?? []).map((x, i) => (
+                    <li key={i}>{x}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>
+              )}
+              {!readOnly && (
+                <button type="button" className="conops-edit-link" onClick={() => setView({ mode: 'complete' })}>
+                  Compléter — mode « À compléter »
+                </button>
+              )}
+            </div>
+          )
         return (
           <div key={key} className="conops-field">
             <span>{b.label}</span>
@@ -328,6 +389,7 @@ export function ConopsPanel({
 
   return (
     <div className="conops redige">
+      {charterOpen && <ExportCharterModal onClose={() => setCharterOpen(false)} />}
       <div className="conops-header">
         <div>
           <h3>{doc.title}</h3>
@@ -350,6 +412,20 @@ export function ConopsPanel({
             }}
           >
             {exporting ? 'Export en cours (cartes des missions)…' : 'Exporter le CONOPS (Word)'}
+          </button>
+          <button type="button" title="Organisation, logo, mention de diffusion, couleur, police" onClick={() => setCharterOpen(true)}>
+            Charte de l’export…
+          </button>
+          <button
+            type="button"
+            title="Le document entier, par la boîte d’impression du navigateur (« Enregistrer au format PDF »)"
+            disabled={printFrom !== null}
+            onClick={() => {
+              setPrintFrom(view)
+              setView({ mode: 'preview', section: 'all' })
+            }}
+          >
+            Imprimer / PDF
           </button>
           {!readOnly && (
             <button

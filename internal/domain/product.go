@@ -156,6 +156,35 @@ type ProductConops struct {
 	Snapshots   []ConopsSnapshot `json:"snapshots"`
 	ValidatedBy string           `json:"validatedBy,omitempty"`
 	ValidatedAt string           `json:"validatedAt,omitempty"`
+
+	// Lot D de l'audit (conformité IEEE 1362 / ISO/IEC/IEEE 29148).
+	// Justification du changement (IEEE 1362 §4) : pourquoi changer,
+	// priorités entre les changements, changements envisagés mais non
+	// retenus — saisis à l'étape Cadrer, repris au §2 du document.
+	ChangeReasons      string `json:"changeReasons,omitempty"`
+	ChangePriorities   string `json:"changePriorities,omitempty"`
+	ChangesNotRetained string `json:"changesNotRetained,omitempty"`
+	// Modes de fonctionnement (normal, dégradé, maintenance…), chacun
+	// illustré par des scénarios (liens tolérants) — §5.
+	Modes []ConopsMode `json:"modes,omitempty"`
+	// Analyse du système proposé (IEEE 1362 §8) : avantages, inconvénients
+	// et limites, alternatives au niveau du concept et compromis — §10.
+	Advantages    string `json:"advantages,omitempty"`
+	Disadvantages string `json:"disadvantages,omitempty"`
+	Alternatives  string `json:"alternatives,omitempty"`
+	// Annexes : termes propres au produit (« Terme : définition ») et
+	// documents de référence.
+	Glossary   []string `json:"glossary,omitempty"`
+	References []string `json:"references,omitempty"`
+}
+
+// ConopsMode : un mode de fonctionnement du produit et les scénarios qui
+// l'illustrent (ScenarioIDs : liens tolérants, comme ceux des scénarios).
+type ConopsMode struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	ScenarioIDs []string `json:"scenarioIds"`
 }
 
 // ConopsDecision : une entrée du journal des décisions (démarche CONOPS :

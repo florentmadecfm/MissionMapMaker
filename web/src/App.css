@@ -6110,3 +6110,117 @@ button.us-chip.chip-link:hover:not(:disabled) {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Lot D — charte de l'export Word. */
+.export-charter-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(560px, 94vw);
+}
+
+.export-charter-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+
+.export-charter-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.export-charter-logo img {
+  max-width: 160px;
+  max-height: 64px;
+  object-fit: contain;
+}
+
+/* Lot D — modes de fonctionnement (Scénariser). */
+.conops-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.conops-mode-head {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 1fr auto;
+  gap: 0.5rem;
+}
+
+.conops-mode-scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.conops-mode-scenarios .conops-chip[aria-pressed='true'] {
+  background: var(--color-primary-bg);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.cadrage-justification-fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.8rem;
+}
+
+.cadrage-justification-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .cadrage-justification-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Lot D — « Imprimer / PDF » : seul le document s'imprime. */
+@media print {
+  body.printing-conops .shell-sidebar,
+  body.printing-conops .products-header,
+  body.printing-conops .journey-nav,
+  body.printing-conops .journey-intro,
+  body.printing-conops .journey-footer,
+  body.printing-conops .journey-alert,
+  body.printing-conops .spec-pipeline-status,
+  body.printing-conops .conops-header-actions,
+  body.printing-conops .conops-ready,
+  body.printing-conops .conops-not-ready,
+  body.printing-conops .conops-checklist,
+  body.printing-conops .redige-toc,
+  body.printing-conops .redige-pager,
+  body.printing-conops .conops-edit-link,
+  body.printing-conops .redige button {
+    display: none !important;
+  }
+
+  body.printing-conops .redige-layout {
+    display: block;
+  }
+
+  body.printing-conops .shell,
+  body.printing-conops .shell-main {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+
+  body.printing-conops .conops-section {
+    break-inside: auto;
+  }
+
+  body.printing-conops .conops-section h3 {
+    break-after: avoid;
+  }
+}

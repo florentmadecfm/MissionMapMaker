@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import type { ConopsDecisionPoint, ConopsDecisionShare, ConopsNeed, ConopsScenario, ConopsScenarioKind, ConopsScenarioStep, Product, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { TargetPrerequisite } from './TargetPrerequisite'
+import { ConopsModes } from './ConopsModes'
 import { ReadOnlyProcessDiagram } from '../process-diagram/ReadOnlyProcessDiagram'
 import { toWorkingProject } from '../project-shell/activeVariant'
 import {
@@ -434,6 +435,8 @@ export function ConopsScenarios({
           </div>
         )}
       </section>
+
+      {!missionId && <ConopsModes product={product} onChange={onChange} readOnly={readOnly} />}
 
       {discarded.length > 0 && (
         <section className="scenarios-block conops-discarded" aria-label="Options écartées">

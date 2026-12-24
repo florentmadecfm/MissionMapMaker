@@ -1,4 +1,4 @@
-import type { Activity, Actor, ConopsDecisionShare, ConopsHypothesis, ConopsScenario, ConopsScenarioContext, ConopsScenarioKind, ConopsScenarioStep, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
+import type { Activity, Actor, ConopsDecisionShare, ConopsHypothesis, ConopsMode, ConopsScenario, ConopsScenarioContext, ConopsScenarioKind, ConopsScenarioStep, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import { nextCode } from './codes'
 import { versionLabel, versionState } from './productVersions'
 import { actorOf, bare, isOut, sortedActivities } from './conopsShared'
@@ -201,6 +201,27 @@ export const newHypothesis = (hypotheses: ConopsHypothesis[]): ConopsHypothesis 
 })
 export const newScenarioId = () => `scn_${crypto.randomUUID().slice(0, 8)}`
 export const newStepId = () => `stp_${crypto.randomUUID().slice(0, 8)}`
+
+// --- Modes de fonctionnement (lot D, IEEE 1362 §5.4) ---
+
+export const newModeId = () => `mode_${crypto.randomUUID().slice(0, 8)}`
+
+// Modes proposés d'après les familles des scénarios retenus : normal
+// (nominal, charge, exception), dégradé (panne), maintenance — seulement
+// ceux qu'un scénario illustre et qui n'existent pas déjà (par leur nom).
+export function suggestedModes(scenarios: ConopsScenario[], existing: ConopsMode[] = []): ConopsMode[] {
+  const retained = scenarios.filter(isRetained)
+  const of = (kinds: ConopsScenarioKind[]) => retained.filter((sc) => kinds.includes(sc.kind ?? 'nominal')).map((sc) => sc.id)
+  const candidates = [
+    { name: 'Normal', description: 'Fonctionnement courant, y compris en pic d’activité et dans les cas hors norme.', ids: of(['nominal', 'load', 'exception']) },
+    { name: 'Dégradé', description: 'Une partie du système est indisponible : la mission continue sans elle.', ids: of(['failure']) },
+    { name: 'Maintenance', description: 'Le produit est mis à jour, réparé ou contrôlé.', ids: of(['maintenance']) },
+  ]
+  const taken = new Set(existing.map((m) => m.name?.trim().toLocaleLowerCase('fr')))
+  return candidates
+    .filter((c) => c.ids.length > 0 && !taken.has(c.name.toLocaleLowerCase('fr')))
+    .map((c) => ({ id: newModeId(), name: c.name, description: c.description, scenarioIds: c.ids }))
+}
 
 // Chemin principal de la Cible : les activités dans l'ordre des phases,
 // sans celles qu'on n'atteint QUE par une alternative conditionnelle

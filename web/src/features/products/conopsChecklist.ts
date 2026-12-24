@@ -59,8 +59,16 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const retained = retainedScenarios(c)
   const coverage = scenarioCoverage(product, missions)
   const needs = revealedNeeds(product)
+  const modes = (c.modes ?? []).filter((m) => filled(m.name))
+  const scenarioIds = new Set(retained.map((sc) => sc.id))
   const checks: ConopsCheck[] = [
     { id: 'problem', label: 'Problème à résoudre décrit', ok: filled(c.problem), hint: '§1 — du point de vue de l’exploitant, sans solution technique.' },
+    {
+      id: 'justification',
+      label: 'Changement justifié (pourquoi, priorités)',
+      ok: filled(c.changeReasons) && filled(c.changePriorities),
+      hint: 'Étape 1 — « Justification du changement » : les manques qui rendent le changement nécessaire et ce qui passe d’abord (§2).',
+    },
     { id: 'missions', label: 'Au moins une mission liée avec une Cible', ok: targets.length > 0, hint: 'Le concept proposé se lit dans la Cible des missions.' },
     {
       id: 'scope',
@@ -127,6 +135,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
     },
     {
+      id: 'modes',
+      label: 'Modes de fonctionnement décrits, chacun illustré par un scénario',
+      ok: modes.length > 0 && modes.every((m) => m.scenarioIds.some((id) => scenarioIds.has(id))),
+      hint: 'Étape 3 — normal, dégradé, maintenance… (§5) ; « Proposer depuis les familles des scénarios ».',
+    },
+    {
       id: 'hypotheses',
       label: 'Hypothèses qualifiées (risque et vérification)',
       ok: statedHypotheses(c).length > 0 && statedHypotheses(c).every((h) => filled(h.risk) && filled(h.verification)),
@@ -157,6 +171,13 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       ok: product.kpis.length > 0 && product.kpis.every((k) => filled(k.baseline) && filled(k.target)),
       hint: '§9 — KPI du produit.',
     },
+    {
+      id: 'analysis',
+      label: 'Système proposé analysé (avantages, limites, alternatives)',
+      ok: filled(c.advantages) && filled(c.disadvantages) && filled(c.alternatives),
+      hint: '§10 — y compris les autres concepts envisagés et les compromis retenus.',
+    },
+    { id: 'references', label: 'Documents de référence listés', ok: (c.references ?? []).some((r) => filled(r)), hint: 'Annexe E — textes applicables et documents cités.' },
     { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe C — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
