@@ -236,6 +236,13 @@ export function ProjectShell() {
         : undefined,
     [productEntry],
   )
+  // « Nouveau produit » de la barre latérale : écran Produits, formulaire
+  // de création ouvert (compteur : chaque clic le rouvre).
+  const [newProductRequest, setNewProductRequest] = useState(0)
+  function requestNewProduct() {
+    setNewProductRequest((n) => n + 1)
+    void showProducts()
+  }
   function openProductJourney(productId: string, step: JourneyStep) {
     setProductEntry({ productId, step })
     void showProducts()
@@ -809,9 +816,12 @@ export function ProjectShell() {
   // Regroupement par produit, dans l'ordre des produits ; les missions sans
   // produit (ou d'un produit inconnu) ferment la liste.
   const missionGroups: { productId: string | null; name: string; missions: ProjectSummary[] }[] = []
+  // Tous les produits, même sans mission (la barre latérale est l'entrée
+  // des parcours depuis le retrait du bouton « Produits ») — sauf pendant
+  // une recherche, qui ne garde que les produits dont une mission répond.
   for (const p of products ?? []) {
     const own = filteredSummaries.filter((s) => s.productId === p.id)
-    if (own.length > 0) missionGroups.push({ productId: p.id, name: p.name, missions: own })
+    if (own.length > 0 || !missionFilterQuery) missionGroups.push({ productId: p.id, name: p.name, missions: own })
   }
   const grouped = new Set(missionGroups.flatMap((g) => g.missions.map((m) => m.id)))
   const loose = filteredSummaries.filter((s) => !grouped.has(s.id))
@@ -1133,7 +1143,7 @@ export function ProjectShell() {
           {!sidebarCollapsed && (
             <h1>
               <Logo size={20} />
-              Pulse.MissionMap
+              Pulse.ConOps
             </h1>
           )}
           <button
@@ -1150,7 +1160,8 @@ export function ProjectShell() {
         {!sidebarCollapsed && (
           <div className="new-project">
             <input
-              placeholder="Nom du nouveau projet"
+              placeholder="Nouvelle mission…"
+              aria-label="Nom de la nouvelle mission"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
@@ -1196,7 +1207,13 @@ export function ProjectShell() {
                   {missionGroups.length > 1 || g.productId ? (
                     <li className={`project-group${g.productId ? '' : ' project-group-loose'}${view === 'products' && productEntry?.productId === g.productId ? ' active' : ''}`}>
                       {g.productId ? (
-                        <button type="button" className="project-group-title" onClick={() => openProductJourney(g.productId!, 'cartographier')} title="Ouvrir le parcours CONOPS du produit">
+                        <button
+                          type="button"
+                          className="project-group-title"
+                          data-product-id={g.productId}
+                          onClick={() => openProductJourney(g.productId!, g.missions.length > 0 ? 'cartographier' : 'cadrer')}
+                          title="Ouvrir le parcours CONOPS du produit"
+                        >
                           <Package size={15} aria-hidden="true" />
                           <span className="project-group-name">{g.name}</span>
                           <span className="project-group-count" aria-label={`${g.missions.length} mission(s)`}>
@@ -1226,34 +1243,21 @@ export function ProjectShell() {
                   ))}
                 </Fragment>
               ))}
-              {!loading && summaries.length === 0 && <li className="empty">Aucun projet pour l'instant.</li>}
+              {!loading && summaries.length === 0 && <li className="empty">Aucune mission pour l'instant.</li>}
             </ul>
+            {/* Seule entrée vers la création d'un produit hors de son
+                parcours (le bouton « Produits » du bas a été retiré). */}
+            <button type="button" className="sidebar-new-product" onClick={() => requestNewProduct()}>
+              <Package size={14} aria-hidden="true" /> Nouveau produit
+            </button>
           </div>
         )}
 
         <div className="sidebar-bottom">
-          {/* Retour utilisateur : repliée, la sidebar ne montrait plus que
-              les icônes Personas/Produits — aucun moyen de revenir à une
-              mission sans la redéplier. Navigue vers `project` (déjà tenu
-              à jour quelle que soit la vue affichée, jamais réinitialisé
-              en changeant d'écran — seule sa suppression le vide) plutôt
-              que de mémoriser un id séparé : rouvre donc toujours la
-              DERNIÈRE mission consultée, y compris si l'utilisateur est
-              passé par Personas/Produits entre-temps. */}
-          <button
-            type="button"
-            className={`sidebar-missions-nav${view === 'project' ? ' active' : ''}`}
-            onClick={() => setView('project')}
-            title="Missions — revenir à la dernière mission ouverte"
-          >
-            <Map size={16} aria-hidden="true" />
-            {!sidebarCollapsed && (
-              <>
-                <span className="sidebar-nav-label">Missions</span>
-                {!loading && <span className="sidebar-count-badge">{summaries.length}</span>}
-              </>
-            )}
-          </button>
+          {/* Missions et Produits retirés (demande utilisateur) : la liste
+              au-dessus y mène déjà — un clic sur une mission l'ouvre, un clic
+              sur un produit ouvre son parcours. Reste Personas, la vue
+              transverse des personas à travers toutes les missions. */}
           <button
             type="button"
             className={`sidebar-actors${view === 'actors' ? ' active' : ''}`}
@@ -1268,23 +1272,9 @@ export function ProjectShell() {
               </>
             )}
           </button>
-          <button
-            type="button"
-            className={`sidebar-products${view === 'products' ? ' active' : ''}`}
-            onClick={() => void showProducts()}
-            title="Produits — vision, différenciateurs, piliers stratégiques, KPI"
-          >
-            <Package size={16} aria-hidden="true" />
-            {!sidebarCollapsed && (
-              <>
-                <span className="sidebar-nav-label">Produits</span>
-                {products && <span className="sidebar-count-badge">{products.length}</span>}
-              </>
-            )}
-          </button>
         </div>
 
-        {/* Menu Paramètres/visite guidée, sous Produits — retour utilisateur :
+        {/* Menu Paramètres/visite guidée, sous Personas — retour utilisateur :
             un menu burger fixe en haut à droite (ancienne implémentation,
             .app-menu) se superposait au burger export/import de la barre
             d'onglets (ExportImportMenu.tsx) dès qu'une mission était ouverte,
@@ -1399,6 +1389,7 @@ export function ProjectShell() {
             focusProductId={tourOpen ? undefined : (productEntry?.productId ?? conopsFocus?.productId ?? productFocus?.productId)}
             initialConopsScenarioId={tourOpen ? undefined : conopsFocus?.scenarioId}
             initialCarto={tourOpen ? undefined : initialCarto}
+            newProductRequest={tourOpen ? 0 : newProductRequest}
             initialSpecFocusId={tourOpen ? undefined : productFocus?.itemId}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
             missionWorkspace={
@@ -1565,10 +1556,10 @@ export function ProjectShell() {
           // d'action (trouvé lors de l'audit UX/UI, ADR-068) — remplacé
           // par un repère visuel (icône, titre, ce que fait l'outil) qui
           // pointe explicitement vers le SEUL vrai point d'entrée de cet
-          // écran, le champ "Nom du nouveau projet" de la barre latérale.
+          // écran, le champ "Nom de la nouvelle mission" de la barre latérale.
           <div className="empty-state">
             <Map size={44} aria-hidden="true" />
-            <h2>Bienvenue dans Pulse.MissionMap</h2>
+            <h2>Bienvenue dans Pulse.ConOps</h2>
             {/* Accueil centré produit : chaque produit ouvre son parcours
                 CONOPS (Cadrer → … → Exiger et essayer). */}
             {products && products.length > 0 && (

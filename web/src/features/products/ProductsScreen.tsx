@@ -68,6 +68,8 @@ interface Props {
   // Mission à ouvrir dans Cartographier (onglet de la mission, sous-onglet)
   // — une mission rattachée s'ouvre dans le parcours (ProjectShell).
   initialCarto?: { productId: string; missionId: string; mode: CartoMode }
+  // Compteur : « Nouveau produit » de la barre latérale ouvre le formulaire.
+  newProductRequest?: number
   // Diagramme et Édition d'une mission rendus dans l'étape Cartographier
   // (fournis par ProjectShell) ; absent pendant la visite guidée.
   missionWorkspace?: MissionWorkspace
@@ -114,6 +116,7 @@ export function ProductsScreen({
   initialSpecFocusId,
   initialConopsScenarioId,
   initialCarto,
+  newProductRequest = 0,
   missionWorkspace,
   demoMissionProjects,
 }: Props) {
@@ -231,6 +234,10 @@ export function ProductsScreen({
     // mission visée et le mode comptent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceLoadedId, cartoTargetId, cartoMode, productTab])
+  useEffect(() => {
+    if (newProductRequest > 0) setCreatingOpen(true)
+  }, [newProductRequest])
+
   // Entrée sur une mission précise (initialCarto) : appliquée une fois le
   // bon produit sélectionné — le changement de produit remet sinon
   // Cartographier sur la Carte de sa première mission.
@@ -968,7 +975,7 @@ export function ProductsScreen({
             <h3>Vision</h3>
             <textarea
               rows={3}
-              placeholder="Ex. Pour les Product Owners et Designers qui veulent ancrer leurs missions dans une vision produit claire, Pulse.MissionMap est l'outil de story mapping qui relie chaque activité du diagramme à un KPI mesurable — contrairement aux outils de mapping génériques, sans lien avec la stratégie produit."
+              placeholder="Ex. Pour les Product Owners et Designers qui veulent ancrer leurs missions dans une vision produit claire, Pulse.ConOps est l'outil de story mapping qui relie chaque activité du diagramme à un KPI mesurable — contrairement aux outils de mapping génériques, sans lien avec la stratégie produit."
               value={draft.visionStatement ?? ''}
               onChange={(e) => setDraftDirty({ ...draft, visionStatement: e.target.value })}
             />

@@ -143,7 +143,7 @@ export function RobotFrameworkExport({ product, onChangeDir, missionScope, disab
       )}
       {onChangeDir && (
         <p className="robot-export-hint">
-          Dossier sur la machine qui exécute Pulse.MissionMap. Une suite <code>.robot</code> par SSS y est réécrite à chaque envoi ;
+          Dossier sur la machine qui exécute Pulse.ConOps. Une suite <code>.robot</code> par SSS y est réécrite à chaque envoi ;
           les mots-clés à implémenter sont ajoutés à la ressource sans jamais modifier ceux que votre équipe a déjà implémentés.
         </p>
       )}

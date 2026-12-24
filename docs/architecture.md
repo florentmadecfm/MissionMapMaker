@@ -382,9 +382,16 @@ Framework `scenario:`) et au besoin (`ConopsNeed.specificationId`, affiché
 « → SSS-00n » dans la fiche). Bonne pratique « Chaque besoin révélé a sa
 SSS ».
 Rien n'est bloquant. Navigation centrée produit : l'accueil liste les
-produits (« Ouvrir le parcours »), la barre latérale range les missions
-sous leur produit (l'en-tête du groupe ouvre le parcours), et une mission
-liée affiche « ‹ Parcours CONOPS du produit » pour y revenir.
+produits (« Ouvrir le parcours ») ; la barre latérale liste tous les
+produits (même sans mission) avec leurs missions dessous, « Nouveau
+produit » sous la liste, et en bas Personas et Options — les boutons
+Missions et Produits ont été retirés (doublons de la liste). Le champ du
+haut crée une mission (« Nom de la nouvelle mission »), sans produit.
+Nom affiché dans l'interface : Pulse.ConOps (le marqueur « Généré par
+Pulse.MissionMap » des suites Robot Framework, qui protège les fichiers
+de l'équipe, et les exports restent inchangés). L'en-tête d'un groupe ouvre le
+parcours du produit ; une mission liée s'ouvre dans ce parcours (voir
+« Convergence vers le parcours »).
 
 **On reste dans le parcours** : l'étape Cartographier a un onglet par
 mission et, dans chacune, les sous-onglets « Carte / Édition ». La Carte
