@@ -93,24 +93,6 @@
    sur les missions), mais gagne un peu de présence propre.
    Missions et Produits en ont été retirés (demande utilisateur) : la
    liste de missions, groupée par produit, y mène déjà. */
-/* « Nouveau produit », sous la liste : discret, comme un lien. */
-.sidebar-new-product {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0.4rem 0 0 0.25rem;
-  padding: 0.2rem 0.4rem;
-  border: none;
-  background: none;
-  color: var(--color-text-muted);
-  font-size: 0.8rem;
-}
-
-.sidebar-new-product:hover {
-  color: var(--color-primary);
-  text-decoration: underline;
-}
-
 .sidebar-bottom {
   margin-top: 0.75rem;
   padding: 0.4rem;
@@ -391,6 +373,15 @@
   border: none;
   padding: 0.45rem 0.5rem;
   font-size: 0.85rem;
+}
+
+/* Barre latérale : « Produit » / « Mission » devant chaque nom. */
+.project-kind {
+  flex-shrink: 0;
+  margin-right: 0.3rem;
+  color: var(--color-text-faint, var(--color-text-muted));
+  font-size: 0.75rem;
+  font-weight: 400;
 }
 
 .project-name-text {
@@ -4749,6 +4740,83 @@ button.us-chip.chip-link:hover:not(:disabled) {
   margin: 0.5rem 0 1rem;
 }
 
+/* Cartographier : « + Créer ou rattacher une mission » au bout des
+   onglets de missions, et le panneau « Missions du produit » (créer,
+   rattacher, délier) en pleine largeur dessous. */
+.carto-missions-left {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.carto-missions-toggle {
+  flex-shrink: 0;
+  margin-bottom: 0.3rem;
+  white-space: nowrap;
+}
+
+.carto-missions-toggle[aria-expanded='true'] {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-bg);
+}
+
+.carto-missions-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.carto-missions-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.carto-missions-panel h4 {
+  margin: 0;
+}
+
+.carto-missions-panel h5 {
+  margin: 0.2rem 0 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.carto-missions-choice {
+  align-self: flex-start;
+}
+
+.carto-new-mission-form .add-item-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.carto-new-mission-form .conops-hint {
+  margin: 0.35rem 0 0;
+}
+
+.carto-linkable-list small {
+  color: var(--color-text-muted);
+}
+
+.carto-linked-missions > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.carto-linked-missions[open] > summary {
+  margin-bottom: 0.4rem;
+}
+
 .carto-view-bar {
   display: flex;
   align-items: center;
@@ -4906,29 +4974,6 @@ button.us-chip.chip-link:hover:not(:disabled) {
   color: var(--color-primary);
 }
 
-.carto-manage {
-  margin-bottom: 0.4rem;
-  font-size: 0.86rem;
-}
-
-.carto-manage > summary {
-  cursor: pointer;
-  color: var(--color-text-muted);
-}
-
-.carto-manage[open] > summary {
-  margin-bottom: 0.5rem;
-}
-
-.carto-manage-body {
-  min-width: min(420px, 90vw);
-  padding: 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
-}
-
 .carto-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -5075,6 +5120,25 @@ button.us-chip.chip-link:hover:not(:disabled) {
 .scenario-indicator small {
   color: var(--color-text-muted);
   font-size: 0.74rem;
+}
+
+/* Scénariser sans mission ou sans Cible : ce qui manque et où le faire. */
+.scenarios-empty-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--color-primary-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-bg);
+}
+
+.scenarios-empty-hint p {
+  flex: 1;
+  min-width: 260px;
+  margin: 0;
+  font-size: 0.9rem;
 }
 
 .scenarios-actions {

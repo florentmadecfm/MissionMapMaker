@@ -236,13 +236,6 @@ export function ProjectShell() {
         : undefined,
     [productEntry],
   )
-  // « Nouveau produit » de la barre latérale : écran Produits, formulaire
-  // de création ouvert (compteur : chaque clic le rouvre).
-  const [newProductRequest, setNewProductRequest] = useState(0)
-  function requestNewProduct() {
-    setNewProductRequest((n) => n + 1)
-    void showProducts()
-  }
   function openProductJourney(productId: string, step: JourneyStep) {
     setProductEntry({ productId, step })
     void showProducts()
@@ -548,20 +541,17 @@ export function ProjectShell() {
     setView('products')
   }
 
+  // Champ du haut de la barre latérale : crée un PRODUIT et ouvre son
+  // parcours (demande utilisateur) — ses missions se créent ensuite à
+  // l'étape Cartographier.
   async function handleCreate() {
     if (!newName.trim()) return
     await flushPendingMissionSave()
     try {
-      const created = await api.createProject(newName.trim())
+      const created = await api.createProduct(newName.trim())
       setNewName('')
-      await refreshList()
-      setProject(created)
-      setInitialActorId(undefined)
-      setActiveVariant('current')
-      setTab('edition')
-      setGenerateOpen(true)
-      resetAutosaveState()
-      setView('project')
+      await refreshProducts()
+      openProductJourney(created.id, 'cadrer')
     } catch (e) {
       setError(String(e))
     }
@@ -648,6 +638,11 @@ export function ProjectShell() {
       const updated = await api.saveProject(createTargetFromCurrent(project))
       setProject(updated)
       setActiveVariant('target')
+      // Le parcours (Scénariser, Éprouver…) relit les missions quand la
+      // liste change : sans ce rafraîchissement, la Cible créée restait
+      // invisible hors de la Carte (retour utilisateur : « je viens de
+      // créer une cible, c'est toujours pareil »).
+      void refreshList()
       if (updated.productId) {
         runMissionSpecJob(updated)
       } else {
@@ -784,6 +779,7 @@ export function ProjectShell() {
       const updated = await api.saveProject(removeTargetFromProject(project))
       setProject(updated)
       if (activeVariant === 'target') setActiveVariant('current')
+      void refreshList()
     } catch (e) {
       setError(String(e))
     }
@@ -1160,8 +1156,8 @@ export function ProjectShell() {
         {!sidebarCollapsed && (
           <div className="new-project">
             <input
-              placeholder="Nouvelle mission…"
-              aria-label="Nom de la nouvelle mission"
+              placeholder="Nouveau produit…"
+              aria-label="Nom du nouveau produit"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
@@ -1215,6 +1211,9 @@ export function ProjectShell() {
                           title="Ouvrir le parcours CONOPS du produit"
                         >
                           <Package size={15} aria-hidden="true" />
+                          {/* Libellés explicites (demande utilisateur) :
+                              « Produit xxx », puis ses « Mission yyy ». */}
+                          <span className="project-kind">Produit</span>
                           <span className="project-group-name">{g.name}</span>
                           <span className="project-group-count" aria-label={`${g.missions.length} mission(s)`}>
                             {g.missions.length}
@@ -1234,6 +1233,7 @@ export function ProjectShell() {
                       className={`${missionGroups.length > 1 || g.productId ? 'in-group' : ''}${view === 'project' && s.id === project?.id ? ' active' : ''}`.trim()}
                     >
                       <button type="button" onClick={() => handleOpen(s.id)}>
+                        <span className="project-kind">Mission</span>
                         <span className="project-name-text">{s.name}</span>
                       </button>
                       <button type="button" className="danger" onClick={() => handleDelete(s.id, s.name)}>
@@ -1243,13 +1243,8 @@ export function ProjectShell() {
                   ))}
                 </Fragment>
               ))}
-              {!loading && summaries.length === 0 && <li className="empty">Aucune mission pour l'instant.</li>}
+              {!loading && summaries.length === 0 && <li className="empty">Aucun produit pour l'instant : nommez-le ci-dessus.</li>}
             </ul>
-            {/* Seule entrée vers la création d'un produit hors de son
-                parcours (le bouton « Produits » du bas a été retiré). */}
-            <button type="button" className="sidebar-new-product" onClick={() => requestNewProduct()}>
-              <Package size={14} aria-hidden="true" /> Nouveau produit
-            </button>
           </div>
         )}
 
@@ -1389,7 +1384,6 @@ export function ProjectShell() {
             focusProductId={tourOpen ? undefined : (productEntry?.productId ?? conopsFocus?.productId ?? productFocus?.productId)}
             initialConopsScenarioId={tourOpen ? undefined : conopsFocus?.scenarioId}
             initialCarto={tourOpen ? undefined : initialCarto}
-            newProductRequest={tourOpen ? 0 : newProductRequest}
             initialSpecFocusId={tourOpen ? undefined : productFocus?.itemId}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
             missionWorkspace={
@@ -1455,7 +1449,7 @@ export function ProjectShell() {
                 prendra sa place (le parcours CONOPS d'un produit). */}
             {!project.productId && !tourOpen && (
               <p className="mission-unlinked-hint">
-                Mission sans produit. Rattachez-la à un produit (Produits › Cartographier › « Gérer les missions rattachées ») pour la
+                Mission sans produit. Rattachez-la à un produit (son parcours › Cartographier › « + Ajouter une mission » › « Mission existante ») pour la
                 retrouver dans son parcours CONOPS, avec ses scénarios et ses exigences.{' '}
                 <button type="button" onClick={() => void showProducts()}>
                   Aller aux produits
@@ -1556,7 +1550,7 @@ export function ProjectShell() {
           // d'action (trouvé lors de l'audit UX/UI, ADR-068) — remplacé
           // par un repère visuel (icône, titre, ce que fait l'outil) qui
           // pointe explicitement vers le SEUL vrai point d'entrée de cet
-          // écran, le champ "Nom de la nouvelle mission" de la barre latérale.
+          // écran, le champ "Nouveau produit" de la barre latérale.
           <div className="empty-state">
             <Map size={44} aria-hidden="true" />
             <h2>Bienvenue dans Pulse.ConOps</h2>
@@ -1592,7 +1586,8 @@ export function ProjectShell() {
               traçabilité vers vos exigences et vos tests.
             </p>
             <p className="empty-state-hint">
-              Donnez un nom à votre première mission dans la barre latérale, puis cliquez sur « Créer ».
+              Nommez votre premier produit dans la barre latérale, puis cliquez sur « Créer » : ses missions se
+              cartographient ensuite à l'étape 2, Cartographier.
             </p>
           </div>
         )}
