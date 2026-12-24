@@ -530,6 +530,26 @@ export function ProjectShell() {
     }
   }
 
+  // Écriture du parcours (Exiger : liens de traçabilité ; rattachement,
+  // versions…) sur la mission OUVERTE dans l'espace de travail : appliquée
+  // à sa version en cours d'édition puis enregistrée aussitôt par la
+  // sauvegarde de l'espace de travail. Écrire à côté, sur une copie relue,
+  // était défait à la sauvegarde automatique suivante de la mission
+  // ouverte (copie plus ancienne envoyée en dernier). false si la mission
+  // n'est pas ouverte : l'appelant l'enregistre lui-même.
+  async function writeOpenMission(missionId: string, update: (mission: Project) => Project): Promise<boolean> {
+    const open = projectRef.current
+    if (!open || open.id !== missionId || tourOpenRef.current) return false
+    const next = update(open)
+    if (next === open) return true
+    projectRef.current = next
+    dirtyRef.current = true
+    setProject(next)
+    // Un envoi déjà en cours repartira de lui-même (dirtyRef) à sa fin.
+    await runSave()
+    return true
+  }
+
   // Écran Produits (dont l'onglet CONOPS, assemblé depuis les missions) :
   // la modification de mission encore en attente est envoyée AVANT, et la
   // liste des produits relue, pour que l'écran parte des dernières
@@ -1387,7 +1407,9 @@ export function ProjectShell() {
             initialSpecFocusId={tourOpen ? undefined : productFocus?.itemId}
             demoMissionProjects={tourOpen ? [TOUR_DEMO_PROJECT] : undefined}
             missionWorkspace={
-              tourOpen ? undefined : { loadedId: project?.id ?? null, load: loadMissionInJourney, render: renderMissionWorkspace }
+              tourOpen
+                ? undefined
+                : { loadedId: project?.id ?? null, live: project, writeOpen: writeOpenMission, load: loadMissionInJourney, render: renderMissionWorkspace }
             }
           />
         ) : view === 'compare' && project ? (

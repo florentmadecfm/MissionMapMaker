@@ -98,8 +98,10 @@ features/
                       l'export Robot Framework (RobotFrameworkExport.tsx)
                       et les versions du produit / vue CONOPS
                       (productVersions.ts, ProductVersionsEditor.tsx), et
-                      le CONOPS du produit (conops.ts, ConopsPanel.tsx,
-                      exportConops.ts)
+                      le CONOPS du produit (conops.ts et ses modules
+                      conops*.ts, ConopsPanel.tsx, exportConops.ts) ;
+                      missions du produit : source unique du parcours
+                      (useLinkedMissions.ts)
   specifications/   — résolution d'un point de friction (SSS + test)
   actor-view/       — vue dynamique par persona, fiche persona
   actor-missions/   — vue transverse d'un persona entre projets
@@ -193,12 +195,32 @@ stockés tels quels, JSON opaque côté serveur) ; l'onglet signale quand le
 document vivant a changé depuis la dernière version validée, et chaque
 version figée se réexporte en Word.
 
-Toujours à jour : l'onglet relit les missions liées à chaque ouverture,
-après chaque enregistrement d'une mission (liste des missions rafraîchie)
-et au retour sur la fenêtre ; passer d'une mission à l'écran Produits
-envoie d'abord la modification de mission en attente et relit les
-produits (`ProjectShell.showProducts`). Pendant un rechargement, le
-contenu précédent reste affiché (« Mise à jour depuis les missions… »).
+Toujours à jour, une seule copie par mission (lot A de l'audit,
+`useLinkedMissions.ts`) : le parcours entier (étapes, document,
+indicateurs, KPI › Valeur des missions) et l'étape Exiger lisent les
+missions du produit depuis une même source, tenue dans `ProductsScreen`.
+Une mission n'est relue que si sa date de modification (`updatedAt` de la
+liste des missions) a changé — après un enregistrement fait ailleurs, une
+génération, ou au retour sur la fenêtre (modification dans un autre
+onglet). La mission ouverte dans l'espace de travail du shell
+(Cartographier) y figure telle qu'elle est en train d'être modifiée
+(`MissionWorkspace.live`) et n'est jamais relue. Toute écriture du
+parcours sur une mission (liens de traçabilité d'Exiger, rattacher /
+délier, suppression d'une version) passe par `write` : sur la mission
+ouverte, elle est appliquée à sa version en cours puis enregistrée par la
+sauvegarde de l'espace de travail (`ProjectShell.writeOpenMission`) —
+écrire à côté sur une copie relue était défait par la sauvegarde
+automatique suivante ; sur une autre mission, affichage immédiat,
+enregistrement, retour arrière en cas d'échec. Passer d'une mission à
+l'écran Produits envoie d'abord la modification de mission en attente et
+relit les produits (`ProjectShell.showProducts`). Pendant une relecture,
+le contenu précédent reste affiché (« Mise à jour depuis les missions… »).
+
+Le modèle du CONOPS est découpé en modules (`conops.ts` ne fait plus que
+les réexporter) : `conopsDocument` (sections, `buildConops`),
+`conopsHypotheses`, `conopsScenarios`, `conopsIndicators`,
+`conopsChecklist`, `conopsNeeds`, `conopsChallenges`, `conopsSnapshots`,
+et des aides internes (`conopsShared`, non réexporté).
 Une étape de scénario liée à une activité ne recopie ni l'acteur, ni le
 libellé, ni la décision : ils sont relus dans la mission
 (`stepActorName`/`stepActionText`/`effectiveDecision`), seule une saisie

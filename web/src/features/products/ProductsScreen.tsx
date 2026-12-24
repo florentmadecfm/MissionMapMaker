@@ -19,8 +19,9 @@ import type { SpecVVItemKind } from './traceability'
 import { EprouverStep } from './EprouverStep'
 import { RevealedNeeds } from './RevealedNeeds'
 import { CadragePanel } from './CadragePanel'
-import { versionUsage } from './productVersions'
-import { clearVersionInMissions, loadMissions } from './versionMissions'
+import { clearVersionFromProject, versionUsage } from './productVersions'
+import { loadMissions } from './versionMissions'
+import { useLinkedMissions } from './useLinkedMissions'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 
 const ALERT_STEPS: JourneyStep[] = ['cadrer', 'eprouver', 'rediger']
@@ -178,14 +179,6 @@ export function ProductsScreen({
   // demande les projets complets des missions rattachées — voir l'effet
   // ci-dessous.
   const [kpiView, setKpiView] = useState<'config' | 'graph' | 'impact'>('config')
-  // Projets complets des missions rattachées, pour KpiMissionImpact.tsx —
-  // même patron que ActorMissionsScreen.tsx (missionProjects/
-  // loadingMissions/missionsError), chargés seulement à l'ouverture de la
-  // vue 'impact' (jamais pour Configuration/Graphe, qui n'en ont pas
-  // besoin) plutôt qu'au chargement du produit.
-  const [missionProjects, setMissionProjects] = useState<Project[]>([])
-  const [loadingMissions, setLoadingMissions] = useState(false)
-  const [missionsError, setMissionsError] = useState<string | null>(null)
   // Vue agrandie du graphe (retour utilisateur : voir tous les KPI d'un
   // coup, sans être limité à la largeur de la colonne principale) — une
   // modale plutôt qu'un panneau intégré, sur le modèle déjà établi
@@ -410,36 +403,30 @@ export function ProductsScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft])
 
-  // Charge les projets complets des missions rattachées au produit
-  // sélectionné, pour KpiMissionImpact.tsx (vue 'impact' du bascule KPI
-  // ci-dessus) — voir le commentaire sur missionProjects/loadingMissions/
-  // missionsError. Se redéclenche à l'entrée sur la vue 'impact', à un
-  // changement de produit sélectionné pendant que cette vue est déjà
-  // active, ou si la liste des missions change (lier/délier une mission
-  // depuis la section plus bas) — jamais en dehors de la vue 'impact',
-  // qui est la seule à en avoir besoin. `missions` vient de `selectedId`
-  // plutôt que de `draft`/`linkedMissions` (calculés après les retours
-  // anticipés ci-dessous, donc indisponibles ici — règle des hooks).
-  //
-  // Aussi pour l'onglet CONOPS, assemblé depuis les missions liées : il
-  // doit refléter chaque mise à jour des missions. Rechargé aussi quand la
-  // liste des missions change (après chaque enregistrement d'une mission,
-  // ProjectShell.handleSaved) et au retour sur la fenêtre (modification
-  // faite dans un autre onglet du navigateur). Pendant un rechargement, le
-  // contenu précédent reste affiché (missionsLoadedFor) : pas de page
-  // blanche ni de perte de position ; un chargement dépassé par un plus
-  // récent ou par un changement de produit est ignoré.
-  const [missionsLoadedFor, setMissionsLoadedFor] = useState<string | null>(null)
-  const [refreshTick, setRefreshTick] = useState(0)
-  // Toutes les étapes du parcours s'appuient sur les missions liées (et
-  // l'état d'avancement de chacune en dépend) : chargées dès qu'un produit
-  // est affiché.
-  const needsMissions = true
+  // Missions complètes rattachées au produit sélectionné : UNE source pour
+  // tout le parcours (étapes, document, indicateurs, KPI › Valeur des
+  // missions) et l'étape Exiger — voir useLinkedMissions.ts. Une mission
+  // n'est relue que si sa date de modification change ; la mission ouverte
+  // dans l'espace de travail y figure telle qu'elle est en train d'être
+  // modifiée. Pendant une relecture, le contenu précédent reste affiché.
+  const linkedSummaries = useMemo(() => (selectedId ? missions.filter((m) => m.productId === selectedId) : []), [missions, selectedId])
+  const linkedStore = useLinkedMissions({
+    productId: selectedId,
+    linked: linkedSummaries,
+    live: missionWorkspace?.live ?? null,
+    writeOpen: missionWorkspace?.writeOpen,
+    onSaved: onMissionsChanged,
+    demo: demoMissionProjects,
+  })
+  const missionsError = linkedStore.error
+  const writeMission = linkedStore.write
+  // Retour sur la fenêtre (modification faite dans un autre onglet du
+  // navigateur) : la liste des missions est relue, et seules les missions
+  // dont la date de modification a changé sont rechargées.
   useEffect(() => {
-    if (!needsMissions) return
     const onFocus = () => {
       if (document.visibilityState === 'hidden') return
-      setRefreshTick((t) => t + 1)
+      onMissionsChanged()
       onProductsChanged()
     }
     window.addEventListener('focus', onFocus)
@@ -448,36 +435,12 @@ export function ProductsScreen({
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
-    // onProductsChanged : nouvelle fermeture à chaque rendu du parent,
-    // l'abonnement ne dépend que de l'affichage des missions.
+    // Nouvelles fermetures à chaque rendu du parent : abonnement unique.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsMissions])
-  useEffect(() => {
-    if (!needsMissions || !selectedId) return
-    const ids = missions.filter((m) => m.productId === selectedId).map((m) => m.id)
-    let cancelled = false
-    setLoadingMissions(true)
-    setMissionsError(null)
-    Promise.all(ids.map((id) => api.getProject(id)))
-      .then((projects) => {
-        if (cancelled) return
-        setMissionProjects(projects)
-        setMissionsLoadedFor(selectedId)
-      })
-      .catch((e) => {
-        if (!cancelled) setMissionsError(String(e))
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingMissions(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [needsMissions, selectedId, missions, refreshTick])
-  const missionsReady = missionsLoadedFor === selectedId
+  }, [])
   // Missions liées complètes (démo de la visite guidée, sinon chargées),
   // document CONOPS assemblé et état d'avancement des étapes du parcours.
-  const missionList = demoMissionProjects ?? (missionsReady ? missionProjects : null)
+  const missionList = linkedStore.list
   const conopsDoc = useMemo(() => (draft && missionList ? buildConops(draft, missionList) : null), [draft, missionList])
   const stepStatus = useMemo(
     () => (draft && missionList && conopsDoc ? journeyStatus(conopsChecklist(draft, missionList, conopsDoc)) : null),
@@ -594,8 +557,10 @@ export function ProductsScreen({
     setLinkingId(missionId)
     setLinkError(null)
     try {
-      const project = await api.getProject(missionId)
-      await api.saveProject({ ...project, productId: draft.id })
+      // Par la source unique (useLinkedMissions.write) : si la mission est
+      // ouverte dans l'espace de travail, c'est sa version en cours qui est
+      // rattachée — sa sauvegarde automatique ne défait plus le lien.
+      await writeMission(missionId, (p) => ({ ...p, productId: draft.id }))
       await api.saveProduct({
         ...draft,
         pendingImpactReviewMissionIds: [...new Set([...draft.pendingImpactReviewMissionIds, missionId])],
@@ -603,7 +568,6 @@ export function ProductsScreen({
       // La mission rattachée s'ouvre dans son onglet.
       setCartoMissionId(missionId)
       setCartoMode('map')
-      onMissionsChanged()
       onProductsChanged()
     } catch (e) {
       setLinkError(String(e))
@@ -654,11 +618,10 @@ export function ProductsScreen({
     setUnlinkingId(missionId)
     setLinkError(null)
     try {
-      const project = await api.getProject(missionId)
-      await api.saveProject({ ...project, productId: undefined })
+      await writeMission(missionId, (p) => ({ ...p, productId: undefined }))
       if (draft) {
-        // `missions` n'a pas encore été rafraîchi (onMissionsChanged plus
-        // bas) : exclut explicitement `missionId` plutôt que de s'appuyer
+        // `missions` n'a pas encore été rafraîchi (writeMission le relit
+        // sans l'attendre) : exclut explicitement `missionId` plutôt que de s'appuyer
         // sur un productId déjà à jour pour cette mission.
         const remainingLinked = missions.filter((m) => m.productId === draft.id && m.id !== missionId)
         if (remainingLinked.length === 0) {
@@ -678,7 +641,6 @@ export function ProductsScreen({
           })
         }
       }
-      onMissionsChanged()
       onProductsChanged()
     } catch (e) {
       setLinkError(String(e))
@@ -922,7 +884,7 @@ export function ProductsScreen({
               onChange={setDraftDirty}
               missions={missionList}
               missionsError={missionsError}
-              refreshing={loadingMissions && missionsReady}
+              refreshing={linkedStore.loading && missionList !== null}
               onGoToStep={setProductTab}
               readOnly={demoMissionProjects !== undefined}
             />
@@ -935,7 +897,10 @@ export function ProductsScreen({
               product={draft}
               onChange={setDraftDirty}
               linkedMissions={linkedMissions}
-              onMissionsChanged={onMissionsChanged}
+              missions={missionList}
+              missionsLoading={linkedStore.loading}
+              missionsError={missionsError}
+              writeMission={writeMission}
               forcedSubTab={localSpecFocus?.subTab ?? initialSpecSubTab}
               forcedFocusId={localSpecFocus?.itemId ?? initialSpecFocusId}
               onOpenMission={demoMissionProjects ? undefined : (missionId) => onOpenMission(missionId, { target: true })}
@@ -1041,13 +1006,9 @@ export function ProductsScreen({
               product={draft}
               onChange={setDraftDirty}
               disabled={demoMissionProjects !== undefined}
-              getUsage={async (versionId) => versionUsage(await loadMissions(linkedMissions.map((m) => m.id)), versionId)}
+              getUsage={async (versionId) => versionUsage(missionList ?? (await loadMissions(linkedMissions.map((m) => m.id))), versionId)}
               clearMissions={async (versionId) => {
-                await clearVersionInMissions(
-                  linkedMissions.map((m) => m.id),
-                  versionId,
-                )
-                onMissionsChanged()
+                for (const m of linkedMissions) await writeMission(m.id, (p) => clearVersionFromProject(p, versionId))
               }}
             />
           </section>
@@ -1105,10 +1066,10 @@ export function ProductsScreen({
             ) : kpiView === 'impact' ? (
               missionsError ? (
                 <p className="error">{missionsError}</p>
-              ) : !missionsReady ? (
+              ) : !missionList ? (
                 <p>Chargement des missions…</p>
               ) : (
-                <KpiMissionImpact kpis={draft.kpis} missionProjects={missionProjects} />
+                <KpiMissionImpact kpis={draft.kpis} missionProjects={missionList} />
               )
             ) : draft.kpis.length === 0 ? (
               <p className="placeholder">Aucun KPI pour l'instant.</p>

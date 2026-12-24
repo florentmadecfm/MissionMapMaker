@@ -101,6 +101,20 @@ export async function missionSubTab(page: Page, label: 'Carte' | 'Édition' | 'P
   await page.waitForSelector('.journey-workspace', { timeout: 10000 })
 }
 
+// Champ NOM de la dernière ligne d'une section de l'Édition (Personas,
+// Phases, Activités) — le seul champ sans classe ni type : le dernier
+// champ de la ligne est la durée (phase, activité), pas le nom.
+export function nameInput(page: Page, section: 'Personas' | 'Phases' | 'Activités') {
+  return page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: section, exact: true }) })
+    .last()
+    .locator('ul > li')
+    .last()
+    .locator('input:not([class]):not([type])')
+    .first()
+}
+
 // Choisit un produit dans le menu burger de l'en-tête de l'écran Produits
 // (« Changer de produit »), par nom exact ou par id.
 export async function selectProduct(page: Page, product: { name?: string; id?: string }): Promise<void> {

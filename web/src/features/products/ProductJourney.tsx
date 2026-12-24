@@ -5,6 +5,7 @@ import { ConopsMapOrTable, ConopsTable } from './ConopsMapOrTable'
 import { currentMapTable, targetMapTable, type ConopsDocument } from './conops'
 import { JOURNEY_STEPS, stepDef, type JourneyStep, type StepStatus } from './journey'
 import { versionState } from './productVersions'
+import type { WriteOpenMission } from './useLinkedMissions'
 
 // Éléments produits par une étape (hypothèses, missions, scénarios…).
 export interface JourneyItems {
@@ -155,6 +156,12 @@ export type MissionWorkspaceMode = 'diagram' | 'edition' | 'personas'
 export interface MissionWorkspace {
   // Mission actuellement chargée dans l'espace de travail.
   loadedId: string | null
+  // Cette mission telle qu'elle est en train d'être modifiée : le parcours
+  // la lit d'ici plutôt que d'une copie relue (useLinkedMissions.ts).
+  live: Project | null
+  // Modifie la mission ouverte et l'enregistre (false si elle n'est pas
+  // ouverte) — les écritures du parcours sur cette mission passent par là.
+  writeOpen: WriteOpenMission
   load: (missionId: string) => void | Promise<void>
   render: (
     mode: MissionWorkspaceMode,

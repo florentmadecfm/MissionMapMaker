@@ -1,0 +1,157 @@
+import type { Product, ProductConops, Project, ProjectVariant } from '../../api/types'
+import { OUT_OF_PRODUCT, versionState } from './productVersions'
+import { filled, targetOf } from './conopsShared'
+import { type ConopsDocument, actorRows } from './conopsDocument'
+import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
+import { discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
+import { revealedNeeds } from './conopsNeeds'
+import { openChallenges } from './conopsChallenges'
+
+// --- Liste de vérification (bonnes pratiques) ---
+
+export interface ConopsCheck {
+  id: string
+  label: string
+  ok: boolean
+  hint: string
+}
+
+
+// Nombre de pages estimé du document exporté (≈ 300 mots par page) :
+// « 15 à 30 pages lues valent mieux que 150 ignorées ».
+export function estimatePages(doc: ConopsDocument, conops: ProductConops): number {
+  let words = 0
+  const count = (s: string) => (words += s.split(/\s+/).filter(Boolean).length)
+  for (const section of doc.sections) {
+    for (const b of section.blocks) {
+      if (b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'missing' || b.kind === 'lead' || b.kind === 'alert') count(b.text)
+      else if (b.kind === 'missionMap') words += 150 // une carte ≈ une demi-page
+      else if (b.kind === 'mapOrTable') {
+        words += 150
+        b.rows.forEach((r) => r.forEach(count))
+      }
+      else if (b.kind === 'list') b.items.forEach(count)
+      else if (b.kind === 'table') b.rows.forEach((r) => r.forEach(count))
+      else if (b.kind === 'field') count(conops[b.field] ?? '')
+      else if (b.kind === 'listField') (conops[b.field] ?? []).forEach(count)
+      else if (b.kind === 'decisions') conops.decisions.forEach((d) => [d.subject, d.decision, d.reason].forEach((x) => count(x ?? '')))
+      else if (b.kind === 'scenarios')
+        b.items.forEach((v) =>
+          [v.title, v.rationale, v.trigger, v.decisionPoint, v.outcome, v.successCriterion, ...v.needs, ...v.steps.map((st) => `${st.actor} ${st.action}`)].forEach(count),
+        )
+    }
+  }
+  return Math.max(1, Math.ceil(words / 300))
+}
+
+export function conopsChecklist(product: Product, missions: Project[], doc: ConopsDocument): ConopsCheck[] {
+  const c = product.conops
+  const targets = missions.map(targetOf).filter((t): t is ProjectVariant => t !== null)
+  const targetActivities = targets.flatMap((t) => t.activities)
+  const actors = actorRows(product, missions)
+  const pages = estimatePages(doc, c)
+  const retained = retainedScenarios(c)
+  const coverage = scenarioCoverage(product, missions)
+  const needs = revealedNeeds(product)
+  return [
+    { id: 'problem', label: 'Problème à résoudre décrit', ok: filled(c.problem), hint: '§1 — du point de vue de l’exploitant, sans solution technique.' },
+    { id: 'missions', label: 'Au moins une mission liée avec une Cible', ok: targets.length > 0, hint: 'Le concept proposé se lit dans la Cible des missions.' },
+    {
+      id: 'scope',
+      label: 'Chaque activité Cible située (version ou « Hors produit »)',
+      ok: targetActivities.length > 0 && targetActivities.every((a) => versionState(a, product.versions).kind !== 'unset'),
+      hint: 'Champ « Version » des activités (diagramme ou onglet Édition).',
+    },
+    {
+      id: 'exclusions',
+      label: 'Exclusions explicites',
+      ok: targetActivities.some((a) => a.productVersionId === OUT_OF_PRODUCT) || filled(c.exclusions),
+      hint: '§1 — activités « Hors produit » ou autres exclusions.',
+    },
+    {
+      id: 'irritants',
+      label: 'Irritants de la situation actuelle relevés',
+      ok: missions.some((m) => m.activities.some((a) => a.painPoints.length > 0)),
+      hint: '§2 — points de friction sur la variante Actuel.',
+    },
+    {
+      id: 'figures',
+      label: 'Situation actuelle chiffrée',
+      ok: missions.some((m) => m.phases.some((p) => filled(p.duration) || (p.satisfactionScore ?? 0) > 0)) || product.kpis.some((k) => filled(k.baseline)),
+      hint: '§2 — durées, satisfaction des phases ou valeurs de départ des KPI.',
+    },
+    {
+      id: 'actors',
+      label: 'Rôle décrit pour chaque acteur',
+      ok: actors.length > 0 && actors.every((a) => filled(a.role)),
+      hint: '§3 — fiche persona (à propos) ou description.',
+    },
+    { id: 'systems', label: 'Systèmes voisins identifiés', ok: actors.some((a) => a.system), hint: '§4 — acteurs de type « système » (onglet Édition).' },
+    {
+      id: 'environment',
+      label: 'Environnement décrit (lieux, réglementation, sécurité)',
+      ok: filled(c.places) && filled(c.regulations) && filled(c.safety),
+      hint: '§4.',
+    },
+    {
+      id: 'support',
+      label: 'Soutien décrit (formation, maintenance, retrait)',
+      ok: filled(c.training) && filled(c.maintenance) && filled(c.retirement),
+      hint: '§7.',
+    },
+    {
+      id: 'scenarios',
+      label: `5 à 10 scénarios opérationnels retenus (${retained.length})`,
+      ok: retained.length >= 5 && retained.length <= 10,
+      hint: '§6 — fréquents, critiques, hors norme ; au-delà de 10, personne ne les relit.',
+    },
+    {
+      id: 'coverage',
+      label: 'Chaque mission : un nominal et au moins une exception ou une panne',
+      ok: coverage.length > 0 && coverage.every((row) => row.cells.nominal.length > 0 && row.cells.exception.length + row.cells.failure.length > 0),
+      hint: 'Étape 3 — grille de couverture mission × famille.',
+    },
+    {
+      id: 'scenarioDetails',
+      label: 'Fiches complètes (déclencheur, point de décision, résultat, critère de succès) ; options écartées motivées',
+      ok:
+        retained.length > 0 &&
+        retained.every((sc) => filled(sc.trigger) && filled(sc.decisionPoint?.who) && filled(sc.outcome) && filled(sc.successCriterion)) &&
+        discardedScenarios(c).every((sc) => filled(sc.discardReason)),
+      hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
+    },
+    {
+      id: 'hypotheses',
+      label: 'Hypothèses qualifiées (risque et vérification)',
+      ok: statedHypotheses(c).length > 0 && statedHypotheses(c).every((h) => filled(h.risk) && filled(h.verification)),
+      hint: 'Étape 1 — peu d’hypothèses, chacune liée à un risque, à un moyen de la vérifier et si possible à un scénario de rechange.',
+    },
+    {
+      id: 'review',
+      label: 'Revue contradictoire menée, chaque objection tranchée',
+      ok: (c.challenges ?? []).length > 0 && openChallenges(c).length === 0,
+      hint: 'Étape 4 — retenue (le concept change), acceptée comme risque, ou écartée avec sa raison.',
+    },
+    {
+      id: 'fallenHypotheses',
+      label: 'Aucune hypothèse tombée',
+      ok: fallenHypotheses(c).length === 0,
+      hint: 'Une hypothèse tombée remet le concept en cause : révisez-le, puis reformulez ou retirez l’hypothèse.',
+    },
+    { id: 'risks', label: 'Risques listés', ok: c.risks.length > 0 || statedHypotheses(c).some((h) => filled(h.risk)), hint: '§8.' },
+    {
+      id: 'needs',
+      label: 'Chaque besoin révélé par un scénario a sa SSS',
+      ok: needs.length > 0 && needs.every((n) => n.spec),
+      hint: 'Étape 3 — besoins révélés de chaque fiche ; étape 6 — « Créer la SSS ».',
+    },
+    {
+      id: 'moe',
+      label: 'Mesures d’efficacité avec valeur de départ et cible',
+      ok: product.kpis.length > 0 && product.kpis.every((k) => filled(k.baseline) && filled(k.target)),
+      hint: '§9 — KPI du produit.',
+    },
+    { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe C — puis figé pour chaque version du produit.' },
+    { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
+  ]
+}
