@@ -6,6 +6,7 @@ import { actorName, bare, isOut, joinFr, sortedActivities, targetOf } from './co
 import { HYPOTHESIS_STATUS_LABEL, fallenAlert, hypothesisStatus, statedHypotheses } from './conopsHypotheses'
 import { type ScenarioView, decisionShares, discardedScenarios, scenarioKindLabel, scenarioViews } from './conopsScenarios'
 import { challengeStatus } from './conopsChallenges'
+import { GLOSSARY } from '../help/glossary'
 
 // CONOPS du produit (demande utilisateur : « améliorer l'outil afin d'en
 // générer un par produit en fonction des missions maps », d'après les
@@ -19,7 +20,12 @@ import { challengeStatus } from './conopsChallenges'
 //   que les missions ne disent pas est saisi (Product.conops) ;
 // - un seul modèle (ConopsDocument) pour l'onglet et l'export Word.
 
-export type ConopsTextField = Exclude<keyof ProductConops, 'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots'>
+export type ConopsTextField = Exclude<
+  keyof ProductConops,
+  'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots' | 'modes' | 'glossary' | 'references' | 'comments' | 'review'
+>
+// Listes de lignes saisies (une par ligne).
+export type ConopsListField = 'assumptions' | 'risks' | 'glossary' | 'references'
 
 export type ConopsBlock =
   | { kind: 'heading'; text: string; level?: 3 }
@@ -42,12 +48,14 @@ export type ConopsBlock =
   | { kind: 'missing'; text: string }
   // Champs saisis (Product.conops), éditables dans l'onglet.
   | { kind: 'field'; field: ConopsTextField; label: string; placeholder: string; inputType?: 'date' }
-  | { kind: 'listField'; field: 'assumptions' | 'risks'; label: string; placeholder: string }
+  | { kind: 'listField'; field: ConopsListField; label: string; placeholder: string }
   | { kind: 'decisions' }
   // Scénarios opérationnels (§6) : vue lisible pour l'export, éditeur à l'écran.
   | { kind: 'scenarios'; items: ScenarioView[] }
   // Versions validées (figées) du CONOPS.
   | { kind: 'snapshots' }
+  // Circuit de relecture (lot E1) : relecteurs par rôle et leurs avis.
+  | { kind: 'review' }
 
 export interface ConopsSection {
   id: string
@@ -272,11 +280,28 @@ function currentSection(missions: Project[], document = false): ConopsSection {
     )
   }
   if (missions.length === 0) blocks.push({ kind: 'missing', text: 'Aucune mission liée.' })
+  // Lot D — justification du changement (IEEE 1362 §4), saisie à l'étape
+  // Cadrer : ce qui rend le changement nécessaire, ce qui passe d'abord,
+  // ce qu'on a envisagé sans le retenir.
+  blocks.push({ kind: 'heading', text: 'Justification du changement' })
+  blocks.push({
+    kind: 'field',
+    field: 'changeReasons',
+    label: 'Pourquoi changer',
+    placeholder: 'Les manques de la situation actuelle qui rendent le changement nécessaire (les irritants ci-dessus, ce qu’ils coûtent).',
+  })
+  blocks.push({ kind: 'field', field: 'changePriorities', label: 'Priorités entre les changements', placeholder: 'Ce qui doit changer d’abord, et pourquoi.' })
+  blocks.push({
+    kind: 'field',
+    field: 'changesNotRetained',
+    label: 'Changements envisagés mais non retenus',
+    placeholder: 'Ce qu’on aurait pu changer et qu’on ne change pas, avec la raison.',
+  })
   return {
     id: 'current',
     number: '2',
-    title: 'Situation actuelle',
-    purpose: 'Pratiques actuelles, limites, irritants chiffrés (variante Actuel des missions).',
+    title: 'Situation actuelle et justification du changement',
+    purpose: 'Pratiques actuelles, limites, irritants chiffrés (variante Actuel des missions) ; pourquoi changer, et dans quel ordre.',
     blocks,
   }
 }
@@ -534,10 +559,7 @@ function conceptSection(product: Product, missions: Project[], document = false)
     }
   }
   if (missions.length === 0) blocks.push({ kind: 'missing', text: 'Aucune mission liée.' })
-  blocks.push({
-    kind: 'paragraph',
-    text: 'Modes de fonctionnement (nominal, dégradé, urgence, maintenance) : précisés par les scénarios opérationnels (§6).',
-  })
+  blocks.push(...modesBlocks(product, document))
   return {
     id: 'concept',
     number: '5',
@@ -770,14 +792,141 @@ function moeSection(product: Product, missions: Project[], document = false): Co
   }
 }
 
+// Lot D — modes de fonctionnement (IEEE 1362 §5.4), chacun illustré par
+// des scénarios ; édités à l'étape 3 (Scénariser).
+function modesBlocks(product: Product, document: boolean): ConopsBlock[] {
+  const modes = (product.conops.modes ?? []).filter((m) => m.name?.trim())
+  const codeOf = new Map(product.conops.scenarios.map((sc) => [sc.id, sc.code]))
+  const codes = (ids: string[]) => ids.map((id) => codeOf.get(id)).filter((c): c is string => Boolean(c))
+  const blocks: ConopsBlock[] = [{ kind: 'heading', text: 'Modes de fonctionnement' }]
+  if (modes.length === 0) {
+    blocks.push({ kind: 'missing', text: 'Modes de fonctionnement à décrire (normal, dégradé, maintenance…), chacun avec ses scénarios — étape 3, Scénariser.' })
+    return blocks
+  }
+  if (document) {
+    for (const m of modes) {
+      const illustrated = codes(m.scenarioIds)
+      blocks.push({
+        kind: 'paragraph',
+        text: `Mode « ${m.name!.trim()} »${m.description?.trim() ? ` : ${bare(m.description)}` : ''}.${illustrated.length > 0 ? ` Scénarios : ${joinFr(illustrated)}.` : ''}`,
+      })
+    }
+    return blocks
+  }
+  blocks.push({
+    kind: 'table',
+    headers: ['Mode', 'Description', 'Scénarios'],
+    rows: modes.map((m) => [m.name!.trim(), m.description?.trim() || '—', codes(m.scenarioIds).join(', ') || '—']),
+    edit: 'scenariser',
+  })
+  return blocks
+}
+
+// Lot D — analyse du système proposé (IEEE 1362 §8) : avantages,
+// inconvénients et limites, alternatives et compromis. Saisis ici (étape
+// Rédiger), complétés de ce que les étapes précédentes ont déjà établi :
+// gains visés (KPI), limitations du cadrage, issue de la revue.
+function analysisSection(product: Product, document: boolean): ConopsSection {
+  const c = product.conops
+  const blocks: ConopsBlock[] = []
+  const gains = product.kpis
+    .filter((k) => k.baseline?.trim() && k.target?.trim())
+    .map((k) => `${k.name} : ${k.baseline} → ${k.target}${k.unit ? ` ${k.unit}` : ''}`)
+  const challenges = c.challenges ?? []
+  const accepted = challenges.filter((ch) => challengeStatus(ch) === 'risk')
+  const retained = challenges.filter((ch) => challengeStatus(ch) === 'retained')
+  const line = (ch: (typeof challenges)[number]) => `${ch.code} ${ch.title?.trim() || ''}${ch.reason?.trim() ? ` — ${bare(ch.reason)}` : ''}`.trim()
+  const list = (label: string, items: string[]): ConopsBlock =>
+    document ? { kind: 'paragraph', text: `${label} : ${items.map(bare).join(' ; ')}.` } : { kind: 'list', items: items.map((x) => `${label} — ${x}`) }
+
+  blocks.push({ kind: 'field', field: 'advantages', label: 'Avantages', placeholder: 'Ce que le produit améliore pour l’exploitant et les usagers, par rapport à la situation actuelle.' })
+  if (gains.length > 0) blocks.push(list('Gain visé', gains))
+
+  blocks.push({
+    kind: 'field',
+    field: 'disadvantages',
+    label: 'Inconvénients et limites',
+    placeholder: 'Ce que le concept dégrade ou ne résout pas ; ses dépendances ; ce qu’il coûte à l’exploitant.',
+  })
+  if (c.limitations?.trim()) blocks.push({ kind: 'paragraph', text: `Limitations posées au cadrage : ${bare(c.limitations)}.` })
+  if (accepted.length > 0) blocks.push(list('Risque accepté à la revue', accepted.map(line)))
+
+  blocks.push({
+    kind: 'field',
+    field: 'alternatives',
+    label: 'Alternatives et compromis',
+    placeholder: 'Les autres concepts envisagés (pas seulement d’autres scénarios), pourquoi celui-ci l’emporte, et les compromis acceptés.',
+  })
+  if (retained.length > 0) blocks.push(list('Changé après la revue', retained.map(line)))
+  const discarded = discardedScenarios(c).length
+  if (discarded > 0)
+    blocks.push({ kind: 'paragraph', text: `${discarded === 1 ? 'Une option écartée est gardée' : `${discarded} options écartées sont gardées`}, avec leur raison, en annexe B.` })
+  return {
+    id: 'analysis',
+    number: '10',
+    title: 'Analyse du système proposé',
+    purpose: 'Avantages, inconvénients et limites, alternatives envisagées au niveau du concept et compromis retenus.',
+    blocks,
+  }
+}
+
+// Texte d'un bloc, pour repérer les notions du glossaire qu'il emploie.
+function blockText(b: ConopsBlock): string {
+  switch (b.kind) {
+    case 'heading':
+    case 'lead':
+    case 'paragraph':
+    case 'alert':
+    case 'missing':
+      return b.text
+    case 'list':
+      return b.items.join(' ')
+    case 'table':
+    case 'mapOrTable':
+      return [...b.headers, ...b.rows.flat()].join(' ')
+    case 'field':
+    case 'listField':
+      return b.label
+    case 'scenarios':
+      return b.items.map((v) => [v.title, v.trigger, v.outcome].join(' ')).join(' ')
+    default:
+      return ''
+  }
+}
+
+const mentions = (text: string, name: string) => new RegExp(`(^|[^\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu').test(text)
+
+// Lot D — annexe D : les termes propres au produit (saisis) et ceux de la
+// méthode que le document emploie (glossaire de l'application).
+function glossaryAnnex(sections: ConopsSection[]): ConopsSection {
+  const text = sections.flatMap((s) => [s.title, s.purpose, ...s.blocks.map(blockText)]).join(' ')
+  const used = GLOSSARY.filter((e) => [e.term, ...(e.aliases ?? [])].some((n) => mentions(text, n)))
+  const blocks: ConopsBlock[] = [
+    {
+      kind: 'listField',
+      field: 'glossary',
+      label: 'Termes propres au produit',
+      placeholder: 'Une ligne par terme : « Terme : définition » (sigles, notions du métier).',
+    },
+  ]
+  if (used.length > 0) {
+    blocks.push({ kind: 'heading', text: 'Notions de la méthode employées dans ce document' })
+    blocks.push({ kind: 'table', headers: ['Terme', 'Définition'], rows: used.map((e) => [e.term, e.definition]) })
+  }
+  return { id: 'glossary', number: 'D', title: 'Glossaire', purpose: 'Les sigles et notions du document, pour qu’il se lise sans l’outil.', blocks }
+}
+
+const referencesAnnex = (): ConopsSection => ({
+  id: 'references',
+  number: 'E',
+  title: 'Documents de référence',
+  purpose: 'Textes applicables et documents cités (réglementation, études, CONOPS de l’organisation, cahiers des charges).',
+  blocks: [{ kind: 'listField', field: 'references', label: 'Documents de référence', placeholder: 'Une ligne par document : référence, titre, version ou date.' }],
+})
+
 export function buildConops(product: Product, missions: Project[], options: ConopsBuildOptions = {}): ConopsDocument {
   const d = Boolean(options.document)
-  return {
-    title: `Concept d’opérations — ${product.name}`,
-    level: CONOPS_LEVEL,
-    productName: product.name,
-    missionNames: missions.map((m) => m.name),
-    sections: [
+  const sections: ConopsSection[] = [
       missionSection(product, missions, d),
       currentSection(missions, d),
       actorsSection(product, missions, d),
@@ -787,6 +936,7 @@ export function buildConops(product: Product, missions: Project[], options: Cono
       supportSection(product, missions, d),
       impactsSection(product, missions, d),
       moeSection(product, missions, d),
+      analysisSection(product, d),
       {
         id: 'decisions',
         number: 'A',
@@ -798,14 +948,23 @@ export function buildConops(product: Product, missions: Project[], options: Cono
       {
         id: 'validation',
         number: 'C',
-        title: 'Validation par l’exploitant',
-        purpose: 'Validé par l’exploitant, puis figé pour chaque version du produit : le document vivant continue d’évoluer, la version validée reste telle quelle.',
+        title: 'Relecture et validation par l’exploitant',
+        purpose:
+          'Relu par l’exploitant, la maîtrise d’ouvrage et la maîtrise d’œuvre, validé par l’exploitant, puis figé pour chaque version du produit : le document vivant continue d’évoluer, la version validée reste telle quelle.',
         blocks: [
+          { kind: 'review' },
           { kind: 'field', field: 'validatedBy', label: 'Validé par', placeholder: 'Nom et rôle côté exploitant' },
           { kind: 'field', field: 'validatedAt', label: 'Le', placeholder: '', inputType: 'date' },
           { kind: 'snapshots' },
         ],
       },
-    ],
+  ]
+  sections.push(glossaryAnnex(sections), referencesAnnex())
+  return {
+    title: `Concept d’opérations — ${product.name}`,
+    level: CONOPS_LEVEL,
+    productName: product.name,
+    missionNames: missions.map((m) => m.name),
+    sections,
   }
 }

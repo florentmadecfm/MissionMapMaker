@@ -156,6 +156,71 @@ type ProductConops struct {
 	Snapshots   []ConopsSnapshot `json:"snapshots"`
 	ValidatedBy string           `json:"validatedBy,omitempty"`
 	ValidatedAt string           `json:"validatedAt,omitempty"`
+
+	// Lot D de l'audit (conformité IEEE 1362 / ISO/IEC/IEEE 29148).
+	// Justification du changement (IEEE 1362 §4) : pourquoi changer,
+	// priorités entre les changements, changements envisagés mais non
+	// retenus — saisis à l'étape Cadrer, repris au §2 du document.
+	ChangeReasons      string `json:"changeReasons,omitempty"`
+	ChangePriorities   string `json:"changePriorities,omitempty"`
+	ChangesNotRetained string `json:"changesNotRetained,omitempty"`
+	// Modes de fonctionnement (normal, dégradé, maintenance…), chacun
+	// illustré par des scénarios (liens tolérants) — §5.
+	Modes []ConopsMode `json:"modes,omitempty"`
+	// Analyse du système proposé (IEEE 1362 §8) : avantages, inconvénients
+	// et limites, alternatives au niveau du concept et compromis — §10.
+	Advantages    string `json:"advantages,omitempty"`
+	Disadvantages string `json:"disadvantages,omitempty"`
+	Alternatives  string `json:"alternatives,omitempty"`
+	// Annexes : termes propres au produit (« Terme : définition ») et
+	// documents de référence.
+	Glossary   []string `json:"glossary,omitempty"`
+	References []string `json:"references,omitempty"`
+
+	// Lot E1 (travail à plusieurs, sans comptes) : commentaires de
+	// relecture par section du document, et circuit de relecture
+	// (brouillon → en relecture → validé, un relecteur par rôle).
+	Comments []ConopsComment `json:"comments,omitempty"`
+	Review   *ConopsReview   `json:"review,omitempty"`
+}
+
+// ConopsComment : commentaire de relecture sur une section du document
+// (SectionID : mission, current, …, glossary). Author : nom saisi par la
+// personne (pas de comptes) ; Resolved : traité.
+type ConopsComment struct {
+	ID        string `json:"id"`
+	SectionID string `json:"sectionId"`
+	Author    string `json:"author,omitempty"`
+	Text      string `json:"text,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	Resolved  bool   `json:"resolved,omitempty"`
+}
+
+// ConopsReview : circuit de relecture du CONOPS. Status : "draft",
+// "in_review" ou "validated".
+type ConopsReview struct {
+	Status      string           `json:"status,omitempty"`
+	SubmittedAt string           `json:"submittedAt,omitempty"`
+	Reviewers   []ConopsReviewer `json:"reviewers"`
+}
+
+// ConopsReviewer : un relecteur par rôle (Role : "exploitant", "moa",
+// "moe") et son avis (Decision : "pending", "approved", "changes").
+type ConopsReviewer struct {
+	Role     string `json:"role"`
+	Name     string `json:"name,omitempty"`
+	Decision string `json:"decision,omitempty"`
+	Comment  string `json:"comment,omitempty"`
+	At       string `json:"at,omitempty"`
+}
+
+// ConopsMode : un mode de fonctionnement du produit et les scénarios qui
+// l'illustrent (ScenarioIDs : liens tolérants, comme ceux des scénarios).
+type ConopsMode struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	ScenarioIDs []string `json:"scenarioIds"`
 }
 
 // ConopsDecision : une entrée du journal des décisions (démarche CONOPS :

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import type { ConopsDecisionPoint, ConopsDecisionShare, ConopsNeed, ConopsScenario, ConopsScenarioKind, ConopsScenarioStep, Product, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
+import { TargetPrerequisite } from './TargetPrerequisite'
+import { ConopsModes } from './ConopsModes'
 import { ReadOnlyProcessDiagram } from '../process-diagram/ReadOnlyProcessDiagram'
 import { toWorkingProject } from '../project-shell/activeVariant'
 import {
@@ -44,6 +46,9 @@ interface Props {
   // Aller à une autre étape du parcours (« Aller à Cartographier » quand
   // aucune mission n'a de Cible).
   onGoToCartographier?: () => void
+  // Crée la Cible d'une mission sur place (copie de son Actuel) — lot B :
+  // l'étape propose de le faire plutôt que de renvoyer ailleurs.
+  createTarget?: (missionId: string) => Promise<void>
 }
 
 const DECISIONS = Object.keys(DECISION_LABEL) as ConopsDecisionShare[]
@@ -63,7 +68,17 @@ type Panel = 'trace' | 'map' | 'play' | null
 //   un tableau d'étapes à en-têtes, point de décision, résultat, besoins
 //   révélés) ; exigences et tests liés, carte et lecture pas à pas dans
 //   le menu « Consulter ».
-export function ConopsScenarios({ product, missions, onChange, readOnly, focusScenarioId, onShowOnMap, missionId, onGoToCartographier }: Props) {
+export function ConopsScenarios({
+  product,
+  missions,
+  onChange,
+  readOnly,
+  focusScenarioId,
+  onShowOnMap,
+  missionId,
+  onGoToCartographier,
+  createTarget,
+}: Props) {
   const [openId, setOpenId] = useState<string | null>(focusScenarioId ?? null)
   const [panel, setPanel] = useState<Panel>(null)
   const [consultOpen, setConsultOpen] = useState(false)
@@ -183,6 +198,8 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
           consultOpen={consultOpen}
           setConsultOpen={setConsultOpen}
           onShowOnMap={onShowOnMap}
+          createTarget={readOnly ? undefined : createTarget}
+          onGoToCartographier={onGoToCartographier}
           updateScenario={updateScenario}
           updateStep={updateStep}
           moveStep={moveStep}
@@ -247,19 +264,25 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
       {/* Étape vide sans explication (retour utilisateur : « tout est vide
           et Nouveau scénario est grisé ») : les scénarios se déroulent sur
           la carte Cible des missions — on dit ce qui manque et où le faire. */}
-      {!missionId && withTarget.length === 0 && (
+      {!missionId && missions.length === 0 && (
         <div className="scenarios-empty-hint" role="note">
-          <p>
-            {missions.length === 0
-              ? 'Ce produit n’a pas encore de mission : les scénarios racontent le déroulement d’une mission. Créez-en une à l’étape 2, Cartographier.'
-              : 'Les scénarios se déroulent sur la carte Cible (avec le produit) d’une mission, et aucune mission n’en a encore : créez-la à l’étape 2, Cartographier (« + Créer la cible »). Vous pouvez déjà écrire un scénario ; ses étapes se relieront aux activités de la Cible.'}
-          </p>
+          <p>Ce produit n’a pas encore de mission : les scénarios racontent le déroulement d’une mission. Créez-en une à l’étape 2, Cartographier.</p>
           {onGoToCartographier && (
             <button type="button" onClick={onGoToCartographier}>
               Aller à l’étape 2, Cartographier
             </button>
           )}
         </div>
+      )}
+      {/* Aucune Cible : on peut déjà écrire un scénario (ses étapes se
+          relieront aux activités de la Cible) ; la créer se fait ici. */}
+      {!missionId && missions.length > 0 && withTarget.length === 0 && (
+        <TargetPrerequisite
+          missions={missions}
+          why="Les scénarios se déroulent sur la carte Cible d’une mission (avec le produit), et aucune mission n’en a encore. Vous pouvez déjà écrire un scénario : ses étapes se relieront aux activités de la Cible."
+          createTarget={readOnly ? undefined : createTarget}
+          onGoToCartographier={onGoToCartographier}
+        />
       )}
 
       {!readOnly && (
@@ -413,6 +436,8 @@ export function ConopsScenarios({ product, missions, onChange, readOnly, focusSc
         )}
       </section>
 
+      {!missionId && <ConopsModes product={product} onChange={onChange} readOnly={readOnly} />}
+
       {discarded.length > 0 && (
         <section className="scenarios-block conops-discarded" aria-label="Options écartées">
           <h4>Options écartées ({discarded.length})</h4>
@@ -497,6 +522,8 @@ function ScenarioPage({
   consultOpen,
   setConsultOpen,
   onShowOnMap,
+  createTarget,
+  onGoToCartographier,
   updateScenario,
   updateStep,
   moveStep,
@@ -517,6 +544,8 @@ function ScenarioPage({
   consultOpen: boolean
   setConsultOpen: (open: boolean) => void
   onShowOnMap?: (missionId: string, scenarioId: string) => void
+  createTarget?: (missionId: string) => Promise<void>
+  onGoToCartographier?: () => void
   updateScenario: (id: string, patch: Partial<ConopsScenario>) => void
   updateStep: (sc: ConopsScenario, stepId: string, patch: Partial<ConopsScenarioStep>) => void
   moveStep: (sc: ConopsScenario, index: number, delta: number) => void
@@ -602,6 +631,17 @@ function ScenarioPage({
         </div>
       </header>
       {discarded && <p className="conops-alert">Option écartée : {sc.discardReason?.trim() || 'raison à préciser'} (vue d’ensemble, « Réintégrer »).</p>}
+      {/* Scénario écrit avant la Cible de sa mission (lot B) : il se lit et
+          se complète déjà ; ses étapes se relieront aux activités de la
+          Cible une fois créée. */}
+      {mission && !target && (
+        <TargetPrerequisite
+          missions={[mission]}
+          why={`Ce scénario n’est pas encore relié à une carte : la mission « ${mission.name} » n’a pas de Cible. Ses étapes se relieront à ses activités une fois la Cible créée.`}
+          createTarget={createTarget}
+          onGoToCartographier={onGoToCartographier}
+        />
+      )}
       {hypotheses.length > 0 && (
         <p className="conops-hint">Scénario de rechange de {hypotheses.map((h) => `${h.code} (${h.text?.trim()})`).join(', ')} — étape 1, Cadrer.</p>
       )}

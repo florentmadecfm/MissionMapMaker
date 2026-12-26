@@ -100,7 +100,8 @@
   border-radius: var(--radius-md);
 }
 
-.sidebar-actors {
+.sidebar-actors,
+.sidebar-glossary {
   position: relative;
   display: flex;
   align-items: center;
@@ -115,7 +116,8 @@
   font-size: 0.85rem;
 }
 
-.sidebar-actors svg {
+.sidebar-actors svg,
+.sidebar-glossary svg {
   flex-shrink: 0;
 }
 
@@ -144,7 +146,8 @@
   font-weight: 600;
 }
 
-.sidebar-actors:hover {
+.sidebar-actors:hover,
+.sidebar-glossary:hover {
   background: var(--color-surface-hover);
   color: var(--color-text);
 }
@@ -160,7 +163,8 @@
   color: var(--color-primary);
 }
 
-.shell-sidebar.collapsed .sidebar-actors {
+.shell-sidebar.collapsed .sidebar-actors,
+.shell-sidebar.collapsed .sidebar-glossary {
   justify-content: center;
   padding: 0.45rem 0;
 }
@@ -3806,6 +3810,11 @@ button.us-chip.chip-link:hover:not(:disabled) {
   color: var(--color-text);
 }
 
+.conops-checklist li.todo.after {
+  opacity: 0.75;
+  font-style: italic;
+}
+
 .conops-hint {
   color: var(--color-text-faint);
   font-size: 0.78rem;
@@ -4300,8 +4309,16 @@ button.us-chip.chip-link:hover:not(:disabled) {
    actif dit déjà où l'on est). */
 /* Dans .products-screen (colonne flex, gap 1.1rem) : la ligne remonte
    contre le parcours qu'elle légende, sans marge propre en dessous. */
-.journey-question {
+/* Lot C : la question et, repliée dessous, l'aide de l'étape. */
+.journey-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
   margin: -0.5rem 0 0;
+}
+
+.journey-question {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: 0.92rem;
 }
@@ -5141,6 +5158,39 @@ button.us-chip.chip-link:hover:not(:disabled) {
   font-size: 0.9rem;
 }
 
+/* Lot B : ce qui attend la Cible d'une mission, à faire sur place. */
+.target-prereq {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--color-primary-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-bg);
+  font-size: 0.9rem;
+}
+
+.target-prereq p {
+  margin: 0;
+}
+
+.target-prereq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.target-prereq-carto {
+  align-self: flex-start;
+}
+
+.eprouver-why-disabled {
+  margin: 0.25rem 0 0.5rem;
+}
+
 .scenarios-actions {
   display: flex;
   flex-wrap: wrap;
@@ -5957,3 +6007,344 @@ button.us-chip.chip-link:hover:not(:disabled) {
   background: var(--color-surface);
 }
 
+
+/* Lot C — aide de l'étape (« À quoi sert cette étape ? »), repliée. */
+.step-help {
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+}
+
+.step-help summary {
+  width: fit-content;
+  color: var(--color-primary);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.step-help dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 0.9rem;
+  max-width: 70rem;
+  margin: 0.4rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.step-help dt {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.step-help dd {
+  margin: 0;
+}
+
+/* Lot C — terme du glossaire dans un texte : souligné en pointillé,
+   définition au survol, glossaire au clic. */
+.glossary-term {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+.glossary-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(720px, 94vw);
+  max-height: 85vh;
+}
+
+.glossary-search {
+  width: 100%;
+}
+
+.glossary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  overflow-y: auto;
+}
+
+.glossary-entry {
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+}
+
+.glossary-entry.focused {
+  background: var(--color-primary-bg);
+  outline: 1px solid var(--color-primary-border);
+}
+
+.glossary-entry dt {
+  font-weight: 600;
+}
+
+.glossary-entry dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+}
+
+.glossary-aliases,
+.glossary-step {
+  color: var(--color-text-faint);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.empty-state-example {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Lot D — charte de l'export Word. */
+.export-charter-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(560px, 94vw);
+}
+
+.export-charter-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+
+.export-charter-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.export-charter-logo img {
+  max-width: 160px;
+  max-height: 64px;
+  object-fit: contain;
+}
+
+/* Lot D — modes de fonctionnement (Scénariser). */
+.conops-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.conops-mode-head {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 1fr auto;
+  gap: 0.5rem;
+}
+
+.conops-mode-scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.conops-mode-scenarios .conops-chip[aria-pressed='true'] {
+  background: var(--color-primary-bg);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.cadrage-justification-fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.8rem;
+}
+
+.cadrage-justification-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .cadrage-justification-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Lot D — « Imprimer / PDF » : seul le document s'imprime. */
+@media print {
+  body.printing-conops .shell-sidebar,
+  body.printing-conops .products-header,
+  body.printing-conops .journey-nav,
+  body.printing-conops .journey-intro,
+  body.printing-conops .journey-footer,
+  body.printing-conops .journey-alert,
+  body.printing-conops .spec-pipeline-status,
+  body.printing-conops .conops-header-actions,
+  body.printing-conops .conops-ready,
+  body.printing-conops .conops-not-ready,
+  body.printing-conops .conops-checklist,
+  body.printing-conops .redige-toc,
+  body.printing-conops .redige-pager,
+  body.printing-conops .conops-edit-link,
+  body.printing-conops .redige button {
+    display: none !important;
+  }
+
+  body.printing-conops .redige-layout {
+    display: block;
+  }
+
+  body.printing-conops .shell,
+  body.printing-conops .shell-main {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+
+  body.printing-conops .conops-section {
+    break-inside: auto;
+  }
+
+  body.printing-conops .conops-section h3 {
+    break-after: avoid;
+  }
+}
+
+/* Lot E1 — modifié ailleurs : on prévient au lieu d'écraser. */
+.conflict-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+  margin-bottom: 0.8rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-warning-border);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
+  font-size: 0.9rem;
+}
+
+.conflict-banner span {
+  flex: 1;
+  min-width: 260px;
+}
+
+/* Lot E1 — commentaires de relecture par section. */
+.section-comments {
+  margin: 0 0 0.6rem;
+}
+
+.section-comments-toggle {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.section-comments-panel {
+  margin-top: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  font-size: 0.88rem;
+}
+
+.section-comments-panel ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.section-comments-panel li.resolved {
+  opacity: 0.6;
+}
+
+.section-comments-panel li p {
+  margin: 0.15rem 0;
+}
+
+.section-comment-meta {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.section-comment-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.section-comment-form {
+  display: grid;
+  grid-template-columns: minmax(10rem, 16rem) 1fr auto;
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.section-comment-form textarea {
+  min-height: 2.4rem;
+}
+
+.toc-comments {
+  margin-left: 0.3rem;
+  font-size: 0.75rem;
+}
+
+/* Lot E1 — circuit de relecture (annexe C). */
+.review-circuit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.8rem;
+}
+
+.review-status {
+  margin: 0;
+}
+
+.review-decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.review-decision.approved {
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+.review-decision.changes {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media print {
+  body.printing-conops .section-comments,
+  body.printing-conops .review-actions {
+    display: none !important;
+  }
+}

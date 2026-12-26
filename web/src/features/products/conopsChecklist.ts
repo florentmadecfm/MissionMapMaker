@@ -1,6 +1,7 @@
 import type { Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import { OUT_OF_PRODUCT, versionState } from './productVersions'
 import { filled, targetOf } from './conopsShared'
+import { allApproved, openComments, reviewOf } from './conopsReview'
 import { type ConopsDocument, actorRows } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
 import { discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
@@ -14,7 +15,13 @@ export interface ConopsCheck {
   label: string
   ok: boolean
   hint: string
+  // Lot B : ne peut se régler qu'une fois la Cible d'une mission créée —
+  // affiché « à faire après la Cible » plutôt que comme un simple manque.
+  after?: 'target'
 }
+
+// Bonnes pratiques qui portent sur la Cible des missions.
+const NEEDS_TARGET = new Set(['scope', 'coverage'])
 
 
 // Nombre de pages estimé du document exporté (≈ 300 mots par page) :
@@ -53,8 +60,16 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const retained = retainedScenarios(c)
   const coverage = scenarioCoverage(product, missions)
   const needs = revealedNeeds(product)
-  return [
+  const modes = (c.modes ?? []).filter((m) => filled(m.name))
+  const scenarioIds = new Set(retained.map((sc) => sc.id))
+  const checks: ConopsCheck[] = [
     { id: 'problem', label: 'Problème à résoudre décrit', ok: filled(c.problem), hint: '§1 — du point de vue de l’exploitant, sans solution technique.' },
+    {
+      id: 'justification',
+      label: 'Changement justifié (pourquoi, priorités)',
+      ok: filled(c.changeReasons) && filled(c.changePriorities),
+      hint: 'Étape 1 — « Justification du changement » : les manques qui rendent le changement nécessaire et ce qui passe d’abord (§2).',
+    },
     { id: 'missions', label: 'Au moins une mission liée avec une Cible', ok: targets.length > 0, hint: 'Le concept proposé se lit dans la Cible des missions.' },
     {
       id: 'scope',
@@ -121,6 +136,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
     },
     {
+      id: 'modes',
+      label: 'Modes de fonctionnement décrits, chacun illustré par un scénario',
+      ok: modes.length > 0 && modes.every((m) => m.scenarioIds.some((id) => scenarioIds.has(id))),
+      hint: 'Étape 3 — normal, dégradé, maintenance… (§5) ; « Proposer depuis les familles des scénarios ».',
+    },
+    {
       id: 'hypotheses',
       label: 'Hypothèses qualifiées (risque et vérification)',
       ok: statedHypotheses(c).length > 0 && statedHypotheses(c).every((h) => filled(h.risk) && filled(h.verification)),
@@ -151,7 +172,32 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       ok: product.kpis.length > 0 && product.kpis.every((k) => filled(k.baseline) && filled(k.target)),
       hint: '§9 — KPI du produit.',
     },
+    {
+      id: 'analysis',
+      label: 'Système proposé analysé (avantages, limites, alternatives)',
+      ok: filled(c.advantages) && filled(c.disadvantages) && filled(c.alternatives),
+      hint: '§10 — y compris les autres concepts envisagés et les compromis retenus.',
+    },
+    { id: 'references', label: 'Documents de référence listés', ok: (c.references ?? []).some((r) => filled(r)), hint: 'Annexe E — textes applicables et documents cités.' },
+    {
+      id: 'reviewApproved',
+      label: 'Relu et approuvé (exploitant, et MOA / maîtrise d’œuvre s’ils sont sollicités)',
+      ok: allApproved(reviewOf(c)),
+      hint: 'Annexe C — nommer les relecteurs, « Soumettre en relecture », recueillir les avis.',
+    },
+    {
+      id: 'comments',
+      label: 'Aucun commentaire de relecture en suspens',
+      ok: openComments(c.comments).length === 0,
+      hint: 'Chaque commentaire traité (« Marquer comme traité ») ; le sommaire signale les sections concernées (💬).',
+    },
     { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe C — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
+  if (targets.length > 0) return checks
+  return checks.map((check) => {
+    if (check.id === 'missions' && missions.length > 0)
+      return { ...check, hint: 'Créez la Cible d’une mission : étape 2, Cartographier, ou directement depuis Scénariser.' }
+    return NEEDS_TARGET.has(check.id) && !check.ok ? { ...check, after: 'target' } : check
+  })
 }

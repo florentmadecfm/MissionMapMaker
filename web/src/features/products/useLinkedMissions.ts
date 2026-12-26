@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '../../api/client'
+import { api, ConflictError, normalizeProject } from '../../api/client'
 import type { Project, ProjectSummary } from '../../api/types'
 
 // Modification d'une mission : fonction pure appliquée à sa version la
@@ -132,6 +132,14 @@ export function useLinkedMissions({ productId, linked, live = null, writeOpen, o
         setCache((prev) => ({ ...prev, [saved.id]: saved }))
         onSavedRef.current()
       } catch (e) {
+        // Lot E1 : modifiée ailleurs entre-temps — on montre la version
+        // enregistrée (pas la nôtre, refusée) et on le dit.
+        if (e instanceof ConflictError && e.current) {
+          const current = normalizeProject(e.current as Project)
+          setCache((prev) => ({ ...prev, [missionId]: current }))
+          onSavedRef.current()
+          throw new Error('Mission modifiée ailleurs (un autre onglet ou une autre personne) : sa version enregistrée est affichée, refaites votre modification.')
+        }
         setCache((prev) => (prev[missionId] === next ? { ...prev, [missionId]: base } : prev))
         throw e
       }

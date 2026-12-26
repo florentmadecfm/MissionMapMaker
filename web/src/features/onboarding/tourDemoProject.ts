@@ -116,7 +116,71 @@ export const TOUR_DEMO_PRODUCT: Product = {
   pendingImpactReviewMissionIds: [],
   pendingScopeReviewMissionIds: [],
   versions: [],
-  conops: { assumptions: [], hypotheses: [], challenges: [], risks: [], decisions: [], scenarios: [], snapshots: [] },
+  // Contexte CONOPS de démonstration (lot C : la visite parcourt les 6
+  // étapes — Cadrer, Scénariser, Éprouver, Rédiger doivent montrer un
+  // contenu réel, pas des écrans vides).
+  conops: {
+    problem: 'Aux heures de pointe, les clients attendent le serveur pour commander : 10 minutes en moyenne, et une table sur cinq repart avant d’avoir commandé.',
+    exclusions: 'Le paiement et la réservation restent hors du concept.',
+    assumptions: [],
+    hypotheses: [
+      {
+        id: 'tour-hyp-1',
+        code: 'HYP-001',
+        text: 'La plupart des clients ont un téléphone et acceptent de scanner un QR code.',
+        risk: 'Les clients sans téléphone attendent toujours le serveur.',
+        verification: 'Essai sur deux services, en comptant les commandes passées par QR code.',
+        status: 'to_check',
+      },
+    ],
+    challenges: [
+      {
+        id: 'tour-obj-1',
+        code: 'OBJ-001',
+        title: 'La cuisine est débordée par les commandes simultanées',
+        text: 'Si toutes les tables commandent en même temps, le gain en salle se perd en cuisine.',
+        target: 'SCN-002',
+        category: 'gap',
+        status: 'risk',
+        reason: 'Accepté : la cuisine voit la file des commandes et peut annoncer un délai.',
+      },
+    ],
+    risks: [],
+    decisions: [],
+    scenarios: [
+      {
+        id: 'tour-scn-1',
+        code: 'SCN-001',
+        title: 'Une table commande depuis son téléphone',
+        kind: 'nominal',
+        missionId: TOUR_DEMO_PROJECT_ID,
+        trigger: 'Le client s’installe et scanne le QR code de sa table.',
+        steps: [
+          { id: 'tour-st-1', activityId: 'tour-act-commander' },
+          { id: 'tour-st-2', activityId: 'tour-act-preparer' },
+          { id: 'tour-st-3', activityId: 'tour-act-servir' },
+        ],
+        decisionPoint: { who: 'Cuisinier', when: 'à la réception du bon', information: 'plats disponibles' },
+        outcome: 'Le plat arrive sans que le client ait attendu le serveur pour commander.',
+        successCriterion: 'Commande passée en moins de 2 minutes après l’installation.',
+        specificationIds: [SPEC_ID],
+      },
+      {
+        id: 'tour-scn-2',
+        code: 'SCN-002',
+        title: 'Coup de feu : vingt tables commandent en cinq minutes',
+        kind: 'load',
+        missionId: TOUR_DEMO_PROJECT_ID,
+        trigger: 'Ouverture du service, salle pleine.',
+        steps: [
+          { id: 'tour-st-4', activityId: 'tour-act-commander' },
+          { id: 'tour-st-5', activityId: 'tour-act-preparer' },
+        ],
+        specificationIds: [],
+      },
+    ],
+    snapshots: [],
+  },
 }
 
 export const TOUR_DEMO_PROJECT: Project = {

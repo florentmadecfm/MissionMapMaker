@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Maximize2, Menu } from 'lucide-react'
-import { api } from '../../api/client'
+import { api, ConflictError, normalizeProduct } from '../../api/client'
 import type { Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
 import { rebaseOnGeneration, useSpecGeneration } from './specGeneration'
 import { buildKpiTree, excludeSelfAndDescendants } from './kpiTree'
@@ -127,12 +127,9 @@ export function ProductsScreen({
   const [productTab, setProductTab] = useState<ProductTab>('cadrer')
   // Sous-onglets de l'étape Cadrer : le cadrage du CONOPS (problème,
   // périmètre, hypothèses, risques) et la stratégie produit (vision,
-  // différenciateurs, piliers, versions, KPI). La visite guidée montre la
-  // stratégie (KPI).
-  const [cadrerTab, setCadrerTab] = useState<'cadrage' | 'strategie'>(demoMissionProjects ? 'strategie' : 'cadrage')
-  useEffect(() => {
-    if (demoMissionProjects) setCadrerTab('strategie')
-  }, [demoMissionProjects])
+  // différenciateurs, piliers, versions, KPI). La visite guidée montre le
+  // cadrage (lot C : visite réécrite sur le parcours).
+  const [cadrerTab, setCadrerTab] = useState<'cadrage' | 'strategie'>('cadrage')
   // Sous-menu de l'étape Cartographier : vue d'ensemble des missions, ou
   // diagramme / édition d'une mission sans quitter le parcours.
   const [cartoMode, setCartoMode] = useState<CartoMode>('map')
@@ -171,10 +168,7 @@ export function ProductsScreen({
   // Bascule Configuration/Graphe/Valeur des missions de la section KPI
   // (retour utilisateur : un onglet dédié plutôt que le graphe affiché en
   // permanence au-dessus des cartes) — 'config' par défaut, l'édition
-  // reste le cas d'usage principal. TOUR_STEPS[1] (tourSteps.ts) cible
-  // '.product-kpi-table', rendu seulement en vue 'config' : la valeur par
-  // défaut doit rester 'config' pour que cette étape de la visite guidée
-  // continue de trouver sa cible sans changement de sa part. 'impact'
+  // reste le cas d'usage principal. 'impact'
   // (angle "Missions → Produit", plan Produit/KPI/Missions) charge à la
   // demande les projets complets des missions rattachées — voir l'effet
   // ci-dessous.
@@ -192,6 +186,36 @@ export function ProductsScreen({
   const savingRef = useRef(false)
   const draftRef = useRef<Product | null>(null)
   draftRef.current = draft
+  // Lot E1 : produit enregistré ailleurs depuis sa lecture — la sauvegarde
+  // automatique attend que l'utilisateur choisisse (recharger ou garder).
+  const [productConflict, setProductConflict] = useState<Product | null>(null)
+  const productConflictRef = useRef<Product | null>(null)
+  productConflictRef.current = productConflict
+  useEffect(() => {
+    setProductConflict(null)
+  }, [selectedId])
+  function reloadConflictedProduct() {
+    if (!productConflict) return
+    dirtyRef.current = false
+    setDraft(productConflict)
+    setSaveError(null)
+    setProductConflict(null)
+    onProductsChanged()
+  }
+  async function keepMyProduct() {
+    const mine = draftRef.current
+    if (!mine) return
+    try {
+      const saved = await api.saveProduct(mine, { force: true })
+      setDraft(saved)
+      setProductConflict(null)
+      setSaveError(null)
+      setSavedAt(new Date().toLocaleTimeString())
+      onProductsChanged()
+    } catch (e) {
+      setSaveError(String(e))
+    }
+  }
 
   useEffect(() => {
     if (!products) return
@@ -215,7 +239,11 @@ export function ProductsScreen({
   // Cartographier : la mission éditée (celle choisie, sinon la première du
   // produit) est chargée dans l'espace de travail du shell à l'ouverture
   // du sous-menu Diagramme ou Édition.
-  const productMissionIds = missions.filter((m) => m.productId === selectedId).map((m) => m.id)
+  // Visite guidée : la mission de démonstration n'est pas enregistrée,
+  // donc absente de la liste du shell — ses onglets viennent d'elle.
+  const productMissionIds = demoMissionProjects
+    ? demoMissionProjects.map((m) => m.id)
+    : missions.filter((m) => m.productId === selectedId).map((m) => m.id)
   const cartoTargetId = cartoMissionId && productMissionIds.includes(cartoMissionId) ? cartoMissionId : (productMissionIds[0] ?? null)
   const workspaceLoadedId = missionWorkspace?.loadedId ?? null
   useEffect(() => {
@@ -358,7 +386,7 @@ export function ProductsScreen({
   // l'envoi est reprise juste après plutôt que perdue).
   async function runSave() {
     const current = draftRef.current
-    if (!current || !dirtyRef.current || savingRef.current) return
+    if (!current || !dirtyRef.current || savingRef.current || productConflictRef.current) return
     // Nom vidé par l'utilisateur (voir l'input dans le rendu ci-dessous,
     // et le message d'erreur inline déjà affiché tant qu'il l'est) :
     // n'envoie rien plutôt que de laisser le serveur rejeter (name is
@@ -379,7 +407,10 @@ export function ProductsScreen({
       onProductsChanged()
     } catch (e) {
       setSaveError(String(e))
-      dirtyRef.current = true // à retenter — rien n'a été perdu
+      // Lot E1 : modifié ailleurs — pas de nouvel essai (il écraserait
+      // l'autre version) ; l'utilisateur choisit dans le bandeau.
+      if (e instanceof ConflictError) setProductConflict(normalizeProduct(e.current as Product))
+      else dirtyRef.current = true // à retenter — rien n'a été perdu
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -688,6 +719,20 @@ export function ProductsScreen({
   const fallen = draft ? fallenAlert(draft) : null
   return (
     <div className="products-screen">
+      {productConflict && draft && productConflict.id === draft.id && (
+        <div className="conflict-banner" role="alert">
+          <span>
+            <strong>Produit « {productConflict.name} » modifié ailleurs</strong> (un autre onglet ou une autre personne) depuis votre dernière lecture :
+            vos dernières modifications ne sont pas enregistrées.
+          </span>
+          <button type="button" onClick={reloadConflictedProduct}>
+            Recharger la version enregistrée
+          </button>
+          <button type="button" className="danger" onClick={() => void keepMyProduct()}>
+            Garder ma version
+          </button>
+        </div>
+      )}
       <div className="products-header">
         {draft ? (
           <input
@@ -822,7 +867,7 @@ export function ProductsScreen({
               product={draft}
               missions={missionList}
               doc={conopsDoc}
-              missionTabs={linkedMissions.map((m) => ({ id: m.id, name: m.name }))}
+              missionTabs={(demoMissionProjects ?? linkedMissions).map((m) => ({ id: m.id, name: m.name }))}
               selectedId={cartoTargetId}
               onSelect={setCartoMissionId}
               mode={missionWorkspace ? cartoMode : 'map'}
@@ -858,6 +903,7 @@ export function ProductsScreen({
                   readOnly={demoMissionProjects !== undefined}
                   focusScenarioId={localScenarioFocus ?? initialConopsScenarioId}
                   onGoToCartographier={() => setProductTab('cartographier')}
+                  createTarget={missionWorkspace?.createTarget}
                 />
               ) : (
                 <p className="placeholder">Chargement des missions liées…</p>
@@ -875,6 +921,8 @@ export function ProductsScreen({
                 setLocalScenarioFocus(scenarioId)
                 setProductTab('scenariser')
               }}
+              createTarget={missionWorkspace?.createTarget}
+              onGoToStep={setProductTab}
             />
           )}
 

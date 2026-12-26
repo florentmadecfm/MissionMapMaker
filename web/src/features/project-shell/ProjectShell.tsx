@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleHelp, Map, Menu, Package, Settings, Sparkles, Users } from 'lucide-react'
-import { api } from '../../api/client'
+import { BookOpen, CircleHelp, Map, Menu, Package, Settings, Sparkles, Users } from 'lucide-react'
+import { api, ConflictError, normalizeProject } from '../../api/client'
 import type { ActorSummary, Product, Project, ProjectSummary } from '../../api/types'
 import { JOURNEY_STEPS, type JourneyStep } from '../products/journey'
 import { ListFilterInput } from '../../components/ListFilterInput'
@@ -14,6 +14,8 @@ import { ProcessDiagram } from '../process-diagram/ProcessDiagram'
 import { WelcomeTour } from '../onboarding/WelcomeTour'
 import { TOUR_DEMO_PRODUCT, TOUR_DEMO_PROJECT } from '../onboarding/tourDemoProject'
 import { TOUR_STEPS } from '../onboarding/tourSteps'
+import { GlossaryPanel, GlossaryProvider } from '../help/Glossary'
+import { loadEmergencyExample } from '../help/emergencyExample'
 import { ProductsScreen } from '../products/ProductsScreen'
 import type { OpenProductItem, SpecVVItemKind } from '../products/traceability'
 import {
@@ -133,6 +135,17 @@ export function ProjectShell() {
   const [initialActorId, setInitialActorId] = useState<string | undefined>(undefined)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(loadSidebarCollapsed)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Glossaire (lot C) : ouvert depuis la barre latérale ou un terme
+  // souligné du parcours (focus = ce terme).
+  const [glossary, setGlossary] = useState<{ focus?: string } | null>(null)
+  const openGlossary = useCallback((term?: string) => setGlossary({ focus: term }), [])
+  const [loadingExample, setLoadingExample] = useState(false)
+  // Lot E1 : la mission ouverte a été enregistrée ailleurs (autre onglet,
+  // autre personne) depuis qu'on l'a lue — la sauvegarde automatique est
+  // suspendue tant que l'utilisateur n'a pas choisi.
+  const [missionConflict, setMissionConflict] = useState<Project | null>(null)
+  const missionConflictRef = useRef<Project | null>(null)
+  missionConflictRef.current = missionConflict
   const [historyOpen, setHistoryOpen] = useState(false)
   // « Gérer les versions… » du diagramme (versions du produit lié).
   const [versionsOpen, setVersionsOpen] = useState(false)
@@ -280,7 +293,7 @@ export function ProjectShell() {
     if (!preTourStateRef.current) {
       preTourStateRef.current = { project, tab, view, activeVariant, sidebarCollapsed, products }
     }
-    setView('project')
+    setView('products')
     setProject(TOUR_DEMO_PROJECT)
     setActiveVariant('current')
     setSidebarCollapsed(false)
@@ -307,10 +320,7 @@ export function ProjectShell() {
   // affichée au lieu de revenir sur le diagramme/l'édition attendus.
   useEffect(() => {
     if (!tourOpen) return
-    const step = TOUR_STEPS[tourStep]
-    if (step.tab) setTab(step.tab)
-    setGenerateOpen(step.target === '.nl-input')
-    setView(step.view ?? 'project')
+    setView('products')
   }, [tourOpen, tourStep])
 
   // "Passer" et "Terminer" de la visite guidée (WelcomeTour.tsx) déclenchent
@@ -437,7 +447,7 @@ export function ProjectShell() {
   // toujours projectRef.current, tenu à jour à chaque rendu.
   async function runSave() {
     const current = projectRef.current
-    if (!current || !dirtyRef.current || savingRef.current) return
+    if (!current || !dirtyRef.current || savingRef.current || missionConflictRef.current) return
     savingRef.current = true
     dirtyRef.current = false
     setSaveStatus('saving')
@@ -457,7 +467,13 @@ export function ProjectShell() {
     } catch (e) {
       setSaveStatus('error')
       setSaveErrorMsg(String(e))
-      dirtyRef.current = true // à retenter — rien n'a été perdu
+      if (e instanceof ConflictError) {
+        // Pas de nouvel essai : il écraserait l'autre version. L'utilisateur
+        // choisit (bandeau) ; sa modification reste à l'écran.
+        setMissionConflict(normalizeProject(e.current as Project))
+      } else {
+        dirtyRef.current = true // à retenter — rien n'a été perdu
+      }
     } finally {
       savingRef.current = false
       // Une modification est arrivée pendant l'envoi (dirtyRef remis à
@@ -509,6 +525,7 @@ export function ProjectShell() {
     setSaveStatus('idle')
     setSaveErrorMsg(null)
     setSavedAt(null)
+    setMissionConflict(null)
   }
 
   // Toute modification est enregistrée automatiquement, sans bouton
@@ -524,6 +541,33 @@ export function ProjectShell() {
     dirtyRef.current = false
     try {
       await api.saveProject(current)
+      handleSaved()
+    } catch (e) {
+      if (e instanceof ConflictError) setMissionConflict(normalizeProject(e.current as Project))
+      else setError(String(e))
+    }
+  }
+
+  // Lot E1 — conflit d'enregistrement de la mission ouverte : recharger la
+  // version enregistrée par l'autre (la sienne est abandonnée), ou garder
+  // la sienne (elle remplace l'autre).
+  function reloadConflictedMission() {
+    if (!missionConflict) return
+    setProject(missionConflict)
+    resetAutosaveState()
+    setMissionConflict(null)
+    void refreshList()
+  }
+  async function keepMyMission() {
+    const mine = projectRef.current
+    if (!mine) return
+    try {
+      const saved = await api.saveProject(mine, { force: true })
+      setProject((prev) => (prev === mine ? saved : prev))
+      setMissionConflict(null)
+      setSaveStatus('saved')
+      setSaveErrorMsg(null)
+      setSavedAt(new Date().toLocaleTimeString())
       handleSaved()
     } catch (e) {
       setError(String(e))
@@ -672,6 +716,41 @@ export function ProjectShell() {
       setError(String(e))
     } finally {
       setCreatingTarget(false)
+    }
+  }
+
+  // Lot B de l'audit : Cible d'une mission créée depuis une étape du
+  // parcours (Scénariser, Éprouver, fiche d'un scénario) sans passer par
+  // Cartographier. Mission ouverte : même chemin que « + Créer la cible » ;
+  // sinon relue, copiée de son Actuel, enregistrée — puis même chaîne
+  // SSS → User Stories → tests. Une erreur remonte à l'appelant.
+  async function createTargetFor(missionId: string) {
+    const open = projectRef.current
+    if (open?.id === missionId) {
+      if (!open.target) await handleCreateTarget()
+      return
+    }
+    const mission = await api.getProject(missionId)
+    if (!mission.target) {
+      const updated = await api.saveProject(createTargetFromCurrent(mission))
+      if (updated.productId) runMissionSpecJob(updated)
+    }
+    await refreshList()
+  }
+
+  // Lot C : second produit d'exemple (centre d'appels d'urgence 112),
+  // enregistré comme un produit ordinaire puis ouvert sur son parcours.
+  async function handleLoadExample() {
+    setLoadingExample(true)
+    try {
+      await flushPendingMissionSave()
+      const productId = await loadEmergencyExample(api)
+      await Promise.all([refreshProducts(), refreshList()])
+      openProductJourney(productId, 'cadrer')
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setLoadingExample(false)
     }
   }
 
@@ -1153,6 +1232,7 @@ export function ProjectShell() {
   // de mission y lancent leurs générations et en suivent l'état.
   return (
     <SpecGenerationContext.Provider value={specGeneration}>
+    <GlossaryProvider open={openGlossary}>
     <div className="shell">
       <aside className={`shell-sidebar${sidebarCollapsed ? ' collapsed' : ''}`}>
         <div className="sidebar-top">
@@ -1287,6 +1367,11 @@ export function ProjectShell() {
               </>
             )}
           </button>
+          {/* Lot C : le vocabulaire CONOPS expliqué, à portée de main. */}
+          <button type="button" className="sidebar-glossary" onClick={() => openGlossary()} title="Glossaire — les notions du CONOPS expliquées">
+            <BookOpen size={16} aria-hidden="true" />
+            {!sidebarCollapsed && <span className="sidebar-nav-label">Glossaire</span>}
+          </button>
         </div>
 
         {/* Menu Paramètres/visite guidée, sous Personas — retour utilisateur :
@@ -1325,6 +1410,9 @@ export function ProjectShell() {
             <button type="button" onClick={() => setTourOpen(true)}>
               <CircleHelp size={14} aria-hidden="true" /> Revoir la visite guidée
             </button>
+            <button type="button" disabled={loadingExample} onClick={() => void handleLoadExample()}>
+              <Package size={14} aria-hidden="true" /> {loadingExample ? 'Chargement de l’exemple…' : 'Charger l’exemple 112 (appels d’urgence)'}
+            </button>
           </HeaderMenu>
         </div>
       </aside>
@@ -1354,6 +1442,20 @@ export function ProjectShell() {
       )}
 
       <main className="shell-main">
+        {missionConflict && project?.id === missionConflict.id && (
+          <div className="conflict-banner" role="alert">
+            <span>
+              <strong>Mission « {missionConflict.name} » modifiée ailleurs</strong> (un autre onglet ou une autre personne) depuis que vous l’avez
+              ouverte : vos dernières modifications ne sont pas enregistrées.
+            </span>
+            <button type="button" onClick={reloadConflictedMission}>
+              Recharger la version enregistrée
+            </button>
+            <button type="button" className="danger" onClick={() => void keepMyMission()}>
+              Garder ma version
+            </button>
+          </div>
+        )}
         {/* Bandeau des générations d'exigences (runSpecJob) : au niveau du
             shell, visible dans toutes les vues — une génération continue
             quand on change d'onglet, de vue ou de mission. */}
@@ -1409,7 +1511,14 @@ export function ProjectShell() {
             missionWorkspace={
               tourOpen
                 ? undefined
-                : { loadedId: project?.id ?? null, live: project, writeOpen: writeOpenMission, load: loadMissionInJourney, render: renderMissionWorkspace }
+                : {
+                    loadedId: project?.id ?? null,
+                    live: project,
+                    writeOpen: writeOpenMission,
+                    createTarget: createTargetFor,
+                    load: loadMissionInJourney,
+                    render: renderMissionWorkspace,
+                  }
             }
           />
         ) : view === 'compare' && project ? (
@@ -1611,10 +1720,19 @@ export function ProjectShell() {
               Nommez votre premier produit dans la barre latérale, puis cliquez sur « Créer » : ses missions se
               cartographient ensuite à l'étape 2, Cartographier.
             </p>
+            {/* Lot C : un CONOPS déjà avancé, à explorer et modifier. */}
+            <p className="empty-state-hint">
+              Ou partez d’un exemple complet :{' '}
+              <button type="button" className="empty-state-example" disabled={loadingExample} onClick={() => void handleLoadExample()}>
+                {loadingExample ? 'Chargement…' : 'charger l’exemple « Centre d’appels d’urgence 112 »'}
+              </button>
+            </p>
           </div>
         )}
       </main>
     </div>
+    {glossary && <GlossaryPanel focus={glossary.focus} onClose={() => setGlossary(null)} />}
+    </GlossaryProvider>
     </SpecGenerationContext.Provider>
   )
 }

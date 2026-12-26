@@ -193,3 +193,64 @@ func TestProductConops_HypothesesRoundTrip(t *testing.T) {
 		t.Fatal("Hypotheses doit être une liste vide, pas nil")
 	}
 }
+
+// Lot D de l'audit (conformité IEEE 1362) : justification du changement,
+// modes de fonctionnement, analyse du système proposé, glossaire et
+// documents de référence enregistrés tels quels — sans ces champs, le
+// serveur les perdait à la première sauvegarde.
+func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
+	raw := []byte(`{"name":"P","conops":{"changeReasons":"Transferts multiples","changePriorities":"Localisation d'abord","changesNotRetained":"Visio",` +
+		`"modes":[{"id":"m1","name":"Dégradé","description":"Sans localisation","scenarioIds":["scn3"]}],` +
+		`"advantages":"Plus rapide","disadvantages":"Dépend du réseau","alternatives":"Un numéro par service",` +
+		`"glossary":["AML : localisation mobile avancée"],"references":["Directive 2018/1972"]}}`)
+	var p Product
+	if err := json.Unmarshal(raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Product
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatal(err)
+	}
+	c := back.Conops
+	if c.ChangeReasons != "Transferts multiples" || c.ChangePriorities == "" || c.ChangesNotRetained != "Visio" {
+		t.Fatalf("justification perdue : %+v", c)
+	}
+	if len(c.Modes) != 1 || c.Modes[0].Name != "Dégradé" || len(c.Modes[0].ScenarioIDs) != 1 || c.Modes[0].ScenarioIDs[0] != "scn3" {
+		t.Fatalf("modes perdus : %+v", c.Modes)
+	}
+	if c.Advantages != "Plus rapide" || c.Disadvantages != "Dépend du réseau" || c.Alternatives != "Un numéro par service" {
+		t.Fatalf("analyse perdue : %+v", c)
+	}
+	if len(c.Glossary) != 1 || len(c.References) != 1 {
+		t.Fatalf("annexes perdues : %+v / %+v", c.Glossary, c.References)
+	}
+}
+
+// Lot E1 : commentaires et circuit de relecture enregistrés tels quels.
+func TestProductConops_CommentsAndReviewRoundTrip(t *testing.T) {
+	raw := []byte(`{"name":"P","conops":{"comments":[{"id":"c1","sectionId":"concept","author":"Alex","text":"Et la nuit ?","createdAt":"2026-12-24T10:00:00Z","resolved":true}],` +
+		`"review":{"status":"in_review","submittedAt":"2026-12-24","reviewers":[{"role":"exploitant","name":"Chef de salle","decision":"approved","comment":"OK","at":"2026-12-24"}]}}}`)
+	var p Product
+	if err := json.Unmarshal(raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Product
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatal(err)
+	}
+	c := back.Conops
+	if len(c.Comments) != 1 || c.Comments[0].SectionID != "concept" || !c.Comments[0].Resolved || c.Comments[0].Author != "Alex" {
+		t.Fatalf("commentaires perdus : %+v", c.Comments)
+	}
+	if c.Review == nil || c.Review.Status != "in_review" || len(c.Review.Reviewers) != 1 || c.Review.Reviewers[0].Decision != "approved" {
+		t.Fatalf("relecture perdue : %+v", c.Review)
+	}
+}

@@ -1,0 +1,282 @@
+import type { Activity, Actor, ConopsScenario, Interaction, Phase, Product, Project, ProjectVariant } from '../../api/types'
+
+// Second produit d'exemple (lot C de l'audit) : un cas classique de
+// CONOPS, plus proche des usages réels que le restaurant de la visite
+// guidée — un centre de traitement des appels d'urgence (112). Chargé à la
+// demande (Options › « Charger l'exemple… »), ENREGISTRÉ comme un produit
+// ordinaire : on peut l'explorer, le modifier, le supprimer.
+// Les builders sont purs (testés) ; loadEmergencyExample les enregistre.
+
+export const EXAMPLE_PRODUCT_NAME = 'Exemple — Centre d’appels d’urgence 112'
+export const EXAMPLE_MISSION_NAME = 'Traiter un appel d’urgence'
+
+const V1 = 'v1-prise-unifiee'
+const V2 = 'v2-localisation'
+const OUT = 'out-of-product'
+
+const actor = (id: string, name: string, color: string, extra: Partial<Actor> = {}): Actor => ({
+  id,
+  name,
+  color,
+  description: '',
+  subLanes: 0,
+  backstage: false,
+  about: '',
+  bio: '',
+  goals: [],
+  painPoints: [],
+  ...extra,
+})
+
+const ACTORS: Actor[] = [
+  actor('a-appelant', 'Appelant', '#dc2626', {
+    about: 'Témoin ou victime, souvent stressé, parfois sans savoir où il se trouve.',
+    goals: [{ id: 'g-appelant', text: 'Être secouru vite sans avoir à se répéter' }],
+  }),
+  actor('a-operateur', 'Opérateur de prise d’appel', '#2563eb', {
+    about: 'Décroche, qualifie l’urgence et crée la fiche d’intervention.',
+    painPoints: [{ id: 'f-operateur', text: 'Ressaisir les mêmes informations à chaque transfert' }],
+  }),
+  actor('a-chef', 'Chef de salle', '#7c3aed', { about: 'Arbitre l’engagement des moyens et les priorités en période de pic.' }),
+  actor('a-loc', 'Service de localisation', '#0891b2', { kind: 'system', about: 'Fournit la position du téléphone de l’appelant (AML).' }),
+  actor('a-moyens', 'Moyens de secours', '#16a34a', { about: 'Équipes engagées sur le terrain (pompiers, SAMU, police).' }),
+]
+
+const PHASES: Phase[] = [
+  { id: 'ph-decroche', name: 'Décroché', order: 0, subColumns: 0, icon: '📞', kpiLinks: ['k-decroche'], duration: '25 s', satisfactionScore: 2 },
+  { id: 'ph-qualif', name: 'Qualification', order: 1, subColumns: 0, icon: '❓', kpiLinks: [], duration: '90 s' },
+  { id: 'ph-loc', name: 'Localisation', order: 2, subColumns: 0, icon: '📍', kpiLinks: [], duration: '60 s', satisfactionScore: 1 },
+  { id: 'ph-engagement', name: 'Engagement des moyens', order: 3, subColumns: 0, icon: '🚒', kpiLinks: ['k-alerte'], duration: '2 min' },
+]
+
+const activity = (id: string, name: string, actorId: string, phaseId: string, order: number, extra: Partial<Activity> = {}): Activity => ({
+  id,
+  name,
+  actorId,
+  phaseId,
+  order,
+  column: 0,
+  subRow: 0,
+  offsetX: 0,
+  offsetY: 0,
+  description: '',
+  userStories: [],
+  traceLinks: [],
+  painPoints: [],
+  kpiLinks: [],
+  ...extra,
+})
+
+const interaction = (id: string, from: string, to: string, information: string, condition?: string): Interaction =>
+  ({ id, fromActivityId: from, toActivityId: to, information, ...(condition ? { condition } : {}) }) as Interaction
+
+// Mission complète : Actuel (transferts, adresse demandée oralement) et
+// Cible (prise d'appel unifiée en V1, localisation automatique en V2).
+export function emergencyMission(): Pick<Project, 'actors' | 'phases' | 'activities' | 'interactions' | 'target'> {
+  const current = [
+    activity('c-appeler', 'Composer le 18, 15 ou 17', 'a-appelant', 'ph-decroche', 0),
+    activity('c-decrocher', 'Décrocher', 'a-operateur', 'ph-decroche', 1, {
+      painPoints: [{ id: 'pp-attente', text: 'Attente de 25 s en moyenne avant décroché aux heures de pointe' }],
+    }),
+    activity('c-qualifier', 'Qualifier l’urgence (questions libres)', 'a-operateur', 'ph-qualif', 0),
+    activity('c-transferer', 'Transférer au service compétent', 'a-operateur', 'ph-qualif', 1, {
+      painPoints: [{ id: 'pp-transfert', text: '3 appels sur 10 transférés plus d’une fois ; l’appelant se répète' }],
+    }),
+    activity('c-adresse', 'Demander l’adresse oralement', 'a-operateur', 'ph-loc', 0, {
+      painPoints: [{ id: 'pp-adresse', text: 'Adresse imprécise ou inconnue de l’appelant' }],
+    }),
+    activity('c-engager', 'Engager les moyens', 'a-chef', 'ph-engagement', 0),
+    activity('c-partir', 'Partir en intervention', 'a-moyens', 'ph-engagement', 1),
+  ]
+  const target = [
+    activity('t-appeler', 'Composer le 112', 'a-appelant', 'ph-decroche', 0, { productVersionId: OUT }),
+    activity('t-decrocher', 'Décrocher (file d’appels unique)', 'a-operateur', 'ph-decroche', 1, { productVersionId: V1 }),
+    activity('t-qualifier', 'Qualifier avec le questionnaire commun', 'a-operateur', 'ph-qualif', 0, { productVersionId: V1 }),
+    activity('t-localiser', 'Localiser le téléphone automatiquement', 'a-loc', 'ph-loc', 0, { productVersionId: V2 }),
+    activity('t-confirmer', 'Confirmer la position avec l’appelant', 'a-operateur', 'ph-loc', 1, { productVersionId: V2 }),
+    activity('t-fiche', 'Partager la fiche sans ressaisie', 'a-operateur', 'ph-engagement', 0, { productVersionId: V1 }),
+    activity('t-engager', 'Engager les moyens depuis la fiche', 'a-chef', 'ph-engagement', 1, { productVersionId: V1 }),
+    activity('t-partir', 'Partir en intervention', 'a-moyens', 'ph-engagement', 2, { productVersionId: OUT }),
+  ]
+  const targetVariant: ProjectVariant = {
+    label: 'Cible',
+    actors: ACTORS,
+    phases: PHASES.map((p) => ({ ...p, duration: undefined, satisfactionScore: undefined })),
+    activities: target,
+    interactions: [
+      interaction('ti-1', 't-appeler', 't-decrocher', 'Appel'),
+      interaction('ti-2', 't-decrocher', 't-qualifier', 'Appel décroché'),
+      interaction('ti-3', 't-qualifier', 't-localiser', 'Demande de position'),
+      interaction('ti-4', 't-localiser', 't-confirmer', 'Position (précision en mètres)'),
+      interaction('ti-5', 't-localiser', 't-confirmer', 'Position indisponible', 'localisation en panne'),
+      interaction('ti-6', 't-confirmer', 't-fiche', 'Adresse confirmée'),
+      interaction('ti-7', 't-fiche', 't-engager', 'Fiche d’intervention'),
+      interaction('ti-8', 't-engager', 't-partir', 'Ordre de départ'),
+    ],
+  }
+  return {
+    actors: ACTORS,
+    phases: PHASES,
+    activities: current,
+    interactions: [
+      interaction('ci-1', 'c-appeler', 'c-decrocher', 'Appel'),
+      interaction('ci-2', 'c-qualifier', 'c-transferer', 'Motif de l’appel'),
+      interaction('ci-3', 'c-adresse', 'c-engager', 'Adresse (orale)'),
+      interaction('ci-4', 'c-engager', 'c-partir', 'Ordre de départ'),
+    ],
+    target: targetVariant,
+  }
+}
+
+const step = (id: string, activityId: string, extra: Partial<ConopsScenario['steps'][number]> = {}) => ({ id, activityId, ...extra })
+
+function scenarios(missionId: string): ConopsScenario[] {
+  return [
+    {
+      id: 'scn-nominal',
+      code: 'SCN-001',
+      title: 'Un témoin signale un accident sur une route départementale',
+      kind: 'nominal',
+      missionId,
+      rationale: 'Le cas le plus fréquent : un appel mobile, une adresse approximative.',
+      trigger: 'Un témoin appelle le 112 depuis le bord de la route.',
+      steps: [
+        step('s1-1', 't-decrocher'),
+        step('s1-2', 't-qualifier'),
+        step('s1-3', 't-localiser'),
+        step('s1-4', 't-confirmer', { decision: 'shared' }),
+        step('s1-5', 't-fiche'),
+        step('s1-6', 't-engager', { decision: 'human' }),
+      ],
+      decisionPoint: { who: 'Chef de salle', when: 'à la réception de la fiche', information: 'gravité, position confirmée, moyens disponibles' },
+      outcome: 'Les moyens partent avec la position exacte, sans que le témoin ait répété son récit.',
+      successCriterion: 'Mise en alerte des moyens en moins de 2 minutes après le décroché.',
+      needs: [{ id: 'need-loc', text: 'Obtenir la position du téléphone sans la demander à l’appelant' }],
+      specificationIds: [],
+    },
+    {
+      id: 'scn-charge',
+      code: 'SCN-002',
+      title: 'Afflux d’appels pour un incendie visible de loin',
+      kind: 'load',
+      missionId,
+      rationale: 'Les pics saturent la file d’appels et masquent les autres urgences.',
+      trigger: '100 appels en 10 minutes pour le même incendie.',
+      steps: [step('s2-1', 't-decrocher'), step('s2-2', 't-qualifier', { action: 'Reconnaît un appel déjà traité et le rattache à la fiche existante' })],
+      decisionPoint: { who: 'Chef de salle', when: 'au 5e appel pour un même lieu', information: 'appels regroupés par position' },
+      outcome: 'Les appels redondants sont rattachés ; les autres urgences restent décrochées à temps.',
+      successCriterion: 'Délai de décroché des autres appels inférieur à 15 s pendant le pic.',
+      needs: [{ id: 'need-regroup', text: 'Regrouper les appels qui portent sur le même événement' }],
+      specificationIds: [],
+    },
+    {
+      id: 'scn-panne',
+      code: 'SCN-003',
+      title: 'Le service de localisation ne répond plus',
+      kind: 'failure',
+      missionId,
+      rationale: 'Mode dégradé : la V2 ne doit pas rendre l’opérateur dépendant de la localisation.',
+      trigger: 'La position n’arrive pas dans les 5 secondes.',
+      steps: [step('s3-1', 't-qualifier'), step('s3-2', 't-confirmer', { action: 'Demande l’adresse oralement, comme aujourd’hui' })],
+      decisionPoint: { who: 'Opérateur de prise d’appel', when: 'après 5 s sans position', information: 'alerte « localisation indisponible »' },
+      outcome: 'L’appel est traité comme avant la V2, sans délai supplémentaire.',
+      successCriterion: 'Aucun appel bloqué en attente de position.',
+      needs: [],
+      specificationIds: [],
+    },
+    {
+      id: 'scn-langue',
+      code: 'SCN-004',
+      title: 'L’appelant ne parle pas français',
+      kind: 'exception',
+      missionId,
+      trigger: 'Un touriste appelle et répond en anglais.',
+      steps: [step('s4-1', 't-qualifier', { action: 'Bascule le questionnaire commun en anglais' })],
+      outcome: 'La qualification se fait dans la langue de l’appelant.',
+      needs: [],
+      specificationIds: [],
+      status: 'discarded',
+      discardReason: 'Traité par le service d’interprétariat existant ; hors du périmètre de la V1 et de la V2.',
+    },
+  ]
+}
+
+// Produit complet, une fois la mission créée (les scénarios s'y rattachent).
+export function emergencyProduct(base: Product, missionId: string): Product {
+  return {
+    ...base,
+    name: EXAMPLE_PRODUCT_NAME,
+    visionStatement:
+      'Pour les centres de traitement des appels d’urgence qui veulent secourir plus vite, la plateforme 112 unifie la prise d’appel et localise l’appelant — contrairement aux numéros séparés, l’appelant ne se répète jamais.',
+    differentiators: ['Une seule file d’appels pour tous les numéros d’urgence', 'Position de l’appelant sans la lui demander'],
+    pillars: ['Rapidité de mise en alerte', 'Zéro ressaisie'],
+    kpis: [
+      { id: 'k-decroche', name: 'Délai de décroché', unit: 's', baseline: '25', target: '10', pillar: 'Rapidité de mise en alerte' },
+      { id: 'k-alerte', name: 'Délai de mise en alerte des moyens', unit: 'min', baseline: '4', target: '2', pillar: 'Rapidité de mise en alerte' },
+      { id: 'k-transferts', name: 'Appels transférés plus d’une fois', unit: '%', baseline: '30', target: '5', pillar: 'Zéro ressaisie' },
+    ],
+    versions: [
+      { id: V1, name: 'V1 — Prise d’appel unifiée' },
+      { id: V2, name: 'V2 — Localisation automatique' },
+    ],
+    conops: {
+      ...base.conops,
+      problem:
+        'Les appels d’urgence arrivent sur plusieurs numéros (15, 17, 18) : l’appelant est transféré jusqu’à trois fois, répète son récit et son adresse à chaque transfert, et la position est demandée oralement. En période de pic, le délai de décroché et de mise en alerte des moyens s’allonge.',
+      exclusions: 'La régulation médicale (décision médicale) et la conduite des opérations sur le terrain après l’engagement.',
+      limitations: 'Le numéro 112 doit rester joignable sans réseau de données ; données de localisation conservées au plus 24 h (RGPD).',
+      places: 'Salle opérationnelle du centre de traitement de l’alerte, 24 h/24, 12 postes d’opérateur.',
+      regulations: 'Directive européenne 2018/1972 (localisation AML), RGPD, doctrine nationale de traitement de l’alerte.',
+      safety: 'Tout appel doit être décroché, même en cas de panne d’un composant : mode dégradé sans localisation.',
+      hypotheses: [
+        {
+          id: 'h-aml',
+          code: 'HYP-001',
+          text: 'La localisation du téléphone est disponible pour 9 appels mobiles sur 10.',
+          risk: 'Sans elle, la V2 n’apporte rien et l’opérateur perd du temps à l’attendre.',
+          verification: 'Mesure sur un mois d’appels avec les opérateurs de téléphonie.',
+          status: 'to_check',
+          scenarioId: 'scn-panne',
+        },
+        {
+          id: 'h-script',
+          code: 'HYP-002',
+          text: 'Les opérateurs des trois services acceptent un questionnaire commun.',
+          risk: 'Chaque service garde ses questions : les transferts persistent.',
+          verification: 'Atelier avec un opérateur de chaque service, puis essai sur une semaine.',
+          status: 'verified',
+        },
+      ],
+      challenges: [
+        {
+          id: 'obj-goulot',
+          code: 'OBJ-001',
+          title: 'La file unique devient un goulot pendant un pic',
+          text: 'Avec une seule file, un afflux d’appels pour un même événement retarde toutes les autres urgences.',
+          target: 'SCN-002',
+          category: 'gap',
+          status: 'retained',
+          reason: 'Traité par le scénario SCN-002 : regroupement des appels sur un même événement.',
+        },
+      ],
+      risks: ['Résistance au changement des services habitués à leur propre numéro'],
+      scenarios: scenarios(missionId),
+    },
+  }
+}
+
+interface ExampleApi {
+  createProduct: (name: string) => Promise<Product>
+  saveProduct: (product: Product) => Promise<Product>
+  createProject: (name: string) => Promise<Project>
+  saveProject: (project: Project) => Promise<Project>
+}
+
+// Crée le produit et sa mission (enregistrés) ; renvoie l'id du produit.
+export async function loadEmergencyExample(api: ExampleApi): Promise<string> {
+  const product = await api.createProduct(EXAMPLE_PRODUCT_NAME)
+  const mission = await api.createProject(EXAMPLE_MISSION_NAME)
+  await api.saveProject({ ...mission, ...emergencyMission(), productId: product.id })
+  await api.saveProduct(emergencyProduct(product, mission.id))
+  return product.id
+}

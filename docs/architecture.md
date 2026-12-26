@@ -286,8 +286,7 @@ Spécification et VV / CONOPS :
    indicateurs, problème, exclusions et limitations côte à côte,
    hypothèses en tableau — état modifiable sur place — avec une fiche par
    hypothèse, autres risques) et « Stratégie produit » (vision,
-   différenciateurs et piliers côte à côte, versions, KPI ; ouvert d'office
-   pendant la visite guidée) ;
+   différenciateurs et piliers côte à côte, versions, KPI) ;
 2. **Cartographier** — missions rattachées, et pour chacune ses cartes
    Actuel et Cible (tableau ou diagramme) ; on les modifie dans la mission ;
 3. **Scénariser** — scénarios opérationnels (éditeur unique côté produit,
@@ -296,6 +295,18 @@ Spécification et VV / CONOPS :
 5. **Rédiger** — le document CONOPS : le cadrage et les scénarios y sont en
    lecture, avec « Modifier — étape n » ; validation, figeage, Word ;
 6. **Exiger et essayer** — SSS, User Stories, tests, Robot Framework.
+
+La Cible d'une mission reste l'ancrage des scénarios (ils décrivent le
+système futur), mais son absence ne bloque plus rien (lot B de l'audit,
+`TargetPrerequisite.tsx`) : Scénariser, la fiche d'un scénario et
+Éprouver disent « À faire après la Cible » et proposent « Créer la Cible
+de « X » » sur place (copie de l'Actuel, puis même chaîne SSS → User
+Stories → tests que « + Créer la cible », `ProjectShell.createTargetFor`
+via `MissionWorkspace.createTarget`) ; un scénario s'écrit avant la Cible
+et ses étapes s'y relient ensuite ; la revue grisée dit pourquoi et mène à
+l'étape 3 ; les bonnes pratiques qui portent sur la Cible (périmètre,
+couverture) sont marquées « à faire après la Cible » (`ConopsCheck.after`)
+plutôt que comme de simples manques.
 
 Chaque contrôle de bonne pratique (`conopsChecklist`) est rattaché à une
 étape (`CHECK_STEP`) : la barre du parcours affiche ✓ ou n/m par étape.
@@ -468,7 +479,7 @@ mission, modifications fusionnées dans le produit par `mergeScoped`,
 « Reprendre une spécification du produit »), et les scénarios se
 modifient à l'étape 3.
 
-**Écran Mission** (missions sans produit, et visite guidée) : le nom de la
+**Écran Mission** (missions sans produit) : le nom de la
 mission en titre — seul champ de renommage de l'écran (l'Édition ne le
 répète pas : `showName` de `ProjectEditor` ; il reste dans l'Édition du
 parcours, sans titre) —, un bandeau qui invite à la rattacher à un
@@ -482,3 +493,103 @@ la mission a du contenu, sinon l'Édition avec le panneau ouvert
 (`isEmptyMission`, `generateOpen` dans `ProjectShell`). La bascule
 Actuel / Cible est la même barre (`variantRow`) que dans Cartographier.
 
+### Prise en main (lot C de l'audit)
+
+- **Visite guidée** (`onboarding/tourSteps.ts`, 9 étapes) : sur le
+  parcours du produit de démonstration (« Le Bistrot Rapide », jamais
+  enregistré — `tourDemoProject.ts`, enrichi d'un problème, d'une
+  hypothèse, de deux scénarios et d'une objection) : accueil, le parcours,
+  une étape par étape du parcours, puis le glossaire. L'ancienne visite
+  (11 étapes) passait par l'écran Mission. Pendant la visite,
+  Cartographier tire ses onglets de la mission de démonstration
+  (`demoMissionProjects`), absente de la liste du shell.
+- **Glossaire** (`help/glossary.ts`, `help/Glossary.tsx`) : une seule
+  source pour le panneau (barre latérale › « Glossaire », filtrable),
+  les termes cliquables `<Term>` (soulignés en pointillé, définition au
+  survol, glossaire au clic) et, au lot D, l'annexe du document.
+- **Aide de chaque étape** (`help/StepHelp.tsx`) : « À quoi sert cette
+  étape ? » sous la question de l'étape, replié — pourquoi, ce que l'on
+  produit, un exemple tiré du cas 112.
+- **Exemple 112** (`help/emergencyExample.ts`) : « Centre d'appels
+  d'urgence 112 », un CONOPS déjà avancé (problème, exclusions,
+  hypothèses, une mission Actuel → Cible versionnée V1/V2, quatre
+  scénarios dont une option écartée, une objection tranchée), chargé
+  depuis Options ou l'écran d'accueil et ENREGISTRÉ comme un produit
+  ordinaire (modifiable, supprimable). Builders purs, testés.
+
+### Conformité aux normes (lot D de l'audit)
+
+Le document suit désormais ce que l'IEEE 1362 / ISO/IEC/IEEE 29148
+demandent et qui manquait, sans renuméroter les sections existantes
+(renvois « §n » des écrans et versions figées inchangés) :
+
+- **§2 — Justification du changement** (IEEE 1362 §4) : pourquoi changer,
+  priorités entre les changements, changements envisagés mais non
+  retenus (`changeReasons`, `changePriorities`, `changesNotRetained`) —
+  saisis à l'étape Cadrer (bloc « Justification du changement »), en
+  lecture dans Rédiger avec « Modifier — étape 1 ».
+- **§5 — Modes de fonctionnement** (IEEE 1362 §5.4) : `modes` (nom,
+  description, scénarios qui l'illustrent, liens tolérants), édités à
+  l'étape Scénariser (`ConopsModes.tsx`, « Proposer depuis les familles
+  des scénarios » : normal / dégradé / maintenance, `suggestedModes`).
+- **§10 — Analyse du système proposé** (IEEE 1362 §8) : avantages,
+  inconvénients et limites, alternatives au niveau du concept et
+  compromis (`advantages`, `disadvantages`, `alternatives`, saisis dans
+  Rédiger), complétés de ce que les étapes ont déjà établi : gains visés
+  (KPI départ → cible), limitations du cadrage, objections acceptées comme
+  risque ou retenues, options écartées (annexe B).
+- **Annexe D — Glossaire** : termes propres au produit (`glossary`,
+  « Terme : définition ») et notions de la méthode que le document
+  emploie (repérées dans son texte, depuis `help/glossary.ts`).
+- **Annexe E — Documents de référence** (`references`).
+- Bonnes pratiques ajoutées : justification (Cadrer), modes (Scénariser),
+  analyse et références (Rédiger).
+
+Côté serveur, ces champs sont déclarés dans `domain.ProductConops` (sans
+eux, ils étaient perdus à la première sauvegarde).
+
+Export : **Word à la charte** de l'organisation (`exportCharter.ts`,
+« Charte de l'export… » dans Rédiger) — organisation et logo en page de
+garde, mention de diffusion en en-tête et pied de page, numéros de page,
+police et couleur des titres ; gardée dans le navigateur (`localStorage`)
+tant qu'il n'existe pas de paramètres partagés. **PDF** : « Imprimer /
+PDF » affiche le document entier puis ouvre l'impression du navigateur ;
+une feuille de style d'impression (`body.printing-conops`) n'imprime que
+le document.
+
+### Travail à plusieurs, sans comptes (lot E1 de l'audit)
+
+- **Protection contre l'écrasement** (`internal/api/concurrency.go`) :
+  chaque onglet s'identifie (`X-Client-Id`, `api/client.ts`) et dit sur
+  quelle version il a travaillé (`X-Base-Updated-At`). Le serveur refuse
+  l'enregistrement d'une mission ou d'un produit (409, avec la version
+  enregistrée) si cette version a été remplacée depuis par UN AUTRE
+  client ; un onglet qui enchaîne ses propres sauvegardes n'est jamais
+  bloqué. Côté écran : bandeau « modifié ailleurs » (`.conflict-banner`)
+  — « Recharger la version enregistrée » ou « Garder ma version »
+  (`X-Force-Overwrite`) ; la sauvegarde automatique est suspendue en
+  attendant (pas de nouvel essai qui écraserait l'autre version). Une
+  écriture de la source des missions (`useLinkedMissions.write`) refusée
+  affiche la version enregistrée et le dit. Sans en-têtes (scripts,
+  anciens clients) ou après un redémarrage du serveur (auteurs gardés en
+  mémoire) : pas de vérification.
+- **Commentaires par section** (`SectionComments.tsx`,
+  `ProductConops.comments`) : dans Rédiger, sous le titre de chaque
+  section ; signés du nom saisi (gardé dans le navigateur) ; « Marquer
+  comme traité » ; le sommaire signale les sections avec des commentaires
+  en suspens (💬n). Hors du Word (notes de travail).
+- **Circuit de relecture** (`ReviewCircuit.tsx`, `conopsReview.ts`,
+  `ProductConops.review`, annexe C « Relecture et validation par
+  l'exploitant ») : Brouillon (un relecteur nommé par rôle : exploitant
+  obligatoire, MOA et maîtrise d'œuvre facultatifs) → « Soumettre en
+  relecture » → avis de chacun (approuve / demande des modifications, avec
+  commentaire) → tous d'accord : « Valider le CONOPS (exploitant) »
+  (renseigne la validation, puis figer une version comme avant). Repris
+  dans le Word (tableau des relecteurs et de leurs avis).
+- Bonnes pratiques ajoutées : relu et approuvé, aucun commentaire en
+  suspens (étape Rédiger).
+
+Sans comptes, un avis est saisi par la personne au clavier sous le nom du
+relecteur : le circuit trace qui a dit quoi, il ne l'authentifie pas —
+c'est l'objet du lot E2 (comptes, rôles, droits), qui suppose de décider
+de l'hébergement.

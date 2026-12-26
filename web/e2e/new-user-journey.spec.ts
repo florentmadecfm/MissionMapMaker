@@ -11,6 +11,7 @@ import {
   missionSubTab,
   nameInput,
   openMission,
+  openProduct,
   uniqueName,
 } from './helpers.js'
 
@@ -51,7 +52,7 @@ test('nouvel utilisateur : produit vide → première mission → Cible → scé
 
     // Pas encore de Cible : Scénariser le dit, avec la carte saisie.
     await step('Scénariser')
-    await expect(page.locator('.scenarios-empty-hint')).toContainText('aucune mission n’en a encore')
+    await expect(page.locator('.target-prereq')).toContainText('aucune mission n’en a encore')
 
     // Cible créée dans Cartographier…
     await step('Cartographier')
@@ -61,7 +62,7 @@ test('nouvel utilisateur : produit vide → première mission → Cible → scé
     // … aussitôt visible dans Scénariser : le nominal se déroule sur elle.
     await step('Scénariser')
     const scenarios = page.locator('.conops-scenarios')
-    await expect(page.locator('.scenarios-empty-hint')).toHaveCount(0)
+    await expect(page.locator('.scenarios-empty-hint, .target-prereq')).toHaveCount(0)
     await scenarios.getByRole('button', { name: `+ Nominal depuis « ${missionName} »` }).click()
     await expect(scenarios.locator('article[data-scenario="SCN-001"] .conops-step')).toHaveCount(1)
     await expect(scenarios.locator('article[data-scenario="SCN-001"] .conops-step')).toContainText('Commander à table')
@@ -136,6 +137,62 @@ test('Exiger : un lien posé sur la mission ouverte survit à sa sauvegarde auto
       .poll(async () => (await apiGetProject(mission.id)).target.activities[0].name, { timeout: 5000 })
       .toBe('Commander à table')
     expect((await apiGetProject(mission.id)).target.activities[0].traceLinks).toEqual(['spec1'])
+  } finally {
+    await apiDeleteProject(mission.id)
+    await apiDeleteProduct(product.id)
+  }
+})
+
+// Lot B : la Cible reste l'ancrage des scénarios, mais son absence ne
+// bloque plus rien — chaque étape dit ce qui manque et la crée sur place.
+test('sans Cible : Rédiger, Éprouver et Scénariser expliquent et proposent de la créer sur place', async ({ page }) => {
+  const product = await apiCreateProduct(uniqueName('e2e-produit-sans-cible'))
+  const missionName = uniqueName('e2e-mission-sans-cible')
+  const mission = await apiCreateProject(missionName)
+  await apiSaveProject({
+    ...mission,
+    productId: product.id,
+    actors: [{ id: 'a1', name: 'Client', color: '#4f46e5', description: '', subLanes: 0, backstage: false, about: '', bio: '', goals: [], painPoints: [] }],
+    phases: [{ id: 'ph1', name: 'Commande', order: 0, subColumns: 0, icon: '', kpiLinks: [] }],
+    interactions: [],
+    activities: [
+      {
+        id: 'act1', name: 'Commander', actorId: 'a1', phaseId: 'ph1', order: 0, column: 0, subRow: 0, offsetX: 0, offsetY: 0,
+        description: '', userStories: [], traceLinks: [], painPoints: [], kpiLinks: [],
+      },
+    ],
+  })
+  const step = (label: string) => page.locator('.journey-nav button', { hasText: label }).click()
+
+  try {
+    await gotoHome(page)
+    await openProduct(page, { id: product.id })
+
+    // Rédiger : les bonnes pratiques qui portent sur la Cible attendent.
+    await step('Rédiger')
+    await page.locator('.conops-checklist summary').click()
+    await expect(page.locator('.conops-checklist li.after').first()).toContainText('à faire après la Cible')
+
+    // Éprouver : on dit pourquoi la revue est grisée, et où la débloquer.
+    await step('Éprouver')
+    await expect(page.locator('.target-prereq')).toContainText('aucune n’en a encore')
+    await expect(page.getByRole('button', { name: 'Lancer la revue contradictoire (IA)' })).toBeDisabled()
+    await page.locator('.eprouver-why-disabled').getByRole('button', { name: 'Aller à l’étape 3, Scénariser' }).click()
+
+    // Scénariser : un scénario s'écrit déjà ; sa fiche dit qu'il n'est
+    // pas relié à une carte et crée la Cible sur place.
+    await expect(page.locator('.journey-nav button.active')).toContainText('Scénariser')
+    await page.getByRole('button', { name: '+ Nouveau scénario' }).click()
+    const sheet = page.locator('article.scenario-page')
+    await expect(sheet.locator('.target-prereq')).toContainText('pas encore relié à une carte')
+    await sheet.getByRole('button', { name: `Créer la Cible de « ${missionName} »` }).click()
+    await expect(sheet.locator('.target-prereq')).toHaveCount(0)
+    await expect.poll(async () => (await apiGetProject(mission.id)).target?.activities?.[0]?.name, { timeout: 5000 }).toBe('Commander')
+
+    // La vue d'ensemble propose maintenant le nominal depuis la Cible.
+    await sheet.getByRole('button', { name: '← Tous les scénarios' }).click()
+    await expect(page.locator('.target-prereq')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: `+ Nominal depuis « ${missionName} »` })).toBeVisible()
   } finally {
     await apiDeleteProject(mission.id)
     await apiDeleteProduct(product.id)

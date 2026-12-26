@@ -102,6 +102,45 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
         </section>
       </div>
 
+      {/* Lot D — justification du changement (IEEE 1362 §4), reprise au
+          §2 du document : pourquoi changer, dans quel ordre, et ce qu'on
+          ne change pas. */}
+      <section className="cadrage-block cadrage-justification">
+        <h4>Justification du changement</h4>
+        <div className="cadrage-justification-fields">
+          <label>
+            <span>Pourquoi changer</span>
+            <AutoGrowTextarea
+              aria-label="Pourquoi changer"
+              value={conops.changeReasons ?? ''}
+              disabled={readOnly}
+              placeholder="Les manques de la situation actuelle qui rendent le changement nécessaire, et ce qu’ils coûtent."
+              onChange={(e) => update({ changeReasons: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Priorités entre les changements</span>
+            <AutoGrowTextarea
+              aria-label="Priorités entre les changements"
+              value={conops.changePriorities ?? ''}
+              disabled={readOnly}
+              placeholder="Ce qui doit changer d’abord, et pourquoi (souvent : la première version du produit)."
+              onChange={(e) => update({ changePriorities: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>Envisagés mais non retenus</span>
+            <AutoGrowTextarea
+              aria-label="Changements envisagés mais non retenus"
+              value={conops.changesNotRetained ?? ''}
+              disabled={readOnly}
+              placeholder="Ce qu’on aurait pu changer et qu’on ne change pas, avec la raison."
+              onChange={(e) => update({ changesNotRetained: e.target.value })}
+            />
+          </label>
+        </div>
+      </section>
+
       <section className="cadrage-block cadrage-hypotheses">
         <h4>Hypothèses ({conops.hypotheses.length})</h4>
         <p className="conops-hint">

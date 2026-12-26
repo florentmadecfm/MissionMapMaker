@@ -2,6 +2,8 @@ import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx'
 import type { Product, ProductConops, Project } from '../../api/types'
 import { DECISION_LABEL, scenarioKindLabel, snapshotLabel, type ConopsBlock, type ConopsDocument } from './conops'
 import { versionState } from './productVersions'
+import { charterColor, charterHeaderText, DEFAULT_FONT, DEFAULT_TITLE_COLOR, loadCharter, type ExportCharter } from './exportCharter'
+import { DECISION_LABEL_REVIEW, reviewOf, ROLE_LABEL, STATUS_LABEL } from './conopsReview'
 
 type Docx = typeof import('docx')
 
@@ -117,11 +119,26 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
     case 'listField': {
       const items = (conops[b.field] ?? []).filter((x) => x.trim())
       if (items.length === 0) return missing(docx, b.label)
-      // Numérotées (H1, H2… / R1, R2…) plutôt qu'à puces : on peut s'y
-      // référer en revue.
-      const prefix = b.field === 'assumptions' ? 'H' : 'R'
+      // Numérotées (H1, H2… / R1, R2… / Réf. 1…) plutôt qu'à puces : on
+      // peut s'y référer en revue. Glossaire : « Terme : définition », le
+      // terme en gras.
+      const title = new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true })], spacing: { before: 160 } })
+      if (b.field === 'glossary')
+        return [
+          title,
+          ...items.map((item) => {
+            const at = item.indexOf(':')
+            const term = at > 0 ? item.slice(0, at).trim() : item.trim()
+            const definition = at > 0 ? item.slice(at + 1).trim() : ''
+            return new docx.Paragraph({
+              spacing: { after: 60 },
+              children: [new docx.TextRun({ text: term, bold: true }), ...(definition ? [new docx.TextRun({ text: ` : ${definition}` })] : [])],
+            })
+          }),
+        ]
+      const prefix = b.field === 'assumptions' ? 'H' : b.field === 'risks' ? 'R' : 'Réf. '
       return [
-        new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true })], spacing: { before: 160 } }),
+        title,
         ...items.map(
           (item, i) =>
             new docx.Paragraph({
@@ -141,6 +158,20 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
             ),
           ]
         : missing(docx, 'aucune décision tracée')
+    case 'review': {
+      // Lot E1 : qui a relu, avec quel avis.
+      const review = reviewOf(conops)
+      const named = review.reviewers.filter((r) => r.name?.trim())
+      if (named.length === 0) return missing(docx, 'relecteurs à nommer (exploitant, maîtrise d’ouvrage, maîtrise d’œuvre)')
+      return [
+        new docx.Paragraph({ children: [new docx.TextRun({ text: `Circuit de relecture : ${STATUS_LABEL[review.status ?? 'draft']}`, bold: true })] }),
+        table(
+          docx,
+          ['Rôle', 'Relecteur', 'Avis', 'Date', 'Commentaire'],
+          named.map((r) => [ROLE_LABEL[r.role], r.name!.trim(), DECISION_LABEL_REVIEW[r.decision ?? 'pending'], r.at ?? '—', r.comment ?? '—']),
+        ),
+      ]
+    }
     case 'snapshots':
       return (conops.snapshots ?? []).length > 0
         ? [
@@ -200,23 +231,26 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
 // Mise en page : titres espacés (une ligne blanche avant chaque section,
 // un retour avant chaque sous-chapitre), page de garde séparée, texte
 // aéré — demande utilisateur sur la lisibilité du Word.
-function documentStyles(docx: Docx) {
+// Lot D : police et couleur des titres suivent la charte de l'organisation.
+export function documentStyles(docx: Docx, charter: ExportCharter = {}) {
+  const font = charter.font?.trim() || DEFAULT_FONT
+  const color = charterColor(charter.color) ?? DEFAULT_TITLE_COLOR
   return {
     default: {
       // lineRule explicite : sans lui, LibreOffice lit l'interligne comme
       // « exact » et écrase les images insérées à la hauteur d'une ligne.
-      document: { run: { font: 'Calibri', size: 22 }, paragraph: { spacing: { after: 100, line: 276, lineRule: docx.LineRuleType.AUTO } } },
-      title: { run: { font: 'Calibri', size: 48, bold: true, color: '1D2A37' }, paragraph: { spacing: { after: 240 } } },
+      document: { run: { font, size: 22 }, paragraph: { spacing: { after: 100, line: 276, lineRule: docx.LineRuleType.AUTO } } },
+      title: { run: { font, size: 48, bold: true, color }, paragraph: { spacing: { after: 240 } } },
       heading1: {
-        run: { font: 'Calibri', size: 32, bold: true, color: '1D2A37' },
+        run: { font, size: 32, bold: true, color },
         paragraph: {
           spacing: { before: 600, after: 120 },
           keepNext: true,
           border: { bottom: { style: docx.BorderStyle.SINGLE, size: 6, color: 'CBD5E1', space: 4 } },
         },
       },
-      heading2: { run: { font: 'Calibri', size: 26, bold: true, color: '283848' }, paragraph: { spacing: { before: 360, after: 100 }, keepNext: true } },
-      heading3: { run: { font: 'Calibri', size: 23, bold: true, color: '556A7E' }, paragraph: { spacing: { before: 280, after: 80 }, keepNext: true } },
+      heading2: { run: { font, size: 26, bold: true, color }, paragraph: { spacing: { before: 360, after: 100 }, keepNext: true } },
+      heading3: { run: { font, size: 23, bold: true, color: '556A7E' }, paragraph: { spacing: { before: 280, after: 80 }, keepNext: true } },
     },
   }
 }
@@ -230,9 +264,31 @@ export function buildConopsDocx(
   today = new Date(),
   images: Map<string, MissionMapImage> = new Map(),
   mapsNote = 'carte non disponible dans cet export',
+  charter: ExportCharter = {},
 ) {
+  // Page de garde à la charte : logo puis nom de l'organisation.
+  const cover: DocxParagraph[] = []
+  if (charter.logo) {
+    const scale = Math.min(220 / charter.logo.width, 90 / charter.logo.height, 1)
+    cover.push(
+      new docx.Paragraph({
+        spacing: { before: 1200 },
+        children: [
+          new docx.ImageRun({
+            type: charter.logo.type,
+            data: charter.logo.data,
+            transformation: { width: Math.round(charter.logo.width * scale), height: Math.round(charter.logo.height * scale) },
+            altText: { name: 'Logo', title: 'Logo', description: charter.organisation ?? 'Logo' },
+          }),
+        ],
+      }),
+    )
+  }
+  if (charter.organisation?.trim())
+    cover.push(new docx.Paragraph({ spacing: { before: charter.logo ? 240 : 1200 }, children: [new docx.TextRun({ text: charter.organisation.trim(), bold: true, size: 28 })] }))
   const children: (DocxParagraph | DocxTable)[] = [
-    new docx.Paragraph({ text: doc.title, heading: docx.HeadingLevel.TITLE, spacing: { before: 2400 } }),
+    ...cover,
+    new docx.Paragraph({ text: doc.title, heading: docx.HeadingLevel.TITLE, spacing: { before: cover.length > 0 ? 1200 : 2400 } }),
     new docx.Paragraph({ children: [new docx.TextRun({ text: doc.level, italics: true })], spacing: { after: 360 } }),
     new docx.Paragraph({ text: `Missions couvertes : ${doc.missionNames.join(', ') || 'aucune'}` }),
     new docx.Paragraph({
@@ -241,7 +297,8 @@ export function buildConopsDocx(
           ? `Validé par ${conops.validatedBy.trim()} le ${new Date(conops.validatedAt).toLocaleDateString('fr-FR')}`
           : 'Statut : brouillon, non validé par l’exploitant',
     }),
-    new docx.Paragraph({ text: `Généré par Pulse.MissionMap le ${today.toLocaleDateString('fr-FR')}` }),
+    ...(charter.classification?.trim() ? [new docx.Paragraph({ children: [new docx.TextRun({ text: charter.classification.trim(), bold: true })] })] : []),
+    new docx.Paragraph({ text: `Généré par Pulse.ConOps le ${today.toLocaleDateString('fr-FR')}` }),
   ]
   doc.sections.forEach((section, i) => {
     children.push(
@@ -255,12 +312,36 @@ export function buildConopsDocx(
     children.push(new docx.Paragraph({ children: [new docx.TextRun({ text: section.purpose, italics: true, color: '64748B' })], spacing: { after: 200 } }))
     for (const b of section.blocks) children.push(...block(docx, b, conops, images, mapsNote))
   })
+  // En-tête (organisation — mention de diffusion) et pied de page
+  // (mention, numéro de page) sur chaque page.
+  const headerText = charterHeaderText(charter)
+  const small = { size: 16, color: '64748B' }
   return new docx.Document({
-    creator: 'Pulse.MissionMap',
+    creator: 'Pulse.ConOps',
     title: doc.title,
     description: doc.level,
-    styles: documentStyles(docx),
-    sections: [{ children }],
+    styles: documentStyles(docx, charter),
+    sections: [
+      {
+        headers: headerText
+          ? { default: new docx.Header({ children: [new docx.Paragraph({ alignment: docx.AlignmentType.RIGHT, children: [new docx.TextRun({ text: headerText, ...small })] })] }) }
+          : undefined,
+        footers: {
+          default: new docx.Footer({
+            children: [
+              new docx.Paragraph({
+                alignment: docx.AlignmentType.CENTER,
+                children: [
+                  ...(charter.classification?.trim() ? [new docx.TextRun({ text: `${charter.classification.trim()} — `, ...small })] : []),
+                  new docx.TextRun({ children: ['Page ', docx.PageNumber.CURRENT, ' / ', docx.PageNumber.TOTAL_PAGES], ...small }),
+                ],
+              }),
+            ],
+          }),
+        },
+        children,
+      },
+    ],
   })
 }
 
@@ -344,13 +425,14 @@ export async function exportConopsToWord(
   conops: ProductConops,
   suffix = '',
   source?: { product: Product; missions: Project[] },
+  charter: ExportCharter = loadCharter(),
 ): Promise<void> {
   // docx importé à la demande (comme exceljs) : ne pèse pas sur le
   // chargement de l'application.
   const docx = await import('docx')
   const images = source ? await renderMissionMaps(doc, source.product, source.missions) : new Map<string, MissionMapImage>()
   const note = source ? 'carte non disponible (rendu impossible)' : 'carte non conservée dans une version figée — voir la mission'
-  const blob = await docx.Packer.toBlob(buildConopsDocx(docx, doc, conops, new Date(), images, note))
+  const blob = await docx.Packer.toBlob(buildConopsDocx(docx, doc, conops, new Date(), images, note, charter))
   const url = URL.createObjectURL(blob)
   try {
     const link = document.createElement('a')

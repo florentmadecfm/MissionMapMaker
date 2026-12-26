@@ -6,6 +6,7 @@ import { currentMapTable, targetMapTable, type ConopsDocument } from './conops'
 import { JOURNEY_STEPS, stepDef, type JourneyStep, type StepStatus } from './journey'
 import { versionState } from './productVersions'
 import type { WriteOpenMission } from './useLinkedMissions'
+import { StepHelp } from '../help/StepHelp'
 
 // Éléments produits par une étape (hypothèses, missions, scénarios…).
 export interface JourneyItems {
@@ -118,9 +119,13 @@ export function itemsOf(list: string[], singular: string, plural: string): Journ
 export function StepIntro({ step }: { step: JourneyStep }) {
   const s = stepDef(step)
   return (
-    <p className="journey-question">
-      <span className="journey-question-step">Étape {s.number} ·</span> {s.question}
-    </p>
+    <div className="journey-intro">
+      <p className="journey-question">
+        <span className="journey-question-step">Étape {s.number} ·</span> {s.question}
+      </p>
+      {/* Lot C : ce que l'étape produit et un exemple, repliés. */}
+      <StepHelp step={step} />
+    </div>
   )
 }
 
@@ -162,6 +167,9 @@ export interface MissionWorkspace {
   // Modifie la mission ouverte et l'enregistre (false si elle n'est pas
   // ouverte) — les écritures du parcours sur cette mission passent par là.
   writeOpen: WriteOpenMission
+  // Crée la Cible d'une mission (copie de son Actuel) depuis une étape du
+  // parcours — lot B : Scénariser, Éprouver, fiche d'un scénario.
+  createTarget: (missionId: string) => Promise<void>
   load: (missionId: string) => void | Promise<void>
   render: (
     mode: MissionWorkspaceMode,

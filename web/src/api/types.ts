@@ -459,6 +459,64 @@ export interface ProductConops {
   snapshots: ConopsSnapshot[]
   validatedBy?: string
   validatedAt?: string
+  // Lot D (conformité IEEE 1362 / ISO/IEC/IEEE 29148). Justification du
+  // changement (§4 de l'IEEE 1362) : saisie à l'étape Cadrer, au §2.
+  changeReasons?: string
+  changePriorities?: string
+  changesNotRetained?: string
+  // Modes de fonctionnement, illustrés par des scénarios (§5).
+  modes?: ConopsMode[]
+  // Analyse du système proposé (§8 de l'IEEE 1362, §10 du document).
+  advantages?: string
+  disadvantages?: string
+  alternatives?: string
+  // Annexes : termes propres au produit (« Terme : définition ») et
+  // documents de référence.
+  glossary?: string[]
+  references?: string[]
+  // Lot E1 (travail à plusieurs, sans comptes) : commentaires par section
+  // et circuit de relecture.
+  comments?: ConopsComment[]
+  review?: ConopsReview
+}
+
+// Commentaire de relecture sur une section du document (sectionId : id de
+// la section, ex. « concept »). author : nom saisi (pas de comptes).
+export interface ConopsComment {
+  id: string
+  sectionId: string
+  author?: string
+  text?: string
+  createdAt?: string
+  resolved?: boolean
+}
+
+export type ReviewRole = 'exploitant' | 'moa' | 'moe'
+export type ReviewDecision = 'pending' | 'approved' | 'changes'
+export type ReviewStatus = 'draft' | 'in_review' | 'validated'
+
+export interface ConopsReviewer {
+  role: ReviewRole
+  name?: string
+  decision?: ReviewDecision
+  comment?: string
+  at?: string
+}
+
+// Circuit de relecture : brouillon → en relecture → validé.
+export interface ConopsReview {
+  status?: ReviewStatus
+  submittedAt?: string
+  reviewers: ConopsReviewer[]
+}
+
+// Mode de fonctionnement (normal, dégradé, maintenance…) et les scénarios
+// qui l'illustrent (liens tolérants).
+export interface ConopsMode {
+  id: string
+  name?: string
+  description?: string
+  scenarioIds: string[]
 }
 
 // « Peu d'hypothèses, chacune liée à un risque et à une variante » (état
