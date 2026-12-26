@@ -90,8 +90,8 @@ describe('buildConops', () => {
   it('annonce le niveau OpsCon et suit les 10 sections + annexes', () => {
     const doc = buildConops(product, [mission])
     expect(doc.level).toContain('OpsCon')
-    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'A', 'B', 'C', 'D', 'E'])
-    expect(doc.sections.slice(-6).map((s) => s.id)).toEqual(['analysis', 'decisions', 'discarded', 'validation', 'glossary', 'references'])
+    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'A', 'B', 'C', 'D', 'E', 'F'])
+    expect(doc.sections.slice(-7).map((s) => s.id)).toEqual(['analysis', 'decisions', 'discarded', 'validation', 'glossary', 'references', 'traceability'])
   })
 
   // Lot D de l'audit : ce que l'IEEE 1362 demande et que le document
@@ -213,7 +213,7 @@ describe('qui fait quoi (§3)', () => {
     expect(t).toEqual(
       expect.arrayContaining([
         'Mission « Service en salle »',
-        'Client (personne) : 2 activité(s), dont 2 prise(s) en charge par le produit et 0 hors produit.',
+        'Client (personne) : 2 activités, dont 2 prises en charge par le produit et 0 hors produit.',
         'Client, pendant la phase « Commande », fait « Scanner le QR code » pour « Encaisser » (Caisse) — pris en charge par le produit à partir de V1.',
         'Caisse, pendant la phase « Paiement », fait « Encaisser » depuis « Scanner le QR code » (Client) et « Payer à table » (Client) — hors produit.',
         'Client, pendant la phase « Paiement », fait « Payer à table » pour « Encaisser » (Caisse) si paiement refusé — pris en charge par le produit à partir de V2.',
@@ -235,19 +235,26 @@ describe('mode document (export Word)', () => {
 
   it('du texte rédigé : aucune liste à puces', () => {
     expect(doc.sections.flatMap((s) => s.blocks).filter((b) => b.kind === 'list')).toEqual([])
-    expect(all).toContain('Les effets attendus se mesurent par un indicateur : Temps de commande, de 10 à 2 min.')
+    // Lot F : un texte saisi repris au milieu d'une phrase perd sa majuscule.
+    expect(all).toContain('Les effets attendus se mesurent par un indicateur : temps de commande, de 10 à 2 min.')
     expect(all).toContain('Le produit sert la mission « Service en salle ». Son état actuel est décrit au §2 et son déroulement avec le produit au §5, carte à l’appui.')
   })
 
-  it('sans les éléments hors produit : activité, acteur qui n’a que du hors produit, voisins', () => {
+  it('sans les activités hors produit ; les acteurs de l’opération présentés à part (lot F)', () => {
     expect(all.some((t) => t.includes('Encaisser'))).toBe(false)
     expect(all.some((t) => t.startsWith('Hors produit'))).toBe(false)
     const actors = doc.sections.find((s) => s.id === 'actors')!
+    // Un paragraphe par acteur : ses activités par phase, puis ce qu'il
+    // échange avec les autres acteurs — sans répéter chaque activité.
     expect(texts(actors.blocks)).toContain(
-      'Client, pendant la phase « Commande », fait « Scanner le QR code » — pris en charge par le produit à partir de V1. Client, pendant la phase « Paiement », fait « Payer à table » — pris en charge par le produit à partir de V2.',
+      'Commande : « Scanner le QR code » (V1). Paiement : « Payer à table » (V2). Transmet : commande à Caisse ; paiement refusé à Caisse (si paiement refusé).',
     )
-    // La caisse n'a que des activités hors produit : elle n'est pas présentée.
-    expect(texts(actors.blocks)).not.toContain('Caisse')
+    // La caisse n'a que des activités hors produit : elle prend part à
+    // l'opération sans utiliser le produit — présentée à part, pas oubliée.
+    const tables = actors.blocks.filter((b) => b.kind === 'table')
+    expect(tables[0].kind === 'table' && tables[0].rows.map((r) => r[0])).toEqual(['Client'])
+    expect(tables[1].kind === 'table' && tables[1].rows.map((r) => r[0])).toEqual(['Caisse'])
+    expect(actors.blocks.some((b) => b.kind === 'heading' && b.text === 'Autres acteurs de l’opération')).toBe(true)
   })
 
   it('les échanges à la frontière restent, vus côté produit', () => {
@@ -484,7 +491,7 @@ describe('scénarios opérationnels', () => {
     const doc = buildConops(p, [mission])
     const block = doc.sections.find((s) => s.id === 'scenarios')!.blocks.find((b) => b.kind === 'scenarios')
     expect(block?.kind === 'scenarios' && block.items[0]).toMatchObject({ code: 'SCN-001', missionName: 'Service en salle', specs: ['SSS-001'], tests: ['TC-001'] })
-    expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toContain('Caisse : 1 étape(s) où le système décide')
+    expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toContain('Caisse : 1 étape où le système décide')
     const checks = Object.fromEntries(conopsChecklist(p, [mission], doc).map((c) => [c.id, c.ok]))
     expect(checks).toMatchObject({ scenarios: false, coverage: false, scenarioDetails: false })
     const covered = { ...p, conops: { ...p.conops, scenarios: [withLinks, { ...withLinks, id: 'd', code: 'SCN-002', kind: 'failure' as const }] } } as Product

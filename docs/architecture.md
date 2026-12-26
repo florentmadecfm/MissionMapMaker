@@ -593,3 +593,34 @@ Sans comptes, un avis est saisi par la personne au clavier sous le nom du
 relecteur : le circuit trace qui a dit quoi, il ne l'authentifie pas —
 c'est l'objet du lot E2 (comptes, rôles, droits), qui suppose de décider
 de l'hébergement.
+
+### Un document qui se lit (lot F de l'audit contradictoire)
+
+Second audit, sur le Word réellement exporté de l'exemple 112 : le
+document « se lit comme un export de base de données ». Corrigé (F1-F2) :
+
+- **Texte rédigé** (`conopsShared.ts`) : un texte saisi repris au milieu
+  d'une phrase perd sa majuscule (`mid`, `lowerFirst` — sauf sigle ou mot
+  en capitales : SAMU, AML, V1) ; plus de « activité(s) », « étape(s) »
+  (`nb`) ; élision « d'Appelant » (`deName`). Arbitrage : un nom propre en
+  tête d'un texte saisi peut être mis en minuscule (rare, coût faible).
+- **§3 Acteurs** : les acteurs qui n'utilisent pas le produit mais prennent
+  part à l'opération (l'appelant, les moyens de secours) n'étaient plus
+  nommés nulle part dans le Word. Ils ont leur tableau « Autres acteurs de
+  l'opération » (`operationOnly`), à l'écran comme dans le Word ; leurs
+  échanges avec le produit restent au §4 (interfaces).
+- **§3 Qui fait quoi** : dans le Word, un paragraphe par acteur — ses
+  activités phase par phase avec la version qui les prend en charge, puis
+  ce qu'il reçoit et transmet aux AUTRES acteurs, sans doublon
+  (`actorParagraph`). L'écran garde le format activité par activité
+  (demande antérieure).
+- **Annexe F — Traçabilité des scénarios** : scénario → exigences (SSS) →
+  tests, en un tableau ; remplace la ligne « Exigences : aucune ; tests :
+  aucun » répétée sous chaque scénario du Word (l'écran la garde, au
+  plus près de la saisie).
+- **Texte de référence relu** (`conopsDocumentText.test.ts`,
+  `__snapshots__/conops-112.txt`) : le CONOPS de l'exemple 112 en mode
+  document, figé ; toute modification du texte produit apparaît en
+  différence à relire avant de l'accepter (`vitest -u`). Aucun test ne
+  lisait jusque-là le texte produit — d'où des défauts invisibles aux
+  tests unitaires.

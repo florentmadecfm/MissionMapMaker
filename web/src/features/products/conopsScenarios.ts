@@ -1,7 +1,7 @@
 import type { Activity, Actor, ConopsDecisionShare, ConopsHypothesis, ConopsMode, ConopsScenario, ConopsScenarioContext, ConopsScenarioKind, ConopsScenarioStep, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import { nextCode } from './codes'
 import { versionLabel, versionState } from './productVersions'
-import { actorOf, bare, isOut, sortedActivities } from './conopsShared'
+import { actorOf, bare, isOut, nb, sortedActivities } from './conopsShared'
 import { HYPOTHESIS_STATUS_LABEL, hypothesisStatus, statedHypotheses } from './conopsHypotheses'
 
 // --- Scénarios opérationnels (§6) ---
@@ -188,7 +188,7 @@ export function decisionShares(product: Product, missions: Project[], document =
     }
   }
   return [...byActor.entries()].map(([actor, r]) => {
-    const parts = DECISIONS.filter((d) => r[d] > 0).map((d) => `${r[d]} étape(s) où ${DECISION_LABEL[d]}`)
+    const parts = DECISIONS.filter((d) => r[d] > 0).map((d) => `${nb(r[d], 'étape')} où ${DECISION_LABEL[d]}`)
     return `${actor} : ${parts.join(', ')}`
   })
 }
