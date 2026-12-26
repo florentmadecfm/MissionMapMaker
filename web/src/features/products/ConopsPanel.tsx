@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api } from '../../api/client'
 import type { ConopsDecision, Product, ProductConops, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
@@ -22,6 +23,7 @@ import { ExportCharterModal } from './ExportCharterModal'
 import { ReviewCircuit } from './ReviewCircuit'
 import { SectionComments } from './SectionComments'
 import { openComments } from './conopsReview'
+import { AI_REVIEWER, conopsProofreadContext, withAiRemarks } from './conopsText'
 
 interface Props {
   // Brouillon du produit (sauvegarde automatique de l'écran Produits).
@@ -113,6 +115,45 @@ export function ConopsPanel({
     }
   }
   const [exporting, setExporting] = useState(false)
+  // Lot F : relecture du document par l'IA — ses remarques deviennent des
+  // commentaires de section (« Relecteur IA »). Même garde que la revue
+  // contradictoire : le résultat s'applique au produit le plus récent, et
+  // seulement si l'écran est encore affiché.
+  const [proofreading, setProofreading] = useState(false)
+  const [proofreadInfo, setProofreadInfo] = useState<string | null>(null)
+  const latest = useRef(product)
+  const mounted = useRef(true)
+  useEffect(() => {
+    latest.current = product
+  }, [product])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  async function proofread() {
+    if (!missions) return
+    setProofreading(true)
+    setExportError(null)
+    setProofreadInfo(null)
+    const productId = product.id
+    try {
+      const remarks = await api.proofreadConops(conopsProofreadContext(product, missions))
+      const base = latest.current
+      if (!mounted.current || base.id !== productId) return
+      onChange({ ...base, conops: { ...base.conops, comments: withAiRemarks(base.conops.comments, remarks) } })
+      setProofreadInfo(
+        remarks.length === 0
+          ? 'Relecture faite : aucune remarque.'
+          : `${remarks.length === 1 ? 'Une remarque déposée' : `${remarks.length} remarques déposées`} en commentaires, signée${remarks.length > 1 ? 's' : ''} « ${AI_REVIEWER} » : voir 💬 dans le sommaire et sous le titre des sections.`,
+      )
+    } catch (e) {
+      if (mounted.current) setExportError(String(e))
+    } finally {
+      if (mounted.current) setProofreading(false)
+    }
+  }
   // Lot D : charte de l'export Word, et PDF par l'impression du navigateur
   // — le document entier en aperçu, puis la vue d'avant revient.
   const [charterOpen, setCharterOpen] = useState(false)
@@ -435,6 +476,16 @@ export function ConopsPanel({
           >
             Imprimer / PDF
           </button>
+          {!readOnly && missions && (
+            <button
+              type="button"
+              title="L’IA relit le document comme l’exploitant le lira (clarté, jargon, cohérence, affirmations invérifiables) et dépose ses remarques en commentaires"
+              disabled={proofreading}
+              onClick={() => void proofread()}
+            >
+              {proofreading ? 'Relecture en cours…' : 'Faire relire (IA)'}
+            </button>
+          )}
           {!readOnly && (
             <button
               type="button"
@@ -449,6 +500,11 @@ export function ConopsPanel({
         </div>
       </div>
       {exportError && <p className="error">{exportError}</p>}
+      {proofreadInfo && (
+        <p className="conops-hint" role="status">
+          {proofreadInfo}
+        </p>
+      )}
 
       {readiness.ready ? (
         <p className="conops-ready" role="status">

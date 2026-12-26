@@ -139,3 +139,53 @@ test('relecture : commentaires par section, puis circuit Brouillon → En relect
     await apiDeleteProduct(product.id)
   }
 })
+
+// Lot F de l'audit contradictoire : relecture du DOCUMENT par l'IA (réponse
+// simulée) — ses remarques deviennent des commentaires de section signés
+// « Relecteur IA » ; une nouvelle relecture remplace celles en suspens.
+test('relecture par l’IA : remarques déposées en commentaires, remplacées à la relecture suivante', async ({ page }) => {
+  const product = await apiCreateProduct(uniqueName('e2e-produit-relecture-ia'))
+  try {
+    const sentSections: string[][] = []
+    let round = 0
+    await page.route('**/api/proofread-conops', (route) => {
+      sentSections.push((route.request().postDataJSON() as { sections: { id: string }[] }).sections.map((s) => s.id))
+      round++
+      return route.fulfill({
+        json:
+          round === 1
+            ? [
+                { section: 'mission', category: 'vague', remark: '« Plus vite » ne se vérifie pas.', excerpt: 'plus vite', suggestion: 'Donner un seuil chiffré.' },
+                { section: 'concept', category: 'jargon', remark: '« Cible » n’est pas défini pour l’exploitant.' },
+              ]
+            : [{ section: 'mission', category: 'clarity', remark: 'Phrase trop longue.' }],
+      })
+    })
+    await gotoHome(page)
+    await openProduct(page, { id: product.id })
+    await page.locator('.journey-nav button', { hasText: 'Rédiger' }).click()
+    const conops = page.locator('.conops')
+    const toc = conops.locator('.redige-toc')
+
+    await conops.getByRole('button', { name: 'Faire relire (IA)' }).click()
+    await expect(conops.getByRole('status').filter({ hasText: '2 remarques déposées en commentaires' })).toBeVisible()
+    // Le document entier part à la relecture, section par section.
+    expect(sentSections[0]).toEqual(expect.arrayContaining(['mission', 'actors', 'scenarios', 'glossary']))
+    await expect(toc.locator('[data-toc="mission"] .toc-comments')).toHaveText('💬1')
+    await expect(toc.locator('[data-toc="concept"] .toc-comments')).toHaveText('💬1')
+    await toc.locator('[data-toc="mission"]').click()
+    const comments = conops.locator('[data-comments="mission"]')
+    await comments.getByRole('button', { name: /Commentaires/ }).click()
+    await expect(comments).toContainText('Relecteur IA')
+    await expect(comments).toContainText('Invérifiable — « Plus vite » ne se vérifie pas. Passage : « plus vite ». Suggestion : Donner un seuil chiffré.')
+
+    await conops.getByRole('button', { name: 'Faire relire (IA)' }).click()
+    await expect(conops.getByRole('status').filter({ hasText: 'Une remarque déposée en commentaires' })).toBeVisible()
+    await expect(toc.locator('[data-toc="concept"] .toc-comments')).toHaveCount(0)
+    await expect
+      .poll(async () => ((await apiGetProduct(product.id)).conops.comments ?? []).map((c: { author?: string; text?: string }) => `${c.author} : ${c.text}`), { timeout: 5000 })
+      .toEqual(['Relecteur IA : Clarté — Phrase trop longue.'])
+  } finally {
+    await apiDeleteProduct(product.id)
+  }
+})

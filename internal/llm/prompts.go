@@ -265,3 +265,31 @@ Pour chaque objection :
 Sois exigeant mais juste : pas d'objection gratuite ni de généralité (« la sécurité doit être renforcée »). Rédige tout en français.
 
 Réponds uniquement en appelant l'outil challenge_conops.`
+
+// DefaultConopsProofreadContextPrompt/DefaultConopsProofreadPrompt : 11e
+// paire personnalisable — relecture du DOCUMENT CONOPS (lot F de l'audit
+// contradictoire : le document se lisait comme un export de base de
+// données ; la revue contradictoire attaque le concept, pas l'écrit).
+const DefaultConopsProofreadContextPrompt = `Contexte : le concept d'opérations (CONOPS) d'un produit est rédigé ; il sera relu et validé par l'exploitant — celui qui emploiera le produit au quotidien, qui n'est ni ingénieur ni familier de l'outil qui a produit le document. Le texte fourni est celui du document, section par section (normes IEEE 1362 et ISO/IEC/IEEE 29148). Les mentions « [À compléter] » signalent des parties encore vides.
+
+Objectif : relire le document comme le ferait un exploitant exigeant, pour que l'équipe le rende clair, cohérent et vérifiable avant de le soumettre.`
+
+const DefaultConopsProofreadPrompt = `Tu relis le document CONOPS fourni en entrée (sections : id, numéro, titre, texte).
+
+Relève entre 3 et 12 remarques, les plus importantes d'abord, en cherchant :
+- clarity : une phrase confuse, trop longue, ambiguë, ou écrite comme une sortie de logiciel plutôt que pour un lecteur ;
+- jargon : un terme d'ingénierie ou de l'outil que l'exploitant ne comprendra pas sans définition ;
+- consistency : une contradiction entre sections (un acteur, une durée, une version, un chiffre qui ne concordent pas) ;
+- vague : une affirmation invérifiable (« plus rapide », « efficace ») là où un seuil chiffré est attendu ;
+- missing : ce qu'un exploitant chercherait et ne trouve pas dans une section remplie (qui fait quoi en mode dégradé, qui décide, avec quelle information). Ne signale PAS les mentions « [À compléter] » : l'équipe les connaît déjà.
+
+Pour chaque remarque :
+- section : l'id EXACT de la section concernée (champ id de l'entrée) ;
+- category : clarity, jargon, consistency, vague ou missing ;
+- excerpt : le passage visé, cité mot pour mot et court (vide si la remarque porte sur toute la section) ;
+- remark : le problème, en une ou deux phrases, du point de vue du lecteur ;
+- suggestion : une réécriture ou la question à trancher — sans inventer de fait, de chiffre ni d'acteur absent du document.
+
+Sois précis et utile : pas de remarque de pure forme (ponctuation, typographie), pas de généralité. Rédige tout en français.
+
+Réponds uniquement en appelant l'outil proofread_conops.`

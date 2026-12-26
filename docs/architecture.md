@@ -624,3 +624,30 @@ document « se lit comme un export de base de données ». Corrigé (F1-F2) :
   différence à relire avant de l'accepter (`vitest -u`). Aucun test ne
   lisait jusque-là le texte produit — d'où des défauts invisibles aux
   tests unitaires.
+
+Contrôles de substance et relecture du document (F3) :
+
+- **La liste mesure la substance, pas seulement le remplissage**
+  (`conopsChecklist.ts`) : problème, raisons du changement, avantages et
+  inconvénients comptent à partir d'une phrase complète (`isSentence`,
+  6 mots) ; critères de succès vérifiables — un seuil chiffré ou un
+  quantificateur absolu, « aucun », « chaque »… (`isMeasurable`,
+  contrôle `successMeasurable`, étape Scénariser) ; mesures d'efficacité
+  chiffrées (`moe`) et rattachées à la phase ou l'activité de la Cible
+  où elles se mesurent (`moeMeasured`, étape Cartographier). Heuristiques
+  simples, dites dans le libellé du contrôle. Arbitrage : 8 mots
+  refusaient « Le client attend 10 minutes pour commander. » — seuil à 6.
+- **Relecture du document par l'IA** (« Faire relire (IA) » dans Rédiger) :
+  le texte du Word, section par section (`conopsText.ts`,
+  `conopsProofreadContext`), part à `POST /api/proofread-conops`
+  (`GenerateService.ProofreadConops`, outil `proofread_conops`, 11e paire
+  de prompts personnalisable : `conopsProofread` / `conopsProofreadContext`).
+  L'IA relit en exploitant : clarté, jargon, cohérence entre sections,
+  affirmations invérifiables, manques — pas les « [À compléter] », déjà
+  connus. Ses remarques deviennent des **commentaires de section signés
+  « Relecteur IA »** (`withAiRemarks`), traités comme ceux d'un relecteur
+  humain (💬 au sommaire, « Marquer comme traité », bloquent « prêt à
+  valider ») ; une nouvelle relecture remplace celles encore en suspens.
+  Le serveur écarte une remarque qui vise une section absente ou vide.
+  Distincte de la revue contradictoire (étape Éprouver), qui attaque le
+  concept et non l'écrit.

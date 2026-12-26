@@ -665,6 +665,23 @@ export interface ConopsReviewContext {
   existingChallenges: string[]
 }
 
+// Lot F : relecture du document par l'IA (llm.ConopsProofreadContext) —
+// le texte du Word, section par section.
+export interface ConopsProofreadContext {
+  productName: string
+  sections: { id: string; number: string; title: string; text: string }[]
+}
+
+export type RemarkCategory = 'clarity' | 'jargon' | 'consistency' | 'vague' | 'missing'
+
+export interface DraftConopsRemark {
+  section: string
+  category: RemarkCategory
+  excerpt?: string
+  remark: string
+  suggestion?: string
+}
+
 export interface DraftConopsChallenge {
   title: string
   challenge: string
@@ -848,6 +865,9 @@ export interface PromptSettings {
   // conopsReview : 10e paire — revue contradictoire du CONOPS.
   conopsReview: string
   conopsReviewContext: string
+  // conopsProofread : 11e paire — relecture du document CONOPS (lot F).
+  conopsProofread: string
+  conopsProofreadContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -872,6 +892,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     conopsScenariosContext: boolean
     conopsReview: boolean
     conopsReviewContext: boolean
+    conopsProofread: boolean
+    conopsProofreadContext: boolean
   }
   defaults: PromptSettings
 }

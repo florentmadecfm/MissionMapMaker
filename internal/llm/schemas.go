@@ -392,3 +392,26 @@ func reviewConopsToolSpec() ToolSpec {
 		Required: []string{"challenges"},
 	}
 }
+
+func proofreadConopsToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	remarkSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"section":    stringProp,
+			"category":   map[string]any{"type": "string", "enum": []string{"clarity", "jargon", "consistency", "vague", "missing"}},
+			"excerpt":    stringProp,
+			"remark":     stringProp,
+			"suggestion": stringProp,
+		},
+		"required": []string{"section", "category", "remark"},
+	}
+	return ToolSpec{
+		Name:        "proofread_conops",
+		Description: "Enregistre les remarques de relecture du document CONOPS, section par section.",
+		Properties: map[string]any{
+			"remarks": map[string]any{"type": "array", "items": remarkSchema},
+		},
+		Required: []string{"remarks"},
+	}
+}

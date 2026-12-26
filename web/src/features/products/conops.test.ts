@@ -298,10 +298,31 @@ describe('conopsChecklist', () => {
     })
     const completed = {
       ...product,
-      conops: { ...product.conops, problem: 'Attente trop longue', validatedBy: 'Chef de salle', validatedAt: '2026-12-21' },
+      conops: {
+        ...product.conops,
+        problem: 'Aux heures de pointe, le client attend plus de 10 minutes pour passer sa commande.',
+        validatedBy: 'Chef de salle',
+        validatedAt: '2026-12-21',
+      },
     } as Product
     const after = Object.fromEntries(conopsChecklist(completed, [mission], doc).map((c) => [c.id, c.ok]))
     expect(after).toMatchObject({ problem: true, validation: true })
+  })
+
+  // Lot F (audit : « la liste mesure le remplissage, pas la substance »).
+  it('ne coche pas un champ rempli d’un mot-clé, un critère invérifiable ni un KPI hors mission', () => {
+    const check = (conops: Partial<Product['conops']>, extra: Partial<Product> = {}) =>
+      Object.fromEntries(
+        conopsChecklist({ ...product, ...extra, conops: { ...product.conops, ...conops } } as Product, [mission], buildConops(product, [mission])).map((c) => [c.id, c.ok]),
+      )
+    expect(check({ problem: 'Attente trop longue' }).problem).toBe(false)
+    const scenario = (successCriterion: string) => ({ id: 's1', code: 'SCN-001', kind: 'nominal', steps: [], specificationIds: [], successCriterion }) as unknown as ConopsScenario
+    expect(check({ scenarios: [scenario('Le client est content')] }).successMeasurable).toBe(false)
+    expect(check({ scenarios: [scenario('Commande en cuisine en moins de 2 min')] }).successMeasurable).toBe(true)
+    expect(check({ scenarios: [scenario('Aucune commande perdue')] }).successMeasurable).toBe(true)
+    const kpi = { id: 'k-libre', name: 'Satisfaction', baseline: 'faible', target: 'bonne' }
+    expect(check({}, { kpis: [kpi] })).toMatchObject({ moe: false, moeMeasured: false })
+    expect(check({}, { kpis: [{ ...kpi, baseline: '2/5', target: '4/5' }] }).moe).toBe(true)
   })
 })
 
@@ -834,11 +855,11 @@ describe('lot D — sections IEEE 1362', () => {
       conops: {
         ...product.conops,
         scenarios,
-        changeReasons: 'Attente',
+        changeReasons: 'Aux heures de pointe, les commandes prises à la main se perdent.',
         changePriorities: 'Commande d’abord',
         modes: [{ id: 'm', name: 'Dégradé', scenarioIds: ['s1'] }],
-        advantages: 'Plus rapide',
-        disadvantages: 'Dépend du Wi-Fi',
+        advantages: 'La commande arrive en cuisine sans passer par le serveur.',
+        disadvantages: 'Sans Wi-Fi dans la salle, le client revient à la commande au serveur.',
         alternatives: 'Tablettes au comptoir, écartées',
         references: ['Règlement sanitaire'],
       },

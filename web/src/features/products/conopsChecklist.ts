@@ -21,7 +21,26 @@ export interface ConopsCheck {
 }
 
 // Bonnes pratiques qui portent sur la Cible des missions.
-const NEEDS_TARGET = new Set(['scope', 'coverage'])
+const NEEDS_TARGET = new Set(['scope', 'coverage', 'moeMeasured'])
+
+// --- Contrôles de substance (lot F de l'audit contradictoire) ---
+// L'audit : « la liste mesure le remplissage, pas la substance » — un
+// problème « lent », un critère de succès « ça marche » ou un KPI jamais
+// rattaché à la mission passaient. Heuristiques volontairement simples,
+// expliquées dans le libellé du contrôle.
+
+const words = (s: string | undefined) => (s ?? '').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
+// Au moins une phrase complète (sujet, verbe, complément ≈ 6 mots) : un
+// mot-clé ne décrit rien. 8 mots refusaient « Le client attend 10 minutes
+// pour commander. », un énoncé de problème correct.
+export const MIN_SENTENCE_WORDS = 6
+export const isSentence = (s: string | undefined) => words(s) >= MIN_SENTENCE_WORDS
+// Critère vérifiable : un seuil chiffré, ou un quantificateur absolu
+// (« aucun appel bloqué », « chaque commande », « jamais »).
+export const isMeasurable = (s: string | undefined) =>
+  /\d/.test(s ?? '') || /(^|[^\p{L}])(aucune?|zéro|tou(te)?s|chaque|jamais)(?=[^\p{L}]|$)/iu.test(s ?? '')
+// Valeur de KPI chiffrée (« 25 », « 4,5 », « 30 % », « 3/5 »).
+const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
 
 
 // Nombre de pages estimé du document exporté (≈ 300 mots par page) :
@@ -63,11 +82,16 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const modes = (c.modes ?? []).filter((m) => filled(m.name))
   const scenarioIds = new Set(retained.map((sc) => sc.id))
   const checks: ConopsCheck[] = [
-    { id: 'problem', label: 'Problème à résoudre décrit', ok: filled(c.problem), hint: '§1 — du point de vue de l’exploitant, sans solution technique.' },
+    {
+      id: 'problem',
+      label: 'Problème à résoudre décrit (une phrase au moins)',
+      ok: isSentence(c.problem),
+      hint: '§1 — qui est gêné, dans quelle situation, avec quelle conséquence ; du point de vue de l’exploitant, sans solution technique.',
+    },
     {
       id: 'justification',
-      label: 'Changement justifié (pourquoi, priorités)',
-      ok: filled(c.changeReasons) && filled(c.changePriorities),
+      label: 'Changement justifié (pourquoi, en une phrase au moins ; priorités)',
+      ok: isSentence(c.changeReasons) && filled(c.changePriorities),
       hint: 'Étape 1 — « Justification du changement » : les manques qui rendent le changement nécessaire et ce qui passe d’abord (§2).',
     },
     { id: 'missions', label: 'Au moins une mission liée avec une Cible', ok: targets.length > 0, hint: 'Le concept proposé se lit dans la Cible des missions.' },
@@ -136,6 +160,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
     },
     {
+      id: 'successMeasurable',
+      label: 'Critères de succès vérifiables (un seuil chiffré, ou « aucun », « chaque »…)',
+      ok: retained.length > 0 && retained.every((sc) => isMeasurable(sc.successCriterion)),
+      hint: 'Étape 3 — ex. « moyens engagés en moins de 2 min », « aucun appel perdu » ; « ça marche » ne se vérifie pas.',
+    },
+    {
       id: 'modes',
       label: 'Modes de fonctionnement décrits, chacun illustré par un scénario',
       ok: modes.length > 0 && modes.every((m) => m.scenarioIds.some((id) => scenarioIds.has(id))),
@@ -168,14 +198,20 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     },
     {
       id: 'moe',
-      label: 'Mesures d’efficacité avec valeur de départ et cible',
-      ok: product.kpis.length > 0 && product.kpis.every((k) => filled(k.baseline) && filled(k.target)),
-      hint: '§9 — KPI du produit.',
+      label: 'Mesures d’efficacité chiffrées (valeur de départ et cible)',
+      ok: product.kpis.length > 0 && product.kpis.every((k) => hasFigure(k.baseline) && hasFigure(k.target)),
+      hint: '§9 — KPI du produit ; un indicateur qualitatif se chiffre sur une échelle (note sur 5…).',
+    },
+    {
+      id: 'moeMeasured',
+      label: 'Chaque mesure d’efficacité rattachée à l’endroit de la mission où elle se mesure',
+      ok: product.kpis.length > 0 && product.kpis.every((k) => targets.some((t) => [...t.phases, ...t.activities].some((x) => x.kpiLinks.includes(k.id)))),
+      hint: '§9 « Mesuré sur » — fiche de la phase ou de l’activité de la Cible, rubrique KPI.',
     },
     {
       id: 'analysis',
-      label: 'Système proposé analysé (avantages, limites, alternatives)',
-      ok: filled(c.advantages) && filled(c.disadvantages) && filled(c.alternatives),
+      label: 'Système proposé analysé (avantages et limites argumentés, alternatives)',
+      ok: isSentence(c.advantages) && isSentence(c.disadvantages) && filled(c.alternatives),
       hint: '§10 — y compris les autres concepts envisagés et les compromis retenus.',
     },
     { id: 'references', label: 'Documents de référence listés', ok: (c.references ?? []).some((r) => filled(r)), hint: 'Annexe E — textes applicables et documents cités.' },

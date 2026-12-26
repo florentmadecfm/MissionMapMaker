@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Product, ProductConops, Project } from '../../api/types'
+import type { Product, Project } from '../../api/types'
 import { emergencyMission, emergencyProduct, EXAMPLE_MISSION_NAME } from '../help/emergencyExample'
-import { buildConops, type ConopsBlock, type ConopsDocument } from './conops'
+import { buildConops } from './conops'
+import { AI_REVIEWER, conopsPlainText, conopsProofreadContext, withAiRemarks } from './conopsText'
 
 // Lot F de l'audit (« le livrable se lit comme un export de base de
 // données », et aucun test ne lisait le texte produit) : le CONOPS de
@@ -30,42 +31,7 @@ const mission = { id: 'm112', name: EXAMPLE_MISSION_NAME, createdAt: '', updated
 const product = emergencyProduct(base, mission.id)
 const doc = buildConops(product, [mission], { document: true })
 
-// Texte lisible d'un bloc, tel qu'il sort dans le Word (champs saisis
-// compris) — les cartes et l'éditeur de relecture sont résumés.
-function blockLines(b: ConopsBlock, c: ProductConops): string[] {
-  switch (b.kind) {
-    case 'heading':
-      return [`## ${b.text}`]
-    case 'lead':
-    case 'paragraph':
-    case 'alert':
-      return [b.text]
-    case 'missing':
-      return [`[À compléter] ${b.text}`]
-    case 'list':
-      return b.items.map((x) => `- ${x}`)
-    case 'table':
-      return [b.headers.join(' | '), ...b.rows.map((r) => r.join(' | ').replace(/\n/g, ' / '))]
-    case 'mapOrTable':
-      return [`[Carte] ${b.caption}`, b.headers.join(' | '), ...b.rows.map((r) => r.join(' | '))]
-    case 'field':
-      return [`${b.label} : ${c[b.field]?.trim() || '[À compléter]'}`]
-    case 'listField':
-      return [`${b.label} :`, ...((c[b.field] ?? []).length > 0 ? (c[b.field] ?? []).map((x) => `- ${x}`) : ['[À compléter]'])]
-    case 'scenarios':
-      return b.items.flatMap((v) => [
-        `### ${v.code} — ${v.title}`,
-        ...v.steps.map((st, i) => `${i + 1}. ${st.actor} : ${st.action}`),
-        `Résultat : ${v.outcome}`,
-      ])
-    default:
-      return [`[${b.kind}]`]
-  }
-}
-
-function plain(d: ConopsDocument, c: ProductConops): string {
-  return d.sections.flatMap((s) => [`# ${s.number}. ${s.title}`, ...s.blocks.flatMap((b) => blockLines(b, c)), '']).join('\n')
-}
+const plain = conopsPlainText
 
 describe('le CONOPS de l’exemple 112, tel que l’exploitant le lit', () => {
   it('correspond au texte de référence relu', async () => {
@@ -89,5 +55,25 @@ describe('le CONOPS de l’exemple 112, tel que l’exploitant le lit', () => {
 
   it('ne répète pas « Exigences : aucune ; tests : aucun » sous les scénarios', () => {
     expect(plain(doc, product.conops)).not.toContain('Exigences : aucune')
+  })
+})
+
+describe('relecture du document par l’IA (lot F)', () => {
+  it('envoie le texte du Word, section par section, sans les notes de travail', () => {
+    const ctx = conopsProofreadContext(product, [mission])
+    expect(ctx.sections.map((s) => s.id)).toEqual(doc.sections.map((s) => s.id))
+    const actors = ctx.sections.find((s) => s.id === 'actors')!
+    expect(actors.text).toContain('Autres acteurs de l’opération')
+    expect(ctx.sections.map((s) => s.text).join('\n')).not.toMatch(/\[(review|snapshots|decisions)\]/)
+  })
+
+  it('dépose les remarques en commentaires « Relecteur IA » et remplace celles encore en suspens', () => {
+    const human = { id: 'h', sectionId: 'mission', author: 'Alex', text: 'Et la nuit ?' }
+    const doneByAi = { id: 'a1', sectionId: 'concept', author: AI_REVIEWER, text: 'Traitée', resolved: true }
+    const openByAi = { id: 'a2', sectionId: 'concept', author: AI_REVIEWER, text: 'Ancienne' }
+    const next = withAiRemarks([human, doneByAi, openByAi], [{ section: 'mission', category: 'vague', remark: 'Invérifiable.', excerpt: 'plus vite', suggestion: 'Un seuil.' }])
+    expect(next.map((c) => c.id).slice(0, 2)).toEqual(['h', 'a1'])
+    expect(next).toHaveLength(3)
+    expect(next[2]).toMatchObject({ sectionId: 'mission', author: AI_REVIEWER, text: 'Invérifiable — Invérifiable. Passage : « plus vite ». Suggestion : Un seuil.' })
   })
 })
