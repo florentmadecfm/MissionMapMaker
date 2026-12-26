@@ -442,6 +442,10 @@ export interface ProductConops {
   training?: string
   maintenance?: string
   retirement?: string
+  // Lot F (IEEE 1362 §7) : impacts sur l'organisation et pendant la
+  // transition (§8).
+  organizationalImpacts?: string
+  transitionImpacts?: string
   // Anciennes hypothèses en texte libre : reprises dans `hypotheses` à la
   // lecture (client.ts) ; conservé pour les versions figées.
   assumptions: string[]

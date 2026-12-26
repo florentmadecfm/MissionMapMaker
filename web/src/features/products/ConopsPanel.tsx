@@ -20,10 +20,11 @@ import { ConopsMapOrTable } from './ConopsMapOrTable'
 import { CHECK_STEP, conopsReadiness, JOURNEY_STEPS, stepDef, type JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
 import { ExportCharterModal } from './ExportCharterModal'
+import { loadCharter, printPageCss } from './exportCharter'
 import { ReviewCircuit } from './ReviewCircuit'
 import { SectionComments } from './SectionComments'
 import { openComments } from './conopsReview'
-import { AI_REVIEWER, conopsProofreadContext, withAiRemarks } from './conopsText'
+import { AI_REVIEWER, conopsChanges, conopsProofreadContext, withAiRemarks } from './conopsText'
 
 interface Props {
   // Brouillon du produit (sauvegarde automatique de l'écran Produits).
@@ -83,6 +84,9 @@ const EDITABLE_FIELDS = new Set<string>([
   'advantages',
   'disadvantages',
   'alternatives',
+  // Lot F : impacts sur l'organisation et pendant la transition (§8).
+  'organizationalImpacts',
+  'transitionImpacts',
 ])
 const isEditableBlock = (b: ConopsBlock) =>
   b.kind === 'review' ||
@@ -162,9 +166,15 @@ export function ConopsPanel({
     if (!printFrom) return
     const timer = window.setTimeout(() => {
       document.body.classList.add('printing-conops')
+      // Lot F : en-tête et pied de page du PDF (titre, charte, pages).
+      const pageStyle = document.createElement('style')
+      pageStyle.id = 'conops-print-page'
+      pageStyle.textContent = printPageCss(`Concept d’opérations — ${product.name}`, loadCharter())
+      document.head.appendChild(pageStyle)
       try {
         window.print()
       } finally {
+        pageStyle.remove()
         document.body.classList.remove('printing-conops')
         setView(printFrom)
         setPrintFrom(null)
@@ -678,6 +688,7 @@ function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Produc
             : `Modifié depuis la dernière version validée (${latest.versionName ?? 'sans version'}) : à faire revalider par l’exploitant.`}
         </p>
       )}
+      {latest && !unchanged && <SnapshotChanges latest={latest} doc={doc} conops={conops} />}
       {!readOnly && (
         <div className="conops-snapshot-freeze">
           <select aria-label="Version du produit validée" value={versionId} onChange={(e) => setVersionId(e.target.value)}>
@@ -729,6 +740,42 @@ function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Produc
         </ul>
       )}
     </div>
+  )
+}
+
+// Lot F : ce qui a changé depuis la dernière version figée, section par
+// section — l'exploitant ne relit que cela pour revalider.
+const CHANGES_SHOWN = 12
+function SnapshotChanges({ latest, doc, conops }: { latest: Product['conops']['snapshots'][number]; doc: ConopsDocument; conops: ProductConops }) {
+  const changes = useMemo(() => conopsChanges(latest.document, latest.context, doc, conops), [latest, doc, conops])
+  if (changes.length === 0) return null
+  return (
+    <details className="conops-snapshot-diff" data-testid="conops-snapshot-diff">
+      <summary>
+        Voir ce qui a changé ({changes.length === 1 ? 'une section' : `${changes.length} sections`})
+      </summary>
+      {changes.map((ch) => {
+        const lines = [...ch.removed.map((text) => ({ text, kind: 'removed' as const })), ...ch.added.map((text) => ({ text, kind: 'added' as const }))]
+        return (
+          <section key={ch.id} data-change={ch.id}>
+            <h5>
+              {ch.number}. {ch.title}
+              {ch.isNew && ' (section nouvelle)'}
+            </h5>
+            <ul>
+              {lines.slice(0, CHANGES_SHOWN).map((l, i) => (
+                <li key={i} className={`diff-${l.kind}`}>
+                  <span aria-hidden="true">{l.kind === 'added' ? '+ ' : '− '}</span>
+                  <span className="visually-hidden">{l.kind === 'added' ? 'Ajouté : ' : 'Retiré : '}</span>
+                  {l.text}
+                </li>
+              ))}
+              {lines.length > CHANGES_SHOWN && <li className="conops-hint">… et {lines.length - CHANGES_SHOWN} autres lignes.</li>}
+            </ul>
+          </section>
+        )
+      })}
+    </details>
   )
 }
 

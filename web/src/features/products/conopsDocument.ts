@@ -1,11 +1,11 @@
 import type { Activity, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import type { JourneyStep } from './journey'
-import { computeMissionDiff, summarizeMissionDiff } from '../project-shell/missionDiff'
 import { ALL_VERSIONS, computeCoverage, versionLabel, versionState, versionTagOf } from './productVersions'
 import { actorName, bare, deName, isOut, joinFr, mid, nb, sortedActivities, targetOf } from './conopsShared'
 import { HYPOTHESIS_STATUS_LABEL, fallenAlert, hypothesisStatus, statedHypotheses } from './conopsHypotheses'
 import { type ScenarioView, decisionShares, discardedScenarios, retainedScenarios, scenarioKindLabel, scenarioViews } from './conopsScenarios'
 import { challengeStatus } from './conopsChallenges'
+import { roleImpacts, unchangedRoles } from './conopsImpacts'
 import { GLOSSARY } from '../help/glossary'
 
 // CONOPS du produit (demande utilisateur : « améliorer l'outil afin d'en
@@ -727,45 +727,45 @@ function supportSection(product: Product, missions: Project[], document = false)
 }
 
 function impactsSection(product: Product, missions: Project[], document = false): ConopsSection {
-  const blocks: ConopsBlock[] = [{ kind: 'heading', text: 'Impacts sur les missions (Actuel → Cible)' }]
-  const items: string[] = []
-  for (const m of missions) {
-    if (!m.target) continue
-    const s = summarizeMissionDiff(computeMissionDiff(m, m.target))
-    const part = (label: string, c: { added: number; removed: number; modified: number }) =>
-      c.added + c.removed + c.modified > 0 ? `${label} : +${c.added} / −${c.removed} / ${c.modified} modifié(s)` : ''
-    // Document : « 3 activités ajoutées, 1 retirée et 2 modifiées ».
-    const prose = (singular: string, plural: string, feminine: boolean, c: { added: number; removed: number; modified: number }) => {
-      const agree = (n: number, verb: string) => `${verb}${feminine ? 'e' : ''}${n > 1 ? 's' : ''}`
-      const bits = [
-        c.added ? `${c.added} ${c.added > 1 ? plural : singular} ${agree(c.added, 'ajouté')}` : '',
-        c.removed ? `${c.removed} ${agree(c.removed, 'retiré')}` : '',
-        c.modified ? `${c.modified} ${agree(c.modified, 'modifié')}` : '',
-      ].filter(Boolean)
-      // Le nom n'apparaît qu'une fois : sur le premier nombre cité.
-      if (bits.length > 0 && !c.added) bits[0] = bits[0].replace(/^(\d+) /, (_, n) => `${n} ${Number(n) > 1 ? plural : singular} `)
-      return joinFr(bits)
+  // Lot F : rôle par rôle (conopsImpacts.ts), au lieu des comptes
+  // « 8 activités ajoutées et 7 retirées » que personne ne savait lire.
+  const blocks: ConopsBlock[] = [{ kind: 'heading', text: 'Impacts opérationnels, rôle par rôle (Actuel → Cible)' }]
+  const withTarget = missions.filter((m) => m.target)
+  if (withTarget.length === 0) blocks.push({ kind: 'missing', text: 'Aucune mission avec une Cible : impacts non évaluables.' })
+  for (const m of withTarget) {
+    if (withTarget.length > 1) blocks.push({ kind: 'heading', level: 3, text: `Mission « ${m.name} »` })
+    const rows = roleImpacts(product, m, document)
+    const same = unchangedRoles(product, m, document)
+    const sameText = same.length > 0 ? ` ; sans changement pour ${joinFr(same)}` : ''
+    if (rows.length === 0) {
+      blocks.push({ kind: 'paragraph', text: `Pour la mission « ${m.name} », la Cible ne change le travail de personne.` })
+      continue
     }
-    if (document) {
-      const parts = [
-        prose('activité', 'activités', true, s.activities),
-        prose('acteur', 'acteurs', false, s.actors),
-        prose('phase', 'phases', true, s.phases),
-        prose('échange', 'échanges', false, s.interactions),
-      ].filter(Boolean)
-      items.push(`pour la mission « ${m.name} », ${parts.length > 0 ? parts.join(' ; ') : 'la Cible ne change rien à l’état actuel'}`)
-    } else {
-      const parts = [part('activités', s.activities), part('acteurs', s.actors), part('phases', s.phases), part('échanges', s.interactions)].filter(Boolean)
-      items.push(`${m.name} — ${parts.length > 0 ? parts.join(' ; ') : 'aucun changement'}`)
-    }
+    blocks.push({ kind: 'paragraph', text: `Pour la mission « ${m.name} », passer à la Cible change le travail de ${nb(rows.length, 'rôle')}${sameText}.` })
+    blocks.push({
+      kind: 'table',
+      headers: ['Rôle', 'Ne fait plus', 'Fait autrement', 'Nouveau'],
+      rows: rows.map((r) => [
+        `${r.actor}${r.isNew ? ' (nouveau dans la mission)' : ''}`,
+        r.dropped.join('\n') || '—',
+        r.changed.map((c) => `${c.from} → ${c.to}`).join('\n') || '—',
+        r.gained.join('\n') || '—',
+      ]),
+      edit: 'cartographier',
+    })
   }
-  blocks.push(
-    items.length === 0
-      ? { kind: 'missing', text: 'Aucune mission avec une Cible : impacts non évaluables.' }
-      : document
-        ? { kind: 'paragraph', text: `Passer à la Cible change l’organisation ainsi : ${items.join(' ; ')}.` }
-        : { kind: 'list', items },
-  )
+  blocks.push({
+    kind: 'field',
+    field: 'organizationalImpacts',
+    label: 'Impacts sur l’organisation',
+    placeholder: 'Effectifs, compétences, horaires, procédures, répartition des rôles entre services…',
+  })
+  blocks.push({
+    kind: 'field',
+    field: 'transitionImpacts',
+    label: 'Impacts pendant la transition',
+    placeholder: 'Double fonctionnement, reprise des données, formation, période de rodage, retour arrière possible…',
+  })
   const remaining: string[] = []
   for (const m of missions) {
     const t = m.target
@@ -985,7 +985,7 @@ function glossaryAnnex(sections: ConopsSection[]): ConopsSection {
   ]
   if (used.length > 0) {
     blocks.push({ kind: 'heading', text: 'Notions de la méthode employées dans ce document' })
-    blocks.push({ kind: 'table', headers: ['Terme', 'Définition'], rows: used.map((e) => [e.term, e.definition]) })
+    blocks.push({ kind: 'table', headers: ['Terme', 'Définition'], rows: used.map((e) => [e.term, e.doc ?? e.definition]) })
   }
   return { id: 'glossary', number: 'D', title: 'Glossaire', purpose: 'Les sigles et notions du document, pour qu’il se lise sans l’outil.', blocks }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Product, Project } from '../../api/types'
 import { emergencyMission, emergencyProduct, EXAMPLE_MISSION_NAME } from '../help/emergencyExample'
 import { buildConops } from './conops'
-import { AI_REVIEWER, conopsPlainText, conopsProofreadContext, withAiRemarks } from './conopsText'
+import { AI_REVIEWER, conopsChanges, conopsPlainText, conopsProofreadContext, withAiRemarks } from './conopsText'
 
 // Lot F de l'audit (« le livrable se lit comme un export de base de
 // données », et aucun test ne lisait le texte produit) : le CONOPS de
@@ -75,5 +75,40 @@ describe('relecture du document par l’IA (lot F)', () => {
     expect(next.map((c) => c.id).slice(0, 2)).toEqual(['h', 'a1'])
     expect(next).toHaveLength(3)
     expect(next[2]).toMatchObject({ sectionId: 'mission', author: AI_REVIEWER, text: 'Invérifiable — Invérifiable. Passage : « plus vite ». Suggestion : Un seuil.' })
+  })
+})
+
+describe('ce qui a changé depuis la version figée (lot F)', () => {
+  it('dit, section par section, les lignes ajoutées et retirées — rien si rien n’a changé', () => {
+    const frozen = JSON.parse(JSON.stringify(doc))
+    const context = { ...product.conops }
+    expect(conopsChanges(frozen, context, doc, product.conops)).toEqual([])
+    const conops = { ...product.conops, safety: 'Tout appel est décroché, même sans localisation.' }
+    const changes = conopsChanges(frozen, context, buildConops({ ...product, conops }, [mission], { document: true }), conops)
+    expect(changes).toEqual([
+      expect.objectContaining({
+        id: 'environment',
+        added: ['Contraintes de sécurité et de sûreté : Tout appel est décroché, même sans localisation.'],
+        removed: [`Contraintes de sécurité et de sûreté : ${product.conops.safety}`],
+        isNew: false,
+      }),
+    ])
+  })
+
+  it('lit une version figée d’une forme antérieure sans planter', () => {
+    const old = { sections: [{ id: 'environment', number: '4', title: 'Environnement', blocks: [{ kind: 'table' }, { kind: 'inconnu' }] }] }
+    const changes = conopsChanges(old, { ...product.conops, decisions: undefined } as never, doc, product.conops)
+    expect(changes.find((c) => c.id === 'environment')?.removed).toEqual([])
+    expect(changes.find((c) => c.id === 'traceability')?.isNew).toBe(true)
+  })
+})
+
+describe('annexe D, glossaire (lot F)', () => {
+  it('définit les notions pour le lecteur du document, sans parler de l’outil', () => {
+    const glossary = doc.sections.find((s) => s.id === 'glossary')!
+    const table = glossary.blocks.find((b) => b.kind === 'table')
+    const definitions = table && table.kind === 'table' ? table.rows.map((r) => r[1]).join('\n') : ''
+    expect(definitions).not.toBe('')
+    expect(definitions).not.toMatch(/étape \d|l’outil|cet outil|parcours en|partagée? par nom|alimente le|entité pivot|Robot Framework|couloirs/)
   })
 })

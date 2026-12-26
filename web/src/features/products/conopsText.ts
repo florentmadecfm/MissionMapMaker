@@ -32,7 +32,7 @@ export function blockLines(b: ConopsBlock, c: ProductConops): string[] {
       return [`${b.label} :`, ...(items.length > 0 ? items.map((x) => `- ${x}`) : ['[À compléter]'])]
     }
     case 'decisions':
-      return c.decisions.length > 0
+      return (c.decisions ?? []).length > 0
         ? c.decisions.map((d) => `- ${d.subject || '?'} : ${d.decision || '?'}${d.reason ? ` (raison : ${d.reason})` : ''}`)
         : ['[À compléter] Aucune décision consignée.']
     case 'scenarios':
@@ -55,6 +55,61 @@ export const sectionPlainText = (s: ConopsSection, c: ProductConops) => s.blocks
 
 export const conopsPlainText = (d: ConopsDocument, c: ProductConops) =>
   d.sections.map((s) => [`# ${s.number}. ${s.title}`, sectionPlainText(s, c), ''].join('\n')).join('\n')
+
+// --- Ce qui a changé depuis une version figée (lot F) ---
+// L'audit : « Modifié depuis la dernière version validée » sans dire quoi —
+// l'exploitant devait tout relire. Comparaison ligne à ligne du texte du
+// document, section par section ; une version figée ancienne (blocs d'une
+// forme antérieure) est lue au mieux, un bloc illisible est ignoré.
+
+export interface SectionChange {
+  id: string
+  number: string
+  title: string
+  added: string[]
+  removed: string[]
+  isNew: boolean
+}
+
+function safeLines(section: Partial<ConopsSection>, c: ProductConops): string[] {
+  return (section.blocks ?? []).flatMap((b) => {
+    try {
+      return blockLines(b, c)
+    } catch {
+      return []
+    }
+  })
+}
+
+// Multiensembles : une ligne répétée deux fois puis une seule a « perdu » une occurrence.
+function minus(a: string[], b: string[]): string[] {
+  const left = new Map<string, number>()
+  for (const x of b) left.set(x, (left.get(x) ?? 0) + 1)
+  return a.filter((x) => {
+    const n = left.get(x) ?? 0
+    if (n === 0) return true
+    left.set(x, n - 1)
+    return false
+  })
+}
+
+export function conopsChanges(frozenDoc: unknown, frozenContext: Omit<ProductConops, 'snapshots'>, doc: ConopsDocument, conops: ProductConops): SectionChange[] {
+  const before = ((frozenDoc as Partial<ConopsDocument> | null)?.sections ?? []) as Partial<ConopsSection>[]
+  const oldConops = { ...frozenContext, snapshots: [] } as ProductConops
+  const changes: SectionChange[] = []
+  const ids = [...doc.sections.map((s) => s.id), ...before.map((s) => s.id ?? '').filter((id) => id && !doc.sections.some((s) => s.id === id))]
+  for (const id of ids) {
+    const now = doc.sections.find((s) => s.id === id)
+    const then = before.find((s) => s.id === id)
+    const newLines = now ? safeLines(now, conops) : []
+    const oldLines = then ? safeLines(then, oldConops) : []
+    const added = minus(newLines, oldLines)
+    const removed = minus(oldLines, newLines)
+    if (added.length + removed.length === 0) continue
+    changes.push({ id, number: now?.number ?? then?.number ?? '', title: now?.title ?? then?.title ?? id, added, removed, isNew: !then })
+  }
+  return changes
+}
 
 // --- Relecture du document par l'IA ---
 

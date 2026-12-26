@@ -50,3 +50,28 @@ export function saveCharter(charter: ExportCharter): void {
 export function charterHeaderText(charter: ExportCharter): string {
   return [charter.organisation?.trim(), charter.classification?.trim()].filter(Boolean).join(' — ')
 }
+
+// Lot F (audit : « le PDF n'a ni en-tête ni pied de page ») : boîtes de
+// marge de la page imprimée — titre du document et mention de la charte en
+// haut, mention de diffusion et numéro de page en bas. Injectées le temps
+// de l'impression (Chromium ≥ 131, Firefox ≥ 138 ; ignorées ailleurs, le
+// document s'imprime alors comme avant).
+const cssString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ')}"`
+
+export function printPageCss(title: string, charter: ExportCharter): string {
+  const header = charterHeaderText(charter)
+  const classification = charter.classification?.trim() ?? ''
+  const box = 'font-size: 8.5pt; color: #64748b;'
+  return [
+    '@page {',
+    '  margin: 18mm 15mm;',
+    `  @top-left { content: ${cssString(title)}; ${box} }`,
+    header ? `  @top-right { content: ${cssString(header)}; ${box} }` : '',
+    classification ? `  @bottom-left { content: ${cssString(classification)}; ${box} }` : '',
+    `  @bottom-right { content: "Page " counter(page) " / " counter(pages); ${box} }`,
+    '}',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+

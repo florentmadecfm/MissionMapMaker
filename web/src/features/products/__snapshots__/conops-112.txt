@@ -134,8 +134,14 @@ Maintenance et support : [À compléter]
 Retrait : [À compléter]
 
 # 8. Impacts et risques
-## Impacts sur les missions (Actuel → Cible)
-Passer à la Cible change l’organisation ainsi : pour la mission « Traiter un appel d’urgence », 8 activités ajoutées et 7 retirées ; 4 phases modifiées ; 8 échanges ajoutés et 4 retirés.
+## Impacts opérationnels, rôle par rôle (Actuel → Cible)
+Pour la mission « Traiter un appel d’urgence », passer à la Cible change le travail de 3 rôles.
+Rôle | Ne fait plus | Fait autrement | Nouveau
+Opérateur de prise d’appel | Transférer au service compétent / Demander l’adresse oralement | Décrocher → Décrocher (file d’appels unique) / Qualifier l’urgence (questions libres) → Qualifier avec le questionnaire commun | Confirmer la position avec l’appelant / Partager la fiche sans ressaisie
+Chef de salle | — | Engager les moyens → Engager les moyens depuis la fiche | —
+Service de localisation (nouveau dans la mission) | — | — | Localiser le téléphone automatiquement
+Impacts sur l’organisation : [À compléter]
+Impacts pendant la transition : [À compléter]
 Risques :
 - Résistance au changement des services habitués à leur propre numéro
 
@@ -171,17 +177,17 @@ Termes propres au produit :
 [À compléter]
 ## Notions de la méthode employées dans ce document
 Terme | Définition
-Produit | Le système dont on écrit le CONOPS. Un produit = un CONOPS = un parcours en 6 étapes ; il sert une ou plusieurs missions.
-Mission | Une façon d’employer le produit, de bout en bout (ex. « traiter un appel d’urgence »). Chaque mission a sa carte : les personas en couloirs, les phases en colonnes, les activités au croisement.
-Carte | Représentation d’une mission : qui fait quoi (activités), à quelle phase, et ce qu’ils échangent (interactions). Elle existe en deux états : Actuel et Cible.
-Actuel | La mission telle qu’elle se déroule aujourd’hui, sans le produit — avec ses irritants. Elle alimente le §2 du document.
-Cible | La mission telle qu’elle se déroulera avec le produit. Créée par copie de l’Actuel puis modifiée ; les scénarios s’y déroulent et les exigences s’y rattachent.
-Persona | Une personne (ou un système, si son type est « système ») qui joue un rôle dans la mission. Sa fiche (à propos, objectifs, frustrations) est partagée par nom entre toutes les missions.
-Phase | Une étape de la mission (colonne de la carte), avec si besoin sa durée typique et la satisfaction observée.
-Activité | Ce qu’un persona fait à une phase donnée — l’entité pivot : les scénarios la parcourent et les exigences (SSS) s’y rattachent.
-Version du produit | Une livraison du produit (V1, V2…). Chaque activité de la Cible dit à partir de quelle version le produit la prend en charge, ou si elle est « Hors produit ».
+Produit | Le système dont ce document décrit l’emploi ; il sert une ou plusieurs missions.
+Mission | Une façon d’employer le produit, de bout en bout (ex. « traiter un appel d’urgence ») : qui y intervient, à quelles phases, pour faire quoi.
+Carte | Schéma d’une mission : qui fait quoi (activités), à quelle phase, et ce que les acteurs s’échangent. Le document la montre dans son état actuel (§2) et avec le produit (§5).
+Actuel | La mission telle qu’elle se déroule aujourd’hui, sans le produit, avec ses irritants (§2).
+Cible | La mission telle qu’elle se déroulera avec le produit (§5) ; les scénarios opérationnels s’y déroulent.
+Persona | Un acteur de la mission : une personne, ou un système, qui y joue un rôle (§3).
+Phase | Une étape de la mission, avec si besoin sa durée typique et la satisfaction observée.
+Activité | Ce qu’un acteur fait à une phase donnée de la mission ; les scénarios s’y déroulent et les exigences s’y rattachent.
+Version du produit | Une livraison du produit (V1, V2…). Le document dit, pour chaque activité, à partir de quelle version le produit la prend en charge.
 Hypothèse | Ce que le concept tient pour vrai sans l’avoir prouvé, avec le risque s’il est faux, le moyen de le vérifier et, si possible, un scénario de rechange. Une hypothèse « tombée » remet le CONOPS en cause.
-Scénario opérationnel | Un récit court et concret (SCN-001…) de ce qui se passe sur la Cible d’une mission : déclencheur, étapes, point de décision, résultat, critère de succès. 5 à 10 suffisent.
+Scénario opérationnel | Un récit court et concret (SCN-001…) de ce qui se passe avec le produit : déclencheur, étapes, point de décision, résultat, critère de succès (§6).
 Famille de scénario | Nominal (cas courant), charge (pic d’activité), exception (cas hors norme), panne (mode dégradé), maintenance.
 Point de décision | Le moment d’un scénario où quelqu’un tranche : qui décide, quand, avec quelle information. Il révèle le partage des décisions entre personnes et système.
 Revue contradictoire | On attaque le concept pour le tester : chaque objection (OBJ-001…) se tranche — retenue (le concept change), acceptée comme risque, ou écartée avec sa raison.
@@ -190,7 +196,7 @@ Exploitant | Celui qui emploiera le produit au quotidien (ou son représentant).
 MOA | Maîtrise d’ouvrage : celui qui exprime le besoin et porte le projet.
 Maîtrise d’œuvre | Celui qui conçoit et réalise le produit. À ne pas confondre avec les « mesures d’efficacité » (MOE en anglais).
 Mesure d’efficacité | Indicateur (KPI) qui dit si le produit atteint son but, avec une valeur de départ et une cible (§9 du document).
-Version figée | Copie du CONOPS prise à sa validation par l’exploitant, pour une version du produit ; l’outil signale ensuite ce qui a changé depuis.
+Version figée | Copie du document prise à sa validation par l’exploitant, pour une version du produit ; elle sert de référence pour voir ce qui a changé depuis.
 
 # E. Documents de référence
 Documents de référence :

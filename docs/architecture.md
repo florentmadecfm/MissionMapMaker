@@ -651,3 +651,31 @@ Contrôles de substance et relecture du document (F3) :
   Le serveur écarte une remarque qui vise une section absente ou vide.
   Distincte de la revue contradictoire (étape Éprouver), qui attaque le
   concept et non l'écrit.
+
+Impacts, versions, glossaire et PDF (F4-F5) :
+
+- **§8 — Impacts rôle par rôle** (`conopsImpacts.ts`, `roleImpacts`) : à la
+  place de « 8 activités ajoutées et 7 retirées », un tableau Rôle / Ne
+  fait plus / Fait autrement / Nouveau. Rapprochement par NOM d'acteur
+  puis d'activité (une Cible saisie à part n'a pas les identifiants de
+  l'Actuel) ; « fait autrement » = même acteur, nom qui prolonge l'ancien
+  ou même verbe dans la même phase. Un rapprochement manqué se lit « ne
+  fait plus » + « nouveau », jamais une perte silencieuse. Dans le Word,
+  les acteurs de l'opération (hors produit seulement) n'y figurent pas
+  (ils sont au §3) ; l'écran les montre.
+- **§8 — Impacts sur l'organisation et pendant la transition** (IEEE 1362
+  §7) : `organizationalImpacts`, `transitionImpacts` (déclarés côté Go),
+  saisis dans Rédiger ; bonne pratique « impacts » (étape Rédiger).
+- **Ce qui a changé depuis la version figée** (`conopsChanges`,
+  annexe C) : sous « Modifié depuis la dernière version validée », la
+  liste des lignes ajoutées et retirées, section par section — l'exploitant
+  ne relit que cela pour revalider. Une version figée d'une forme
+  antérieure est lue au mieux (bloc illisible ignoré).
+- **Annexe D** : chaque notion a une définition pour le LECTEUR du
+  document (`GlossaryEntry.doc`), sans parler de l'outil (« parcours en
+  6 étapes », « partagée par nom », « alimente le §2 ») ; l'aide de
+  l'application garde la sienne. Un test refuse le retour de ce jargon.
+- **PDF** : en-tête (titre du document, organisation et mention de
+  diffusion de la charte) et pied de page (mention, « Page n / N »)
+  injectés le temps de l'impression (`printPageCss`, boîtes de marge
+  `@page` — Chromium ≥ 131, Firefox ≥ 138).

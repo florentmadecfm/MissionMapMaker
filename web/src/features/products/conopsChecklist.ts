@@ -189,6 +189,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       ok: fallenHypotheses(c).length === 0,
       hint: 'Une hypothèse tombée remet le concept en cause : révisez-le, puis reformulez ou retirez l’hypothèse.',
     },
+    {
+      id: 'impacts',
+      label: 'Impacts sur l’organisation et pendant la transition décrits',
+      ok: isSentence(c.organizationalImpacts) && filled(c.transitionImpacts),
+      hint: '§8 — effectifs, compétences, procédures ; double fonctionnement, reprise des données, formation.',
+    },
     { id: 'risks', label: 'Risques listés', ok: c.risks.length > 0 || statedHypotheses(c).some((h) => filled(h.risk)), hint: '§8.' },
     {
       id: 'needs',

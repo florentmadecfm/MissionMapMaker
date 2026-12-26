@@ -30,7 +30,9 @@ import {
   type ConopsBlock,
 } from './conops'
 import { buildConopsDocx, documentStyles, mapKey } from './exportConops'
-import { charterColor, charterHeaderText } from './exportCharter'
+import { roleImpacts, unchangedRoles } from './conopsImpacts'
+import { OUT_OF_PRODUCT } from './productVersions'
+import { charterColor, charterHeaderText, printPageCss } from './exportCharter'
 import { conopsReadiness } from './journey'
 
 const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
@@ -173,8 +175,65 @@ describe('buildConops', () => {
   })
 
   it('§8-9 : impacts Actuel → Cible et mesures d’efficacité reliées aux phases', () => {
-    expect(texts(section('impacts').blocks)[1]).toMatch(/^Service en salle — activités : \+3/)
+    const table = section('impacts').blocks.find((b) => b.kind === 'table' && b.headers[0] === 'Rôle')
+    expect(table && table.kind === 'table' && table.headers).toEqual(['Rôle', 'Ne fait plus', 'Fait autrement', 'Nouveau'])
+    expect(section('impacts').blocks).toContainEqual(expect.objectContaining({ kind: 'field', field: 'organizationalImpacts' }))
+    expect(section('impacts').blocks).toContainEqual(expect.objectContaining({ kind: 'field', field: 'transitionImpacts' }))
     expect(texts(section('moe').blocks)).toContain('Commande (Service en salle)')
+  })
+})
+
+// Lot F (audit : « 8 activités ajoutées et 7 retirées » ne dit à personne
+// ce qui change pour lui).
+describe('roleImpacts : ce qui change, rôle par rôle', () => {
+  const act = (id: string, name: string, actorId: string, phaseId: string, extra: Partial<Activity> = {}) =>
+    ({ id, name, actorId, phaseId, order: 0, painPoints: [], kpiLinks: [], ...extra }) as unknown as Activity
+  const actors = [
+    { id: 'serveur', name: 'Serveur' },
+    { id: 'caissier', name: 'Caissier' },
+    { id: 'client', name: 'Client' },
+  ] as unknown as Actor[]
+  const phases = [
+    { id: 'p1', name: 'Commande', order: 0 },
+    { id: 'p2', name: 'Paiement', order: 1 },
+  ]
+  const m = {
+    id: 'm',
+    name: 'Servir',
+    actors,
+    phases,
+    interactions: [],
+    activities: [
+      act('a1', 'Prendre la commande', 'serveur', 'p1'),
+      act('a2', 'Porter le ticket en cuisine', 'serveur', 'p1'),
+      act('a3', 'Encaisser', 'caissier', 'p2'),
+      act('a4', 'Commander', 'client', 'p1'),
+    ],
+    target: {
+      label: 'Cible',
+      actors,
+      phases,
+      interactions: [],
+      activities: [
+        act('b1', 'Prendre la commande sur tablette', 'serveur', 'p1', { productVersionId: 'v1' }),
+        act('b2', 'Servir à table', 'serveur', 'p2', { productVersionId: 'v1' }),
+        act('b3', 'Encaisser', 'caissier', 'p2', { productVersionId: 'v1' }),
+        act('b4', 'Commander depuis le QR code', 'client', 'p1', { productVersionId: OUT_OF_PRODUCT }),
+      ],
+    },
+  } as unknown as Project
+  const p = { ...product, versions: [{ id: 'v1', name: 'V1' }] } as Product
+
+  it('ne fait plus / fait autrement / nouveau, rapprochés par nom ; inchangé à part', () => {
+    expect(roleImpacts(p, m)).toEqual([
+      { actor: 'Serveur', dropped: ['Porter le ticket en cuisine'], changed: [{ from: 'Prendre la commande', to: 'Prendre la commande sur tablette' }], gained: ['Servir à table'], isNew: false },
+      { actor: 'Client', dropped: [], changed: [{ from: 'Commander', to: 'Commander depuis le QR code' }], gained: [], isNew: false },
+    ])
+    expect(unchangedRoles(p, m)).toEqual(['Caissier'])
+  })
+
+  it('document : un acteur de l’opération (hors produit seulement) n’est pas un rôle du produit', () => {
+    expect(roleImpacts(p, m, true).map((r) => r.actor)).toEqual(['Serveur'])
   })
 })
 
@@ -869,3 +928,16 @@ describe('lot D — sections IEEE 1362', () => {
     expect(check({ ...done, conops: { ...done.conops, modes: [{ id: 'm', name: 'Dégradé', scenarioIds: ['mort'] }] } } as Product).modes).toBe(false)
   })
 })
+
+// Lot F : en-tête et pied de page du PDF (impression du navigateur).
+describe('printPageCss', () => {
+  it('titre, charte et numéro de page dans les marges ; guillemets échappés', () => {
+    const css = printPageCss('Concept d’opérations — Le "112"', { organisation: 'SDIS 99', classification: 'Diffusion restreinte' })
+    expect(css).toContain('@top-left { content: "Concept d’opérations — Le \\"112\\""')
+    expect(css).toContain('@top-right { content: "SDIS 99 — Diffusion restreinte"')
+    expect(css).toContain('@bottom-left { content: "Diffusion restreinte"')
+    expect(css).toContain('counter(page) " / " counter(pages)')
+    expect(printPageCss('T', {})).not.toMatch(/top-right|bottom-left/)
+  })
+})
+
