@@ -1039,3 +1039,32 @@ se fait après les lots.
   `express-verify.spec.ts` (objection, mesure, rôle et proposition réglés
   sans le mode Expert) ; `ai-fullstack` et `ai-autopilot` passent par les
   nouvelles étapes.
+
+**H5 — préparation en parallèle** (`pool.ts`, `runPool`,
+`AI_CONCURRENCY = 3`) :
+
+- Les cartes des missions du brief et les Cibles partent en parallèle,
+  trois à la fois. Avant, elles partaient mission par mission ; avec un
+  vrai modèle (30 à 60 s par appel), 5 missions faisaient 10 appels
+  d'affilée. Les résultats gardent l'ordre du brief.
+- L'avancement s'affiche mission par mission (« 2/5 ») pour les cartes et
+  pour les Cibles.
+- Une Cible en échec n'arrête plus les autres : l'étape est en erreur avec
+  ce qui a abouti, la mission concernée et « Réessayer ». Avant, la
+  première panne coupait les suivantes.
+- Les rôles et les mesures d'efficacité, indépendants l'un de l'autre,
+  partent en même temps. L'ordre des autres étapes ne change pas : la revue
+  lit les fiches complétées, et les champs du document lisent rôles et
+  mesures.
+- Garde-fou : la lecture du produit, le calcul de la Cible et son
+  application se font d'un seul tenant. Deux réponses arrivées ensemble ne
+  créent pas deux fois la même version du produit.
+- Arbitrage : trois appels à la fois, pas plus. Au-delà, les fournisseurs
+  limitent le débit (429), et les nouvelles tentatives coûteraient plus
+  que le parallélisme ne rapporte.
+- Tests : `pool.test.ts`, qui couvre :
+  - l'ordre et la limite du pool ;
+  - les cartes en parallèle, avec leur avancement ;
+  - les Cibles en parallèle (une seule version, une panne isolée,
+    l'avancement) ;
+  - les rôles et mesures en même temps.

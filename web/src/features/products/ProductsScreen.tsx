@@ -634,6 +634,9 @@ export function ProductsScreen({
         createProject: (name) => api.createProject(name),
         saveProject: (p) => api.saveProject(p),
         errorMessage: aiErrorMessage,
+        onProgress: (finished, total) => {
+          if (total > 1) setAutopilot({ running: true, results: [...done, { stage: 'maps', status: 'running', detail: `${finished}/${total}` }] })
+        },
       },
       briefMissions,
       missions,

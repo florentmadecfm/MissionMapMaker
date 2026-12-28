@@ -3,6 +3,7 @@ import { AI_FIELD } from './conopsDraft'
 import { newHypothesis } from './conopsScenarios'
 import { nb } from './conopsShared'
 import type { StageResult } from './conopsAutopilot'
+import { AI_CONCURRENCY, runPool } from './pool'
 
 // Lot G3 de l'audit « simplifier, automatiser, favoriser l'IA » : partir
 // d'un brief (note, compte rendu d'entretien, cahier des charges) plutôt
@@ -83,6 +84,8 @@ export interface BriefMapsIo {
   createProject: (name: string) => Promise<Project>
   saveProject: (project: Project) => Promise<Project>
   errorMessage: (e: unknown) => string
+  // Lot H5 : avancement, carte par carte.
+  onProgress?: (done: number, total: number) => void
 }
 
 export interface BriefMapsResult {
@@ -98,34 +101,44 @@ const emptyMission = (name: string) => ({ id: '', name, actors: [], phases: [], 
 const painCount = (p: Project) => p.activities.reduce((n, a) => n + a.painPoints.length, 0)
 
 export async function mapBriefMissions(io: BriefMapsIo, missions: BriefMission[], existing: Project[], productId: string): Promise<BriefMapsResult> {
-  const result: BriefMapsResult = { created: [], enriched: [], failed: [], kept: [] }
+  // Un nom répété dans le brief ne compte qu'une fois.
   const seen = new Set<string>()
-  for (const m of missions) {
+  const unique = missions.filter((m) => {
     const key = norm(m.name ?? '')
-    if (!key || seen.has(key)) continue
+    if (!key || seen.has(key)) return false
     seen.add(key)
-    const current = existing.find((p) => norm(p.name) === key)
+    return true
+  })
+  type Outcome = { kind: 'created' | 'enriched'; project: Project } | { kind: 'kept'; name: string } | { kind: 'failed'; mission: BriefMission; error: string }
+  let done = 0
+  // Lot H5 : les cartes partent en parallèle, quelques-unes à la fois.
+  const outcomes = await runPool(unique, AI_CONCURRENCY, async (m): Promise<Outcome> => {
+    const current = existing.find((p) => norm(p.name) === norm(m.name))
     try {
       if (current && current.activities.length > 0) {
         // Carte déjà dessinée (peut-être à la main) : on n'y touche pas,
         // on y place seulement les irritants du brief.
         const withPains = attachPainPoints(current, m.painPoints ?? [])
-        if (painCount(withPains) > painCount(current)) result.enriched.push(await io.saveProject(withPains))
-        else result.kept.push(current.name)
-        continue
+        if (painCount(withPains) > painCount(current)) return { kind: 'enriched', project: await io.saveProject(withPains) }
+        return { kind: 'kept', name: current.name }
       }
       const mapped = attachPainPoints(await io.generateMap(current ?? emptyMission(m.name), m.description), m.painPoints ?? [])
       if (mapped.activities.length === 0) throw new Error('la carte proposée par l’IA ne contient aucune activité')
-      if (current) {
-        result.enriched.push(await io.saveProject({ ...mapped, productId }))
-      } else {
-        const created = await io.createProject(m.name)
-        const { actors, phases, activities, interactions } = mapped
-        result.created.push(await io.saveProject({ ...created, actors, phases, activities, interactions, productId }))
-      }
+      if (current) return { kind: 'enriched', project: await io.saveProject({ ...mapped, productId }) }
+      const created = await io.createProject(m.name)
+      const { actors, phases, activities, interactions } = mapped
+      return { kind: 'created', project: await io.saveProject({ ...created, actors, phases, activities, interactions, productId }) }
     } catch (e) {
-      result.failed.push({ mission: m, error: io.errorMessage(e) })
+      return { kind: 'failed', mission: m, error: io.errorMessage(e) }
+    } finally {
+      io.onProgress?.(++done, unique.length)
     }
+  })
+  const result: BriefMapsResult = { created: [], enriched: [], failed: [], kept: [] }
+  for (const o of outcomes) {
+    if (o.kind === 'failed') result.failed.push({ mission: o.mission, error: o.error })
+    else if (o.kind === 'kept') result.kept.push(o.name)
+    else (o.kind === 'created' ? result.created : result.enriched).push(o.project)
   }
   return result
 }

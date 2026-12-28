@@ -24,6 +24,7 @@ import { conopsProofreadContext, withAiRemarks } from './conopsText'
 import { markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
 import { nb } from './conopsShared'
 import { aiErrorMessage } from './aiErrors'
+import { AI_CONCURRENCY, runPool } from './pool'
 import { applyScenarioDetails, kpiContext, roleContext, rolesFromDrafts, scenarioDetailContext, withKpiSuggestions, withRoles } from './conopsEssentials'
 
 // Lot G4 de l'audit « simplifier, automatiser, favoriser l'IA » : les
@@ -110,21 +111,36 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
     if (todo.length === 0)
       return { status: 'skipped', detail: missions.length === 0 ? 'aucune mission' : 'chaque mission décrite a déjà sa Cible' }
     let done = 0
-    for (const m of todo) {
-      const product = io.getProduct()
-      const { target, newVersions } = targetFromProposal(product, m, await io.api.proposeTarget(targetProposalContext(product, m)))
-      if (target.activities.length === 0) continue
-      await io.saveTarget(m.id, target)
-      missions = missions.map((x) => (x.id === m.id ? { ...x, target } : x))
-      const latest = io.getProduct()
-      io.setProduct({
-        ...latest,
-        versions: [...latest.versions, ...newVersions.filter((v) => !latest.versions.some((x) => x.id === v.id))],
-        conops: markTargetPending(latest.conops, m.id),
-      })
-      done++
-    }
-    return { status: 'done', detail: `${nb(done, 'Cible proposée', 'Cibles proposées')}` }
+    let finished = 0
+    const failures: string[] = []
+    // Lot H5 : les Cibles partent en parallèle ; chaque réponse s'applique
+    // au produit le plus récent dès qu'elle arrive.
+    await runPool(todo, AI_CONCURRENCY, async (m) => {
+      try {
+        const proposal = await io.api.proposeTarget(targetProposalContext(io.getProduct(), m))
+        // Lire le produit, calculer la Cible et l'appliquer d'un seul tenant :
+        // deux réponses ne créent pas deux fois la même version.
+        const latest = io.getProduct()
+        const { target, newVersions } = targetFromProposal(latest, m, proposal)
+        if (target.activities.length === 0) return
+        io.setProduct({
+          ...latest,
+          versions: [...latest.versions, ...newVersions.filter((v) => !latest.versions.some((x) => x.id === v.id))],
+          conops: markTargetPending(latest.conops, m.id),
+        })
+        await io.saveTarget(m.id, target)
+        missions = missions.map((x) => (x.id === m.id ? { ...x, target } : x))
+        done++
+      } catch (e) {
+        failures.push(`« ${m.name} » : ${aiErrorMessage(e)}`)
+      } finally {
+        finished++
+        if (todo.length > 1) report({ stage: 'target', status: 'running', detail: `${finished}/${todo.length}` })
+      }
+    })
+    const detail = nb(done, 'Cible proposée', 'Cibles proposées')
+    if (failures.length > 0) return { status: 'error', detail: [detail, ...failures.map((f) => `pas de Cible pour ${f}`)].join(' ; ') }
+    return { status: 'done', detail }
   })
 
   await stage('scenarios', async () => {
@@ -172,8 +188,9 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
     return { status: 'done', detail: `${nb(created.length, 'objection', 'objections')} à trancher` }
   })
 
+  // Lot H5 : rôles et mesures d'efficacité sont indépendants — en même temps.
   // Lot H3 : le rôle de chaque acteur qui n'en a pas (§3).
-  await stage('roles', async () => {
+  const rolesStage = stage('roles', async () => {
     const context = roleContext(io.getProduct(), missions)
     if (!context) return { status: 'skipped', detail: missions.length === 0 ? 'aucune mission' : 'chaque acteur a son rôle' }
     const roles = rolesFromDrafts(await io.api.draftConopsFields(context))
@@ -188,7 +205,7 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
 
   // Lot H3 : les mesures d'efficacité (§9), tirées du cadrage ; une valeur
   // que personne n'a donnée reste « [à chiffrer] ».
-  await stage('kpis', async () => {
+  const kpisStage = stage('kpis', async () => {
     const product = io.getProduct()
     if (product.kpis.length > 0) return { status: 'skipped', detail: 'mesures d’efficacité déjà définies' }
     const suggestions = await io.api.generateKpiSuggestions(kpiContext(product, missions))
@@ -196,6 +213,7 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
     if (added.length > 0) io.setProduct(next)
     return { status: 'done', detail: nb(added.length, 'mesure proposée', 'mesures proposées') }
   })
+  await Promise.all([rolesStage, kpisStage])
 
   await stage('fields', async () => {
     const product = io.getProduct()
