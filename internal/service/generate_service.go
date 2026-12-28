@@ -675,6 +675,12 @@ func (s *GenerateService) ReadBrief(ctx context.Context, briefContext llm.Conops
 		ChangePriorities: strings.TrimSpace(d.ChangePriorities),
 		Hypotheses:       []llm.DraftBriefHypothesis{},
 		Missions:         []llm.DraftBriefMission{},
+		Evidence:         []llm.DraftBriefEvidence{},
+	}
+	for _, e := range d.Evidence {
+		if strings.TrimSpace(e.Field) != "" && strings.TrimSpace(e.Quote) != "" {
+			out.Evidence = append(out.Evidence, llm.DraftBriefEvidence{Field: strings.TrimSpace(e.Field), Quote: strings.TrimSpace(e.Quote)})
+		}
 	}
 	for _, h := range d.Hypotheses {
 		if strings.TrimSpace(h.Text) != "" {

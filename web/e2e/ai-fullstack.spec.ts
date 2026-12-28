@@ -8,23 +8,30 @@ import { apiClearLlm, apiConfigureLlm, startFakeLlm, type FakeLlmHandler } from 
 // navigateur. Le faux fournisseur répond selon l'outil demandé ; chaque
 // étape (brief, carte, Cible, scénarios, revue, champs, relecture) passe
 // donc par son outil et son prompt.
-test('du brief au CONOPS à travers le serveur : les 7 outils IA sont appelés et leurs propositions enregistrées', async ({ page }) => {
+test('du brief au CONOPS à travers le serveur : chaque outil IA appelé, propositions enregistrées et ancrées dans le brief', async ({ page }) => {
   const missionName = uniqueName('Servir un client')
-  const handler: FakeLlmHandler = (tool, input) => {
+  const mapTexts: string[] = []
+  const handler: FakeLlmHandler = (tool, input, raw) => {
     switch (tool) {
       case 'read_brief':
         return {
           problem: 'Aux heures de pointe, le client attend plus de 10 minutes pour commander.',
-          hypotheses: [{ text: 'Les clients acceptent de commander depuis leur téléphone.', risk: 'Retour à la commande au serveur.' }],
+          // Lot H4 : une citation exacte, une inventée.
+          hypotheses: [{ text: 'Les clients acceptent de commander depuis leur téléphone.', risk: 'Retour à la commande au serveur.', evidence: 'Tous les clients adorent leur téléphone.' }],
+          evidence: [{ field: 'problem', quote: 'les commandes se perdent entre la salle et la cuisine' }],
           missions: [
             {
               name: missionName,
               description: 'Le client appelle le serveur, qui note la commande sur un carnet puis la porte en cuisine.',
-              painPoints: [{ activity: 'noter la commande', text: 'Commande mal relue en cuisine' }],
+              painPoints: [
+                { activity: 'noter la commande', text: 'Commande mal relue en cuisine' },
+                { activity: 'attendre la carte', text: 'Attente de la carte' },
+              ],
             },
           ],
         }
       case 'extract_process':
+        mapTexts.push(raw)
         return {
           actors: [{ name: 'Client' }, { name: 'Serveur' }],
           phases: [{ name: 'Commande', order: 1 }],
@@ -112,7 +119,7 @@ test('du brief au CONOPS à travers le serveur : les 7 outils IA sont appelés e
     // proposition (champ, hypothèse, scénario, Cible).
     await expect
       .poll(async () => (await apiGetProduct(product.id)).conops.comments?.length ?? 0, { timeout: 5000 })
-      .toBe(1)
+      .toBe(2)
     const conops = (await apiGetProduct(product.id)).conops
     expect(conops.problem).toBe('Aux heures de pointe, le client attend plus de 10 minutes pour commander.')
     expect(conops.hypotheses.map((h: { code: string }) => h.code)).toEqual(['HYP-001'])
@@ -124,10 +131,22 @@ test('du brief au CONOPS à travers le serveur : les 7 outils IA sont appelés e
       mission.target!.activities[0].id,
     ])
     expect(conops.challenges.map((c: { title: string; category: string }) => [c.title, c.category])).toEqual([['Wifi en panne', 'failure']])
-    expect(conops.comments[0]).toMatchObject({ author: 'Relecteur IA', text: 'Clarté — Phrase trop longue.' })
+    // Lot H4 : l'irritant que la carte ne reconnaît pas devient un commentaire.
+    expect(conops.comments.map((c: { author: string }) => c.author).sort()).toEqual(['Lecture du brief', 'Relecteur IA'])
+    expect(conops.comments.find((c: { author: string }) => c.author === 'Relecteur IA')).toMatchObject({ text: 'Clarté — Phrase trop longue.' })
+    expect(conops.comments.find((c: { author: string }) => c.author === 'Lecture du brief').text).toContain('« Attente de la carte »')
+    // Le brief est gardé comme source ; la carte s'est dessinée d'après lui.
+    expect(conops.sources.map((src: { kind: string; text: string }) => [src.kind, src.text])).toEqual([['brief', 'Compte rendu de l’atelier : les commandes se perdent entre la salle et la cuisine.']])
+    expect(mapTexts[0]).toContain('### Brief d’origine — pour le détail ; ne dessine que la mission')
+    expect(mapTexts[0]).toContain('les commandes se perdent entre la salle et la cuisine')
     // La mesure d'efficacité : départ tiré du cadrage, cible « [à chiffrer] ».
     const kpis = (await apiGetProduct(product.id)).kpis as { name: string; baseline: string; target: string }[]
     expect(kpis.map((k) => [k.name, k.baseline, k.target])).toEqual([['Attente avant de commander', '10', '[à chiffrer]']])
+    // Les citations se vérifient dans la file : l'une figure dans le brief, l'autre non.
+    await bar.getByRole('button', { name: /✨ À valider/ }).click()
+    for (const group of [/§1 /, /Hypothèses/]) await bar.locator('.ai-queue-group-toggle', { hasText: group }).click()
+    await expect(bar.locator('[data-queue="field:problem"] .ai-evidence')).toHaveText('D’après le brief : « les commandes se perdent entre la salle et la cuisine »')
+    await expect(bar.locator('[data-queue^="hypothesis:"] .ai-evidence-missing')).toContainText('Citation introuvable dans le brief')
     const pending: string[] = conops.aiPending
     expect(pending).toContain(`scenario:${scenario.id}`)
     expect(pending).toContain(`target:${created.id}`)

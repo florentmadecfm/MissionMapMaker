@@ -7,6 +7,7 @@ import { AI_REVIEWER } from './conopsText'
 import { pendingProposals } from './conopsTarget'
 import type { JourneyStep } from './journey'
 import { roleOf } from './conopsEssentials'
+import { quoteFound } from './conopsBrief'
 
 // Lot G4 : une seule file pour tout ce que l'IA a proposé et que personne
 // n'a encore relu — champs du document, Cibles, scénarios — plutôt que de
@@ -28,6 +29,9 @@ export interface QueueItem {
   order: number
   // Champ du document à plusieurs éléments (une ligne par élément).
   list?: boolean
+  // Lot H4 : la phrase du brief qui fonde la proposition, et si elle y
+  // figure bien (sinon, citation à vérifier).
+  evidence?: { quote: string; found: boolean }
 }
 
 // Le texte proposé se lit en entier dans la file (lot H2) : on relit là où
@@ -96,7 +100,11 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
       items.push({ key, kind: 'hypothesis', ref, title: `${h.code} — hypothèse`, preview: cut(h.text?.trim() ?? ''), step: 'cadrer', group: 'Hypothèses', order: 1.5 })
     }
   }
-  return items
+  // Lot H4 : citation du brief, vérifiée contre les sources gardées.
+  return items.map((item) => {
+    const quote = c.aiEvidence?.[item.key]?.trim()
+    return quote ? { ...item, evidence: { quote, found: quoteFound(c.sources, quote) } } : item
+  })
 }
 
 // Lot H2 : la file se relit groupe par groupe, dans l'ordre du document.

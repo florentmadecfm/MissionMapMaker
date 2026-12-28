@@ -432,6 +432,14 @@ export interface Product {
   conops: ProductConops
 }
 
+export interface ConopsSource {
+  id: string
+  kind: 'brief' | 'interview'
+  title?: string
+  text: string
+  addedAt?: string
+}
+
 export interface ProductConops {
   problem?: string
   exclusions?: string
@@ -448,6 +456,10 @@ export interface ProductConops {
   transitionImpacts?: string
   // Lot G1 : propositions de l'IA pas encore relues (« field:problem »…).
   aiPending?: string[]
+  // Lot H4 : briefs et comptes rendus d'entretien conservés comme sources ;
+  // pour une proposition tirée d'un brief, la phrase qui la fonde.
+  sources?: ConopsSource[]
+  aiEvidence?: Record<string, string>
   // Anciennes hypothèses en texte libre : reprises dans `hypotheses` à la
   // lecture (client.ts) ; conservé pour les versions figées.
   assumptions: string[]
@@ -729,8 +741,10 @@ export interface DraftBrief {
   limitations?: string
   changeReasons?: string
   changePriorities?: string
-  hypotheses: { text: string; risk?: string; verification?: string }[]
+  hypotheses: { text: string; risk?: string; verification?: string; evidence?: string }[]
   missions: { name: string; description: string; painPoints?: { activity: string; text: string }[] }[]
+  // Lot H4 : pour chaque champ du cadrage, la phrase du brief qui le fonde.
+  evidence?: { field: string; quote: string }[]
 }
 
 export type RemarkCategory = 'clarity' | 'jargon' | 'consistency' | 'vague' | 'missing'

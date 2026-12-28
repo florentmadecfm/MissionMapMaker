@@ -594,7 +594,9 @@ func TestReadBrief_RejectsEmptyOrTooLong(t *testing.T) {
 func TestReadBrief_KeepsCompleteItems(t *testing.T) {
 	g := &recordingGenerator{brief: &llm.DraftBrief{
 		Problem:    "  L'appelant se répète.  ",
-		Hypotheses: []llm.DraftBriefHypothesis{{Text: "Les opérateurs acceptent un questionnaire commun."}, {Text: " "}},
+		Hypotheses: []llm.DraftBriefHypothesis{{Text: "Les opérateurs acceptent un questionnaire commun.", Evidence: "Les chefs de salle veulent un seul questionnaire."}, {Text: " "}},
+		// Lot H4 : les citations du brief suivent, sans les vides.
+		Evidence: []llm.DraftBriefEvidence{{Field: " problem ", Quote: " L'appelant répète tout. "}, {Field: "limitations", Quote: " "}},
 		Missions: []llm.DraftBriefMission{
 			{Name: " Traiter un appel ", Description: "L'opérateur décroche puis transfère.", PainPoints: []llm.DraftBriefPainPoint{{Activity: "transférer", Text: "3 transferts"}, {Activity: "", Text: "x"}}},
 			{Name: "Sans description"},
@@ -608,6 +610,9 @@ func TestReadBrief_KeepsCompleteItems(t *testing.T) {
 	}
 	if d.Problem != "L'appelant se répète." || len(d.Hypotheses) != 1 || len(d.Missions) != 1 || d.Missions[0].Name != "Traiter un appel" || len(d.Missions[0].PainPoints) != 1 {
 		t.Fatalf("brief = %+v", d)
+	}
+	if len(d.Evidence) != 1 || d.Evidence[0] != (llm.DraftBriefEvidence{Field: "problem", Quote: "L'appelant répète tout."}) || d.Hypotheses[0].Evidence == "" {
+		t.Fatalf("citations = %+v / %+v", d.Evidence, d.Hypotheses)
 	}
 	if !strings.Contains(g.systemPrompt, "CONTEXTE BRIEF") || !strings.Contains(g.systemPrompt, "LECTEUR") {
 		t.Fatalf("system prompt = %q", g.systemPrompt)

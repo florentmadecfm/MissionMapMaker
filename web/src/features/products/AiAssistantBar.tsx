@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Product, Project } from '../../api/types'
+import type { ConopsSource, Product, Project } from '../../api/types'
 import { STAGES, type AutopilotStage, type StageResult } from './conopsAutopilot'
 import { CORRECTABLE, type QueueItem, acceptProposals, correctProposal, correctionValues, queueGroups, rejectKpi, rejectProposal, reviewCounts, reviewQueue } from './aiQueue'
 import { aiErrorMessage } from './aiErrors'
@@ -30,7 +30,7 @@ export function AiAssistantBar({
   readOnly: boolean
   autopilot: { running: boolean; results: StageResult[] } | null
   onPrepareAll: () => void
-  onStartFromBrief: (text: string) => void
+  onStartFromBrief: (text: string, kind?: ConopsSource['kind']) => void
   onRetryStage?: (stage: AutopilotStage) => void
   onGoTo: (item: QueueItem | { step: JourneyStep }) => void
   onRejectTarget: (missionId: string) => Promise<void>
@@ -70,9 +70,9 @@ export function AiAssistantBar({
       {briefOpen && !readOnly && (
         <BriefPanel
           productId={product.id}
-          onSubmit={(text) => {
+          onSubmit={(text, kind) => {
             setBriefOpen(false)
-            onStartFromBrief(text)
+            onStartFromBrief(text, kind)
           }}
         />
       )}
@@ -256,7 +256,15 @@ export function AiQueuePanel({
                                 </span>
                               </form>
                             ) : (
-                              item.preview && <p className="conops-hint">{item.preview}</p>
+                              <>
+                                {item.preview && <p className="conops-hint">{item.preview}</p>}
+                                {item.evidence &&
+                                  (item.evidence.found ? (
+                                    <p className="ai-evidence">D’après le brief : « {item.evidence.quote} »</p>
+                                  ) : (
+                                    <p className="ai-evidence ai-evidence-missing">⚠ Citation introuvable dans le brief, à vérifier : « {item.evidence.quote} »</p>
+                                  ))}
+                              </>
                             )}
                           </div>
                           <span className="ai-queue-actions">
@@ -306,7 +314,7 @@ export function AiQueuePanel({
 const MAX_BRIEF = 20000
 export const briefCutNotice = (fileName: string, dropped: number) =>
   `« ${fileName} » dépasse la limite de ${MAX_BRIEF.toLocaleString('fr-FR')} caractères : les ${dropped.toLocaleString('fr-FR')} derniers n’ont pas été repris. Gardez les passages utiles (missions, irritants, contraintes, chiffres) ou préparez le CONOPS en plusieurs fois.`
-export function BriefPanel({ onSubmit, productId }: { onSubmit: (text: string) => void; productId?: string }) {
+export function BriefPanel({ onSubmit, productId }: { onSubmit: (text: string, kind?: ConopsSource['kind']) => void; productId?: string }) {
   // Lot G5 : un brief déjà écrit, ou l'entretien à mener avec l'exploitant.
   const [source, setSource] = useState<'brief' | 'interview'>('brief')
   const [text, setText] = useState('')
@@ -344,7 +352,7 @@ export function BriefPanel({ onSubmit, productId }: { onSubmit: (text: string) =
     return (
       <div className="ai-brief">
         {sourceTabs}
-        <InterviewPanel productId={productId} onSubmit={onSubmit} />
+        <InterviewPanel productId={productId} onSubmit={(text) => onSubmit(text, 'interview')} />
       </div>
     )
   return (
@@ -371,7 +379,7 @@ export function BriefPanel({ onSubmit, productId }: { onSubmit: (text: string) =
           />
         </label>
         <span className="conops-hint">{text.length} / {MAX_BRIEF}</span>
-        <button type="button" className="btn-primary" disabled={!text.trim() || reading} onClick={() => onSubmit(text.trim())}>
+        <button type="button" className="btn-primary" disabled={!text.trim() || reading} onClick={() => onSubmit(text.trim(), 'brief')}>
           ✨ Préparer le CONOPS
         </button>
       </div>

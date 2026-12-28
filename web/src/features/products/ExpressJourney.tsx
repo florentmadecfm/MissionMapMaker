@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Product, Project } from '../../api/types'
+import type { ConopsSource, Product, Project } from '../../api/types'
 import type { ConopsCheck } from './conopsChecklist'
 import type { AutopilotStage, StageResult } from './conopsAutopilot'
 import { reviewCounts, reviewQueue, type QueueItem } from './aiQueue'
@@ -48,7 +48,7 @@ export function ExpressJourney({
   checks: ConopsCheck[]
   autopilot: { running: boolean; results: StageResult[] } | null
   onPrepareAll: () => void
-  onStartFromBrief: (text: string) => void
+  onStartFromBrief: (text: string, kind?: ConopsSource['kind']) => void
   onRetryStage: (stage: AutopilotStage) => void
   onRejectTarget: (missionId: string) => Promise<void>
   // Lot H3 : rôle d'un acteur écrit (ou corrigé) sur ses missions ; rôle proposé rejeté.

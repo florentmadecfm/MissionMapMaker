@@ -367,4 +367,6 @@ Missions (1 à 3) : les façons d'employer le produit de bout en bout que le bri
 - description : l'état ACTUEL de la mission, raconté en un paragraphe de 5 à 12 phrases — les acteurs (rôles, pas des personnes), les étapes dans l'ordre, ce que chacun fait et transmet à qui, les cas où cela se passe autrement ;
 - painPoints : les irritants actuels que le brief mentionne, chacun rattaché à l'activité qu'il gêne (activity : quelques mots qui la nomment) avec son texte (text), chiffré quand le brief chiffre.
 
+Preuves : pour chaque champ du cadrage que tu remplis, ajoute à evidence un élément { field, quote } où quote est LA phrase du brief qui le fonde, recopiée MOT POUR MOT (sans la reformuler, sans la raccourcir au milieu) ; de même, pour chaque hypothèse, evidence = la phrase du brief qui la suggère. L'application vérifie que chaque citation figure dans le brief : une citation inventée ou reformulée sera signalée à l'équipe.
+
 Règles : appuie-toi UNIQUEMENT sur le brief ; n'invente ni chiffre, ni acteur, ni contrainte ; quand une valeur manque, écris « [à chiffrer] ». Rédige tout en français. Réponds uniquement en appelant l'outil read_brief.`

@@ -716,12 +716,23 @@ type DraftBrief struct {
 	ChangePriorities string                 `json:"changePriorities,omitempty"`
 	Hypotheses       []DraftBriefHypothesis `json:"hypotheses"`
 	Missions         []DraftBriefMission    `json:"missions"`
+	Evidence         []DraftBriefEvidence   `json:"evidence"`
 }
 
 type DraftBriefHypothesis struct {
 	Text         string `json:"text"`
 	Risk         string `json:"risk,omitempty"`
 	Verification string `json:"verification,omitempty"`
+	// Evidence : la phrase du brief qui fonde l'hypothèse, mot pour mot.
+	Evidence string `json:"evidence,omitempty"`
+}
+
+// DraftBriefEvidence : pour un champ du cadrage, la phrase du brief qui le
+// fonde, recopiée mot pour mot (lot H4) — l'application vérifie qu'elle
+// figure bien dans le brief.
+type DraftBriefEvidence struct {
+	Field string `json:"field"`
+	Quote string `json:"quote"`
 }
 
 type DraftBriefMission struct {
@@ -744,6 +755,9 @@ func normalizeDraftBrief(d *DraftBrief) *DraftBrief {
 	}
 	if d.Missions == nil {
 		d.Missions = []DraftBriefMission{}
+	}
+	if d.Evidence == nil {
+		d.Evidence = []DraftBriefEvidence{}
 	}
 	return d
 }

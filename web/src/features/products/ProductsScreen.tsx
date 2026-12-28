@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Maximize2, Menu } from 'lucide-react'
 import { api, ConflictError, normalizeProduct } from '../../api/client'
-import type { Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
+import type { ConopsSource, Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
 import { rebaseOnGeneration, useSpecGeneration } from './specGeneration'
 import { buildKpiTree, excludeSelfAndDescendants } from './kpiTree'
 import { KpiMissionImpact } from './KpiMissionImpact'
@@ -27,7 +27,7 @@ import { loadMissions } from './versionMissions'
 import { useLinkedMissions } from './useLinkedMissions'
 import { acceptTarget, isTargetPending, markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
 import { runAutopilot, type AutopilotStage, type StageResult } from './conopsAutopilot'
-import { applyBrief, mapBriefMissions, mapsStageResult, withMappedMissions, type BriefMission } from './conopsBrief'
+import { applyBrief, mapBriefMissions, mapsStageResult, missionMapText, unplacedComments, withMappedMissions, type BriefMission } from './conopsBrief'
 import { aiErrorMessage } from './aiErrors'
 import { roleOf, setRole, withoutRole, withRoles } from './conopsEssentials'
 import { acceptProposals } from './aiQueue'
@@ -594,12 +594,14 @@ export function ProductsScreen({
   // fois sa carte dessinée, une mission existante est complétée), et chaque
   // étape en échec se réessaie seule.
   const lastBriefRef = useRef('')
+  const lastBriefKindRef = useRef<ConopsSource['kind']>('brief')
   const failedMapsRef = useRef<BriefMission[]>([])
-  async function startFromBrief(text: string) {
+  async function startFromBrief(text: string, kind: ConopsSource['kind'] = 'brief') {
     const base = draftRef.current
     if (!base || !missionList || autopilot?.running) return
     const productId = base.id
     lastBriefRef.current = text
+    lastBriefKindRef.current = kind
     const done: StageResult[] = []
     const show = (r: StageResult) => setAutopilot({ running: true, results: [...done, r] })
     setAutopilot({ running: true, results: [] })
@@ -615,22 +617,22 @@ export function ProductsScreen({
       }
       const latest = draftRef.current
       if (!latest || latest.id !== productId) return
-      const applied = applyBrief(latest, brief)
+      const applied = applyBrief(latest, brief, { kind, text })
       draftRef.current = applied
       setDraftDirty(applied)
       done.push({ stage: 'brief', status: 'done', detail: `${nb(brief.missions.length, 'mission décrite', 'missions décrites')}, ${nb(brief.hypotheses.length, 'hypothèse')}` })
-      await mapThenPrepare(productId, brief.missions, missionList, done)
+      await mapThenPrepare(productId, brief.missions, missionList, done, text)
     } finally {
       setAutopilot((a) => (a ? { ...a, running: false } : a))
     }
   }
 
   // Cartes des missions du brief, puis le reste de la préparation.
-  async function mapThenPrepare(productId: string, briefMissions: BriefMission[], missions: Project[], done: StageResult[]) {
+  async function mapThenPrepare(productId: string, briefMissions: BriefMission[], missions: Project[], done: StageResult[], briefText: string) {
     setAutopilot({ running: true, results: [...done, { stage: 'maps', status: 'running', detail: '' }] })
     const r = await mapBriefMissions(
       {
-        generateMap: async (mission, text) => (await generateAndMerge(mission, text)).project,
+        generateMap: async (mission, text) => (await generateAndMerge(mission, missionMapText(mission.name, text, briefText))).project,
         createProject: (name) => api.createProject(name),
         saveProject: (p) => api.saveProject(p),
         errorMessage: aiErrorMessage,
@@ -644,6 +646,13 @@ export function ProductsScreen({
     )
     failedMapsRef.current = r.failed.map((f) => f.mission)
     done.push(mapsStageResult(r))
+    // Lot H4 : un irritant que la carte ne reconnaît pas devient un commentaire.
+    const holder = draftRef.current
+    if (r.unplaced.length > 0 && holder && holder.id === productId) {
+      const next = { ...holder, conops: { ...holder.conops, comments: [...(holder.conops.comments ?? []), ...unplacedComments(r.unplaced)] } }
+      draftRef.current = next
+      setDraftDirty(next)
+    }
     if (r.created.length > 0 || r.enriched.length > 0) onMissionsChanged()
     setAutopilot({ running: true, results: [...done] })
     await runAutopilot(autopilotIo(productId, withMappedMissions(missions, r), done))
@@ -654,11 +663,11 @@ export function ProductsScreen({
   async function retryStage(stage: AutopilotStage) {
     const base = draftRef.current
     if (!base || !missionList || autopilot?.running) return
-    if (stage === 'brief') return startFromBrief(lastBriefRef.current)
+    if (stage === 'brief') return startFromBrief(lastBriefRef.current, lastBriefKindRef.current)
     const before = (autopilot?.results ?? []).filter((r) => r.stage !== stage && (stage !== 'maps' || r.stage === 'brief'))
     setAutopilot({ running: true, results: before })
     try {
-      if (stage === 'maps') await mapThenPrepare(base.id, failedMapsRef.current, missionList, [...before])
+      if (stage === 'maps') await mapThenPrepare(base.id, failedMapsRef.current, missionList, [...before], lastBriefRef.current)
       else await runAutopilot({ ...autopilotIo(base.id, missionList, before), only: [stage] })
     } finally {
       setAutopilot((a) => (a ? { ...a, running: false } : a))
@@ -1035,7 +1044,7 @@ export function ProductsScreen({
               checks={conopsChecks}
               autopilot={autopilot}
               onPrepareAll={() => void prepareAll()}
-              onStartFromBrief={(text) => void startFromBrief(text)}
+              onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
               onRetryStage={(stage) => void retryStage(stage)}
               onRejectTarget={rejectTarget}
               onSetRole={writeRole}
@@ -1106,7 +1115,7 @@ export function ProductsScreen({
             readOnly={demoMissionProjects !== undefined}
             autopilot={autopilot}
             onPrepareAll={() => void prepareAll()}
-            onStartFromBrief={(text) => void startFromBrief(text)}
+            onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
             onRetryStage={(stage) => void retryStage(stage)}
             onRejectTarget={rejectTarget}
             onSaveRole={writeRole}

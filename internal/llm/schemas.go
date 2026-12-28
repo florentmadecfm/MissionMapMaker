@@ -479,8 +479,16 @@ func readBriefToolSpec() ToolSpec {
 	stringProp := map[string]any{"type": "string"}
 	hypothesis := map[string]any{
 		"type":       "object",
-		"properties": map[string]any{"text": stringProp, "risk": stringProp, "verification": stringProp},
+		"properties": map[string]any{"text": stringProp, "risk": stringProp, "verification": stringProp, "evidence": stringProp},
 		"required":   []string{"text"},
+	}
+	evidence := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"field": map[string]any{"type": "string", "enum": []string{"problem", "exclusions", "limitations", "changeReasons", "changePriorities"}},
+			"quote": stringProp,
+		},
+		"required": []string{"field", "quote"},
 	}
 	painPoint := map[string]any{
 		"type":       "object",
@@ -503,6 +511,7 @@ func readBriefToolSpec() ToolSpec {
 			"changeReasons": stringProp, "changePriorities": stringProp,
 			"hypotheses": map[string]any{"type": "array", "items": hypothesis},
 			"missions":   map[string]any{"type": "array", "items": mission},
+			"evidence":   map[string]any{"type": "array", "items": evidence},
 		},
 		Required: []string{"missions"},
 	}

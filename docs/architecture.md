@@ -1068,3 +1068,44 @@ se fait après les lots.
   - les Cibles en parallèle (une seule version, une panne isolée,
     l'avancement) ;
   - les rôles et mesures en même temps.
+
+**H4 — ancré dans la source** (`conopsBrief` : `applyBrief`,
+`quoteFound`, `placePainPoints`, `missionMapText`, `unplacedComments`) :
+
+- Le brief, ou le compte rendu d'entretien, est gardé comme source du
+  CONOPS (`conops.sources` : genre, titre daté, texte intégral). Avant, il
+  disparaissait une fois lu. Il figure en annexe E (documents de
+  référence), avec sa taille et son début.
+- Chaque proposition tirée du brief porte la phrase qui la fonde
+  (`conops.aiEvidence`, par clé « à relire »). Le prompt demande la
+  citation mot pour mot pour chaque champ du cadrage et chaque hypothèse.
+  L'application la vérifie contre les sources, à la casse, aux espaces,
+  aux apostrophes et aux guillemets près. La file affiche « D’après le
+  brief : « … » », ou « ⚠ Citation introuvable dans le brief, à
+  vérifier » : une citation inventée ou reformulée saute aux yeux.
+- La carte de chaque mission se dessine d'après sa description et d'après
+  le brief d'origine, avec la consigne de ne dessiner que cette mission.
+  Avant, elle partait d'un résumé d'une ligne qui perdait le détail. Le
+  texte est borné à 19 000 caractères.
+- Un irritant du brief qu'aucune activité de la carte ne reconnaît n'est
+  plus perdu en silence. Il devient un commentaire de relecture en §2,
+  signé « Lecture du brief », à placer ou à écarter : l'essentiel
+  « aucun commentaire en suspens » le garde visible. L'étape le compte
+  (« 1 irritant à placer »).
+- Côté serveur : `ConopsSource`, `AIEvidence` dans `ProductConops` ;
+  `evidence` (champ, citation) et `hypotheses[].evidence` dans l'outil
+  `read_brief`, avec les citations vides retirées.
+- Arbitrages :
+  - Une citation introuvable ne bloque pas : elle est signalée, et
+    l'équipe tranche en relisant. La vérification est textuelle, à la
+    casse et à la ponctuation près : une paraphrase fidèle apparaît
+    « introuvable », ce qui pousse à la vérifier plutôt qu'à la croire.
+  - Pas de citation pour les missions ni pour les champs rédigés plus
+    tard (G1) : ils se fondent sur le document lui-même, pas sur le
+    brief.
+- Tests : `conopsBrief.test.ts` (source gardée, citations stockées et
+  vérifiées, file, annexe E, texte de la carte, irritant non placé →
+  commentaire) ; Go : citations transmises par le service, vides
+  retirées ; e2e `ai-fullstack` (citation retrouvée et introuvable,
+  source, carte dessinée d'après le brief, commentaire « Lecture du
+  brief »).

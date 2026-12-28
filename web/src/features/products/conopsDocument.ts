@@ -22,7 +22,7 @@ import { GLOSSARY } from '../help/glossary'
 
 export type ConopsTextField = Exclude<
   keyof ProductConops,
-  'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots' | 'modes' | 'glossary' | 'references' | 'comments' | 'review' | 'aiPending'
+  'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots' | 'modes' | 'glossary' | 'references' | 'comments' | 'review' | 'aiPending' | 'sources' | 'aiEvidence'
 >
 // Listes de lignes saisies (une par ligne).
 export type ConopsListField = 'assumptions' | 'risks' | 'glossary' | 'references'
@@ -1018,13 +1018,26 @@ function traceabilityAnnex(product: Product): ConopsSection {
   }
 }
 
-const referencesAnnex = (): ConopsSection => ({
-  id: 'references',
-  number: 'E',
-  title: 'Documents de référence',
-  purpose: 'Textes applicables et documents cités (réglementation, études, CONOPS de l’organisation, cahiers des charges).',
-  blocks: [{ kind: 'listField', field: 'references', label: 'Documents de référence', placeholder: 'Une ligne par document : référence, titre, version ou date.' }],
-})
+// Lot H4 : les briefs et comptes rendus d'entretien dont le CONOPS est
+// tiré figurent parmi les documents de référence.
+const referencesAnnex = (product: Product): ConopsSection => {
+  const sources = product.conops.sources ?? []
+  return {
+    id: 'references',
+    number: 'E',
+    title: 'Documents de référence',
+    purpose: 'Textes applicables et documents cités (réglementation, études, CONOPS de l’organisation, cahiers des charges).',
+    blocks: [
+      { kind: 'listField', field: 'references', label: 'Documents de référence', placeholder: 'Une ligne par document : référence, titre, version ou date.' },
+      ...(sources.length > 0
+        ? [
+            { kind: 'lead' as const, text: 'Sources de ce CONOPS (briefs et entretiens dont il est tiré)' },
+            { kind: 'list' as const, items: sources.map((src) => `${src.title ?? 'Source'} — ${src.text.length.toLocaleString('fr-FR')} caractères, conservé dans l’outil : « ${src.text.trim().slice(0, 120).replace(/\s+/g, ' ')}${src.text.trim().length > 120 ? '…' : ''} »`) },
+          ]
+        : []),
+    ],
+  }
+}
 
 export function buildConops(product: Product, missions: Project[], options: ConopsBuildOptions = {}): ConopsDocument {
   const d = Boolean(options.document)
@@ -1061,7 +1074,7 @@ export function buildConops(product: Product, missions: Project[], options: Cono
         ],
       },
   ]
-  sections.push(glossaryAnnex(sections), referencesAnnex(), traceabilityAnnex(product))
+  sections.push(glossaryAnnex(sections), referencesAnnex(product), traceabilityAnnex(product))
   return {
     title: `Concept d’opérations — ${product.name}`,
     level: CONOPS_LEVEL,
