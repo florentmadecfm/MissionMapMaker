@@ -29,6 +29,8 @@ import { acceptTarget, isTargetPending, markTargetPending, targetFromProposal, t
 import { runAutopilot, type AutopilotStage, type StageResult } from './conopsAutopilot'
 import { applyBrief, mapBriefMissions, mapsStageResult, withMappedMissions, type BriefMission } from './conopsBrief'
 import { aiErrorMessage } from './aiErrors'
+import { roleOf, setRole, withoutRole, withRoles } from './conopsEssentials'
+import { acceptProposals } from './aiQueue'
 import { nb } from './conopsShared'
 import { generateAndMerge } from '../nl-input/generateUpdate'
 import { AiAssistantBar } from './AiAssistantBar'
@@ -567,6 +569,9 @@ export function ProductsScreen({
       },
       missions,
       saveTarget: (missionId: string, target: NonNullable<Project['target']>) => writeMission(missionId, (p) => (p.target ? p : { ...p, target })),
+      saveRoles: async (roles: { key: string; text: string }[]) => {
+        for (const m of missions) if (withRoles(m, roles) !== m) await writeMission(m.id, (p) => withRoles(p, roles))
+      },
       onProgress: (results: StageResult[]) => setAutopilot({ running: true, results: [...before, ...results] }),
     }
   }
@@ -664,6 +669,21 @@ export function ProductsScreen({
     if (item?.kind === 'target') setCartoMissionId(item.ref)
     setExpertVisit(true)
     setProductTab(step)
+  }
+
+  // Lot H3 : le rôle d'un acteur s'écrit sur toutes ses missions ; l'écrire
+  // ou le corriger le fait sien (plus « à relire »).
+  async function writeRole(key: string, text: string) {
+    for (const m of missionList ?? []) if (setRole(m, key, text) !== m) await writeMission(m.id, (p) => setRole(p, key, text))
+    const latest = draftRef.current
+    if (latest) setDraftDirty({ ...latest, conops: acceptProposals(latest.conops, [key]) })
+  }
+  async function rejectRole(key: string) {
+    const latest = draftRef.current
+    const text = latest && missionList ? (roleOf(latest, missionList, key)?.role ?? '') : ''
+    for (const m of missionList ?? []) if (withoutRole(m, key, text) !== m) await writeMission(m.id, (p) => withoutRole(p, key, text))
+    const now = draftRef.current
+    if (now) setDraftDirty({ ...now, conops: acceptProposals(now.conops, [key]) })
   }
 
   async function rejectTarget(missionId: string) {
@@ -1015,6 +1035,8 @@ export function ProductsScreen({
               onStartFromBrief={(text) => void startFromBrief(text)}
               onRetryStage={(stage) => void retryStage(stage)}
               onRejectTarget={rejectTarget}
+              onSetRole={writeRole}
+              onRejectRole={rejectRole}
               onGoExpert={goExpert}
               onSwitchToExpert={() => setJourneyMode('expert')}
               exporter={
@@ -1084,6 +1106,8 @@ export function ProductsScreen({
             onStartFromBrief={(text) => void startFromBrief(text)}
             onRetryStage={(stage) => void retryStage(stage)}
             onRejectTarget={rejectTarget}
+            onSaveRole={writeRole}
+            onRejectRole={rejectRole}
             onGoTo={(item) => {
               if ('kind' in item && item.kind === 'scenario') setLocalScenarioFocus(item.ref)
               if ('kind' in item && item.kind === 'target') setCartoMissionId(item.ref)

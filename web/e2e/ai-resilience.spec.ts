@@ -39,6 +39,8 @@ test('panne pendant les cartes : message lisible, aucune mission orpheline ni en
         return { fields: [] }
       case 'proofread_conops':
         return { remarks: [] }
+      case 'suggest_product_kpis':
+        return { kpis: [] }
     }
     throw new Error(`outil inattendu : ${tool}`)
   }

@@ -979,3 +979,63 @@ se fait après les lots.
 
   E2e : la file se relit et se valide groupe par groupe (autopilot, brief,
   Express).
+
+**H3 — l'IA va jusqu'au validable** (`conopsEssentials.ts`,
+`ExpressVerify.tsx`, `aiQueue.correctProposal`) :
+
+- Trois étapes de préparation de plus, chacune seulement si elle a un
+  sens :
+  - *Fiches des scénarios*, après les scénarios : déclencheur, point de
+    décision (qui, quand, sur quelle information), résultat et critère de
+    succès, pour les seuls champs vides des scénarios retenus.
+  - *Rôles des acteurs*, après la revue : une à deux phrases par acteur
+    sans rôle, écrites dans la description de l'acteur sur chacune de ses
+    missions ; une fiche « à propos » prime et n'est jamais écrasée.
+  - *Mesures d'efficacité*, quand le produit n'en a aucune : tirées du
+    cadrage du CONOPS. La valeur de départ vient du cadrage s'il la donne,
+    sinon « [à chiffrer] » — un trou, que le contrôle du lot H2 rend
+    visible.
+- Pas de nouvel outil côté IA pour les fiches et les rôles : la rédaction
+  de champs (`draft_conops_fields`) sert, avec des clés `scn:<id>:<partie>`
+  et `role:<acteur>`. Les mesures d'efficacité passent par
+  `suggest_product_kpis`, dont le contexte accepte désormais le cadrage du
+  CONOPS (`KpiConopsContext`, sans vision ni pilier). Le prompt dit alors
+  de ne jamais inventer un chiffre.
+- Tout arrive « à relire » : nouveaux genres de proposition `kpi:` et
+  `role:`, avec leurs groupes « Mesures d’efficacité » et « Rôles des
+  acteurs ». Rejeter une mesure la retire ; rejeter un rôle efface la
+  description posée par l'IA.
+- Corriger sur place, dans la file : « Corriger » ouvre le texte d'un
+  champ (une ligne par élément pour une liste), d'une hypothèse, la fiche
+  d'un scénario, les chiffres d'une mesure ou un rôle. Enregistrer la
+  correction fait sienne la proposition.
+- Écran « Vérifier » du mode Express : ce que l'IA ne tranche pas se règle
+  sur place, « Régler ci-dessous » y mène :
+  - trancher chaque objection (retenue, risque accepté, écartée), raison
+    obligatoire ;
+  - chiffrer les mesures d'efficacité (départ, cible), en ajouter une ;
+  - décrire les rôles qui manquent.
+- Critère (décision de l'utilisateur) : l'Express est gardé s'il mène
+  jusqu'au « prêt à valider » sans passer par le mode Expert ; sinon on le
+  retire. Après H3, les essentiels se règlent tous hors du mode Expert,
+  sauf deux cas : un trou laissé dans un champ déjà validé (il se corrige
+  dans « Exporter », qui contient le document) et une Cible à corriger
+  (sur sa carte). La mesure se fait en fin de lots.
+- Arbitrages :
+  - Les mesures d'efficacité ne sont proposées que si le produit n'en a
+    aucune : des mesures existantes sans chiffres attendent l'exploitant,
+    pas l'IA.
+  - Une objection ne se tranche qu'avec sa raison, y compris « retenue » :
+    le document dira ce qui change.
+- Tests : `conopsEssentials.test.ts`, qui couvre :
+  - les fiches (seuls les vides, à relire) ;
+  - les rôles (écrits, corrigés, rejetés, comptés) ;
+  - les mesures (« [à chiffrer] », pas de doublon, chiffrées sur place,
+    rejetées) ;
+  - les corrections sur place ;
+  - les nouvelles étapes de la préparation.
+
+  Côté Go, la route des KPI accepte le seul cadrage. E2e :
+  `express-verify.spec.ts` (objection, mesure, rôle et proposition réglés
+  sans le mode Expert) ; `ai-fullstack` et `ai-autopilot` passent par les
+  nouvelles étapes.

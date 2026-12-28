@@ -4,6 +4,7 @@ import type { ConopsCheck } from './conopsChecklist'
 import type { AutopilotStage, StageResult } from './conopsAutopilot'
 import { reviewCounts, reviewQueue, type QueueItem } from './aiQueue'
 import { AiQueuePanel, BriefPanel, ReviewCountLinks, StageProgress } from './AiAssistantBar'
+import { ActorRoles, ChallengeTriage, KpiFigures } from './ExpressVerify'
 import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journey'
 
 // Mode Express (audit « simplifier, automatiser, favoriser l'IA ») : trois
@@ -13,6 +14,9 @@ import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journe
 // Expert, à un clic, pour tout ce qui se règle à la main.
 
 export type ExpressTab = 'decrire' | 'verifier' | 'exporter'
+
+// Lot H3 : les essentiels qui se règlent dans cet écran, et où.
+const HERE: Record<string, string> = { review: 'express-review', moe: 'express-moe', actors: 'express-roles', aiReviewed: 'express-queue' }
 
 const TABS: { id: ExpressTab; label: string }[] = [
   { id: 'decrire', label: '1. Décrire' },
@@ -31,6 +35,8 @@ export function ExpressJourney({
   onStartFromBrief,
   onRetryStage,
   onRejectTarget,
+  onSetRole,
+  onRejectRole,
   onGoExpert,
   onSwitchToExpert,
   exporter,
@@ -45,6 +51,9 @@ export function ExpressJourney({
   onStartFromBrief: (text: string) => void
   onRetryStage: (stage: AutopilotStage) => void
   onRejectTarget: (missionId: string) => Promise<void>
+  // Lot H3 : rôle d'un acteur écrit (ou corrigé) sur ses missions ; rôle proposé rejeté.
+  onSetRole: (key: string, text: string) => Promise<void>
+  onRejectRole: (key: string) => Promise<void>
   // Ouvre une étape du mode Expert (pour cette session), sur un élément.
   onGoExpert: (step: JourneyStep, item?: QueueItem) => void
   onSwitchToExpert: () => void
@@ -135,20 +144,38 @@ export function ExpressJourney({
                 {missing.map((c) => (
                   <li key={c.id} data-check={c.id}>
                     {c.label}
-                    <button type="button" className="conops-edit-link" onClick={() => onGoExpert(CHECK_STEP[c.id] ?? 'rediger')}>
-                      Régler — étape {stepDef(CHECK_STEP[c.id] ?? 'rediger').number}, {stepDef(CHECK_STEP[c.id] ?? 'rediger').label}
-                    </button>
+                    {HERE[c.id] ? (
+                      <button type="button" className="conops-edit-link" onClick={() => document.getElementById(HERE[c.id])?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                        Régler ci-dessous
+                      </button>
+                    ) : (
+                      <button type="button" className="conops-edit-link" onClick={() => onGoExpert(CHECK_STEP[c.id] ?? 'rediger')}>
+                        Régler — étape {stepDef(CHECK_STEP[c.id] ?? 'rediger').number}, {stepDef(CHECK_STEP[c.id] ?? 'rediger').label}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
             </div>
           )}
-          <h4>Proposé par l’IA, à relire</h4>
+          <h4 id="express-queue">Proposé par l’IA, à relire</h4>
           {missions ? (
-            <AiQueuePanel product={product} missions={missions} onChange={onChange} readOnly={readOnly} onGoTo={(item) => onGoExpert(item.step, item)} onRejectTarget={onRejectTarget} />
+            <AiQueuePanel
+              product={product}
+              missions={missions}
+              onChange={onChange}
+              readOnly={readOnly}
+              onGoTo={(item) => onGoExpert(item.step, item)}
+              onRejectTarget={onRejectTarget}
+              onSaveRole={onSetRole}
+              onRejectRole={onRejectRole}
+            />
           ) : (
             <p className="placeholder">Chargement des missions…</p>
           )}
+          <ChallengeTriage product={product} onChange={onChange} readOnly={readOnly} />
+          <KpiFigures product={product} onChange={onChange} readOnly={readOnly} />
+          {missions && <ActorRoles product={product} missions={missions} readOnly={readOnly} onSetRole={onSetRole} />}
           <div className="ai-bar-actions">
             <ReviewCountLinks counts={counts} onGoTo={({ step }) => onGoExpert(step)} />
           </div>

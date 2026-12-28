@@ -812,6 +812,9 @@ export interface ProductVisionContext {
   visionStatement: string
   differentiators: string[]
   pillars: string[]
+  // Lot H3 : le cadrage du CONOPS, quand les KPI demandés sont ses mesures
+  // d'efficacité (internal/llm/draft.go, KpiConopsContext).
+  conops?: { problem?: string; limitations?: string; changeReasons?: string; missions?: string[]; successCriteria?: string[] }
 }
 
 // DraftVisionRefinement est la vision affinée proposée par l'IA à partir

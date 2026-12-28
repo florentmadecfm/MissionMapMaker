@@ -60,6 +60,8 @@ test('du brief au CONOPS à travers le serveur : les 7 outils IA sont appelés e
         }
       case 'proofread_conops':
         return { remarks: [{ section: input.sections[0].id, category: 'clarity', remark: 'Phrase trop longue.' }] }
+      case 'suggest_product_kpis':
+        return { kpis: [{ name: 'Attente avant de commander', unit: 'min', baseline: input.conops?.problem?.includes('10 minutes') ? '10' : '' }] }
       default:
         throw new Error(`outil inattendu : ${tool}`)
     }
@@ -76,14 +78,18 @@ test('du brief au CONOPS à travers le serveur : les 7 outils IA sont appelés e
     await bar.getByLabel('Brief', { exact: true }).fill('Compte rendu de l’atelier : les commandes se perdent entre la salle et la cuisine.')
     await bar.getByRole('button', { name: '✨ Préparer le CONOPS' }).click()
     const progress = bar.locator('.ai-bar-progress')
-    for (const stage of ['brief', 'maps', 'target', 'scenarios', 'review', 'fields', 'proofread'])
+    for (const stage of ['brief', 'maps', 'target', 'scenarios', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
       await expect(progress.locator(`[data-stage="${stage}"]`)).toHaveClass(/ai-stage-done/, { timeout: 15000 })
+    // Lot H3 : fiches de scénario, rôles et mesures d'efficacité en plus.
     expect(llm.calls).toEqual([
       'read_brief',
       'extract_process',
       'propose_target',
       'propose_conops_scenarios',
+      'draft_conops_fields',
       'challenge_conops',
+      'draft_conops_fields',
+      'suggest_product_kpis',
       'draft_conops_fields',
       'proofread_conops',
     ])
@@ -119,6 +125,9 @@ test('du brief au CONOPS à travers le serveur : les 7 outils IA sont appelés e
     ])
     expect(conops.challenges.map((c: { title: string; category: string }) => [c.title, c.category])).toEqual([['Wifi en panne', 'failure']])
     expect(conops.comments[0]).toMatchObject({ author: 'Relecteur IA', text: 'Clarté — Phrase trop longue.' })
+    // La mesure d'efficacité : départ tiré du cadrage, cible « [à chiffrer] ».
+    const kpis = (await apiGetProduct(product.id)).kpis as { name: string; baseline: string; target: string }[]
+    expect(kpis.map((k) => [k.name, k.baseline, k.target])).toEqual([['Attente avant de commander', '10', '[à chiffrer]']])
     const pending: string[] = conops.aiPending
     expect(pending).toContain(`scenario:${scenario.id}`)
     expect(pending).toContain(`target:${created.id}`)

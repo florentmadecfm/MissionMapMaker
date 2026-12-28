@@ -49,12 +49,16 @@ const fakeApi = (calls: string[]): AutopilotApi => ({
     return [{ title: 'Aucun repli', challenge: 'La file unique peut saturer.', category: 'failure' }]
   },
   draftConopsFields: async (c) => {
-    calls.push('fields')
+    calls.push(c.fields[0]?.key.startsWith('scn:') ? 'details' : c.fields[0]?.key.startsWith('role:') ? 'roles' : 'fields')
     return c.fields.map((f) => (f.list ? { key: f.key, items: [`${f.key} proposé`] } : { key: f.key, text: `${f.key} proposé par l’IA.` }))
   },
   proofreadConops: async () => {
     calls.push('proofread')
     return [{ section: 'mission', category: 'vague', remark: 'Seuil manquant.' }]
+  },
+  generateKpiSuggestions: async () => {
+    calls.push('kpis')
+    return [{ name: 'Délai de décroché', unit: 's', baseline: '25' }]
   },
 })
 
@@ -72,13 +76,19 @@ describe('runAutopilot', () => {
       saveTarget: async (id, t) => {
         saved[id] = t
       },
+      saveRoles: async () => {},
       onProgress: (r) => progress.push(r),
     })
-    expect(calls).toEqual(['target', 'scenarios', 'review', 'fields', 'proofread'])
+    // Lot H3 : la fiche du scénario proposé est complétée ; l'exemple 112 a
+    // déjà ses rôles et ses mesures d'efficacité.
+    expect(calls).toEqual(['target', 'scenarios', 'details', 'review', 'fields', 'proofread'])
     expect(results.map((r) => [r.stage, r.status])).toEqual([
       ['target', 'done'],
       ['scenarios', 'done'],
+      ['details', 'done'],
       ['review', 'done'],
+      ['roles', 'skipped'],
+      ['kpis', 'skipped'],
       ['fields', 'done'],
       ['proofread', 'done'],
     ])
@@ -103,12 +113,16 @@ describe('runAutopilot', () => {
       setProduct: (p) => (current = p),
       missions: [full],
       saveTarget: async () => {},
+      saveRoles: async () => {},
       onProgress: () => {},
     })
     expect(results.map((r) => [r.stage, r.status])).toEqual([
       ['target', 'skipped'],
       ['scenarios', 'error'],
+      ['details', 'skipped'],
       ['review', 'skipped'],
+      ['roles', 'skipped'],
+      ['kpis', 'skipped'],
       ['fields', 'done'],
       ['proofread', 'done'],
     ])

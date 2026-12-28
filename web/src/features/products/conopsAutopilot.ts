@@ -7,11 +7,13 @@ import type {
   DraftConopsField,
   DraftConopsRemark,
   DraftConopsScenario,
+  DraftKpiSuggestion,
   DraftTarget,
   Product,
   ProductConops,
   Project,
   ProjectVariant,
+  ProductVisionContext,
   TargetProposalContext,
 } from '../../api/types'
 import { buildConops } from './conopsDocument'
@@ -22,6 +24,7 @@ import { conopsProofreadContext, withAiRemarks } from './conopsText'
 import { markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
 import { nb } from './conopsShared'
 import { aiErrorMessage } from './aiErrors'
+import { applyScenarioDetails, kpiContext, roleContext, rolesFromDrafts, scenarioDetailContext, withKpiSuggestions, withRoles } from './conopsEssentials'
 
 // Lot G4 de l'audit « simplifier, automatiser, favoriser l'IA » : les
 // générations existaient, chacune derrière son bouton, dans son étape,
@@ -33,14 +36,17 @@ import { aiErrorMessage } from './aiErrors'
 export const AI_SCENARIO = (scenarioId: string) => `scenario:${scenarioId}`
 
 // brief et maps : étapes de « Partir d'un brief » (G3), avant les autres.
-export type AutopilotStage = 'brief' | 'maps' | 'target' | 'scenarios' | 'review' | 'fields' | 'proofread'
+export type AutopilotStage = 'brief' | 'maps' | 'target' | 'scenarios' | 'details' | 'review' | 'roles' | 'kpis' | 'fields' | 'proofread'
 
 export const STAGES: { id: AutopilotStage; label: string }[] = [
   { id: 'brief', label: 'Lecture du brief (cadrage, hypothèses, missions)' },
   { id: 'maps', label: 'Cartes des missions (état actuel)' },
   { id: 'target', label: 'Cible des missions' },
   { id: 'scenarios', label: 'Scénarios opérationnels' },
+  { id: 'details', label: 'Fiches des scénarios (déclencheur, décision, résultat, critère de succès)' },
   { id: 'review', label: 'Revue contradictoire' },
+  { id: 'roles', label: 'Rôles des acteurs' },
+  { id: 'kpis', label: 'Mesures d’efficacité' },
   { id: 'fields', label: 'Champs du document' },
   { id: 'proofread', label: 'Relecture du document' },
 ]
@@ -57,6 +63,7 @@ export interface AutopilotApi {
   reviewConops: (c: ConopsReviewContext) => Promise<DraftConopsChallenge[]>
   draftConopsFields: (c: ConopsDraftContext) => Promise<DraftConopsField[]>
   proofreadConops: (c: ConopsProofreadContext) => Promise<DraftConopsRemark[]>
+  generateKpiSuggestions: (c: ProductVisionContext) => Promise<DraftKpiSuggestion[]>
 }
 
 export interface AutopilotIo {
@@ -66,6 +73,8 @@ export interface AutopilotIo {
   setProduct: (p: Product) => void
   missions: Project[]
   saveTarget: (missionId: string, target: ProjectVariant) => Promise<void>
+  // Lot H3 : rôles proposés, écrits sur les acteurs des missions.
+  saveRoles: (roles: { key: string; text: string }[]) => Promise<void>
   onProgress: (results: StageResult[]) => void
   // Étapes à lancer (toutes par défaut).
   only?: AutopilotStage[]
@@ -139,6 +148,19 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
     return { status: 'done', detail: nb(created.length, 'scénario proposé', 'scénarios proposés') }
   })
 
+  // Lot H3 : les fiches incomplètes des scénarios retenus (déclencheur,
+  // point de décision, résultat, critère de succès), avant leur revue.
+  await stage('details', async () => {
+    const product = io.getProduct()
+    const context = scenarioDetailContext(product, missions)
+    if (!context) return { status: 'skipped', detail: retainedScenarios(product.conops).length === 0 ? 'aucun scénario retenu' : 'chaque fiche est complète' }
+    const drafts = await io.api.draftConopsFields(context)
+    const latest = io.getProduct()
+    const { conops, completed } = applyScenarioDetails(latest.conops, drafts)
+    if (completed.length > 0) io.setProduct(withConops(latest, conops))
+    return { status: 'done', detail: nb(completed.length, 'fiche complétée', 'fiches complétées') }
+  })
+
   await stage('review', async () => {
     const product = io.getProduct()
     if (retainedScenarios(product.conops).length === 0) return { status: 'skipped', detail: 'aucun scénario à éprouver' }
@@ -148,6 +170,31 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
     const created = challengesFromDrafts(drafts, latest.conops.challenges ?? [])
     io.setProduct(withConops(latest, { ...latest.conops, challenges: [...(latest.conops.challenges ?? []), ...created] }))
     return { status: 'done', detail: `${nb(created.length, 'objection', 'objections')} à trancher` }
+  })
+
+  // Lot H3 : le rôle de chaque acteur qui n'en a pas (§3).
+  await stage('roles', async () => {
+    const context = roleContext(io.getProduct(), missions)
+    if (!context) return { status: 'skipped', detail: missions.length === 0 ? 'aucune mission' : 'chaque acteur a son rôle' }
+    const roles = rolesFromDrafts(await io.api.draftConopsFields(context))
+    if (roles.length > 0) {
+      await io.saveRoles(roles)
+      missions = missions.map((m) => withRoles(m, roles))
+      const latest = io.getProduct()
+      io.setProduct(withConops(latest, { ...latest.conops, aiPending: [...new Set([...(latest.conops.aiPending ?? []), ...roles.map((r) => r.key)])] }))
+    }
+    return { status: 'done', detail: nb(roles.length, 'rôle proposé', 'rôles proposés') }
+  })
+
+  // Lot H3 : les mesures d'efficacité (§9), tirées du cadrage ; une valeur
+  // que personne n'a donnée reste « [à chiffrer] ».
+  await stage('kpis', async () => {
+    const product = io.getProduct()
+    if (product.kpis.length > 0) return { status: 'skipped', detail: 'mesures d’efficacité déjà définies' }
+    const suggestions = await io.api.generateKpiSuggestions(kpiContext(product, missions))
+    const { product: next, added } = withKpiSuggestions(io.getProduct(), suggestions)
+    if (added.length > 0) io.setProduct(next)
+    return { status: 'done', detail: nb(added.length, 'mesure proposée', 'mesures proposées') }
   })
 
   await stage('fields', async () => {

@@ -57,7 +57,7 @@ export const isSentence = (s: string | undefined) => words(s) >= MIN_SENTENCE_WO
 const isMeasurable = (s: string | undefined) =>
   /\d/.test(s ?? '') || /(^|[^\p{L}])(aucune?|zéro|tou(te)?s|chaque|jamais)(?=[^\p{L}]|$)/iu.test(s ?? '')
 // Valeur de KPI chiffrée (« 25 », « 4,5 », « 30 % », « 3/5 »).
-const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
+export const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
 
 
 // Nombre de pages estimé du document exporté (≈ 300 mots par page) :
@@ -248,7 +248,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     {
       id: 'aiReviewed',
       label: 'Aucune proposition de l’IA en attente de relecture',
-      ok: pendingProposals(c, missions).length === 0,
+      ok: pendingProposals(c, missions, product.kpis).length === 0,
       hint: 'Chaque texte marqué ✨ se relit : le modifier ou « Valider » le fait sien.',
     },
     {

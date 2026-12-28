@@ -1,4 +1,5 @@
-import type { Activity, Actor, DraftTarget, Interaction, Phase, Product, ProductConops, ProductVersion, Project, ProjectVariant, TargetProposalContext } from '../../api/types'
+import type { Activity, Actor, DraftTarget, Interaction, Phase, Product, ProductConops, ProductKpi, ProductVersion, Project, ProjectVariant, TargetProposalContext } from '../../api/types'
+import { AI_KPI, AI_ROLE } from './conopsShared'
 import { OUT_OF_PRODUCT, versionLabel } from './productVersions'
 
 // Lot G2 de l'audit « simplifier, automatiser, favoriser l'IA » : la Cible
@@ -160,8 +161,12 @@ export function targetFromProposal(product: Product, mission: Project, draft: Dr
 
 // Propositions de l'IA encore à relire, sans celles devenues sans objet (la
 // Cible proposée a été supprimée, la mission déliée, le scénario supprimé).
-export function pendingProposals(c: ProductConops, missions?: Project[]): string[] {
+export function pendingProposals(c: ProductConops, missions?: Project[], kpis?: ProductKpi[]): string[] {
   return (c.aiPending ?? []).filter((k) => {
+    // Lot H3 : mesure d'efficacité supprimée, rôle effacé ou acteur disparu.
+    if (k.startsWith('kpi:')) return !kpis || kpis.some((x) => AI_KPI(x.id) === k)
+    if (k.startsWith('role:'))
+      return !missions || missions.some((m) => [...m.actors, ...(m.target?.actors ?? [])].some((a) => AI_ROLE(a.name) === k && Boolean(a.description?.trim())))
     // Lot G4 : un scénario proposé puis supprimé ne compte plus.
     if (k.startsWith('scenario:')) return c.scenarios.some((sc) => `scenario:${sc.id}` === k)
     // Lot G3 : une hypothèse proposée puis supprimée non plus.

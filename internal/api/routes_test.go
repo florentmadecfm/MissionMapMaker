@@ -29,7 +29,8 @@ func TestGenerationRoutes_InvalidIs400_NotConfiguredIs503(t *testing.T) {
 		{"/api/generate-user-stories", body{"specifications": []any{}}, "aucune spécification", nil},
 		{"/api/generate-painpoint-solutions", body{}, "point de friction", nil},
 		{"/api/generate-vision", body{}, "vision", nil},
-		{"/api/generate-kpi-suggestions", body{}, "vision", nil},
+		// Lot H3 : le cadrage du CONOPS suffit à proposer ses mesures d'efficacité.
+		{"/api/generate-kpi-suggestions", body{"conops": body{"missions": []string{}}}, "vision", body{"productName": "P", "conops": body{"problem": "Le client attend 12 minutes."}}},
 		{"/api/generate-conops-scenarios", body{"productName": "P", "missions": []any{}}, "aucune activité Cible", nil},
 		{"/api/review-conops", body{"productName": "P"}, "aucun scénario", body{"productName": "P", "scenarios": []body{{"code": "SCN-001", "title": "Nominal", "kind": "nominal", "steps": []string{}}}}},
 		{"/api/proofread-conops", body{"productName": "P", "sections": []body{{"id": "mission", "text": " "}}}, "document vide", body{"productName": "P", "sections": []body{{"id": "mission", "text": "Le produit sert."}}}},

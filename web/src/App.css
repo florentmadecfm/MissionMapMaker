@@ -6509,6 +6509,57 @@ button.us-chip.chip-link:hover:not(:disabled) {
   align-items: flex-start;
   flex-shrink: 0;
 }
+/* Lot H3 — Vérifier : trancher, chiffrer, décrire sur place. */
+.express-panel {
+  margin-top: 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 6px;
+}
+.express-panel h4 {
+  margin: 0 0 0.3rem;
+}
+.express-panel ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0 0;
+}
+.express-panel li {
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--color-border, #e2e8f0);
+}
+.express-panel li p {
+  margin: 0.15rem 0;
+}
+.express-panel input,
+.express-panel textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.3rem 0;
+}
+.express-kpis {
+  width: 100%;
+  border-collapse: collapse;
+}
+.express-kpis th {
+  text-align: left;
+  font-weight: 600;
+  padding: 0.2rem 0.3rem;
+}
+.express-kpis td {
+  padding: 0.1rem 0.3rem;
+}
+.ai-queue-correct label {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.9em;
+}
+.ai-queue-correct input,
+.ai-queue-correct textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 /* Lot H2 — la file se relit groupe par groupe. */
 .ai-queue-group {
   border-top: 1px solid #e9d5ff;

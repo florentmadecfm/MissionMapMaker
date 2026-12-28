@@ -42,9 +42,14 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     return route.fulfill({ json: [{ title: 'Aucun repli sans réseau', challenge: 'SCN-001 suppose le réseau.', category: 'failure' }] })
   })
   await page.route('**/api/draft-conops-fields', (route) => {
-    calls.push('fields')
     const body = route.request().postDataJSON() as { fields: { key: string; list?: boolean }[] }
+    // Lot H3 : la même génération rédige les fiches de scénario (scn:…), les rôles (role:…) et les champs.
+    calls.push(body.fields[0].key.startsWith('scn:') ? 'details' : body.fields[0].key.startsWith('role:') ? 'roles' : 'fields')
     return route.fulfill({ json: body.fields.map((f) => (f.list ? { key: f.key, items: [`${f.key} proposé`] } : { key: f.key, text: `${f.key} proposé par l’IA.` })) })
+  })
+  await page.route('**/api/generate-kpi-suggestions', (route) => {
+    calls.push('kpis')
+    return route.fulfill({ json: [{ name: 'Attente avant de commander', unit: 'min', baseline: '12' }] })
   })
   await page.route('**/api/proofread-conops', (route) => {
     calls.push('proofread')
@@ -56,9 +61,9 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     const bar = page.locator('.ai-bar')
     await bar.getByRole('button', { name: '✨ Tout préparer par l’IA' }).click()
     const progress = bar.locator('.ai-bar-progress')
-    for (const stage of ['target', 'scenarios', 'review', 'fields', 'proofread'])
+    for (const stage of ['target', 'scenarios', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
       await expect(progress.locator(`[data-stage="${stage}"]`)).toHaveClass(/ai-stage-done/)
-    expect(calls).toEqual(['target', 'scenarios', 'review', 'fields', 'proofread'])
+    expect(calls).toEqual(['target', 'scenarios', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
     await expect(bar.getByRole('button', { name: '1 objection à trancher' })).toBeVisible()
     await expect(bar.getByRole('button', { name: '1 remarque du relecteur IA' })).toBeVisible()
     await expect.poll(async () => ((await apiGetProject(mission.id)).target?.activities ?? []).map((a: { id: string }) => a.id), { timeout: 5000 }).toEqual(['a1', 'a2'])

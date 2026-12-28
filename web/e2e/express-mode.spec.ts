@@ -52,7 +52,7 @@ test('mode express : décrire (brief), vérifier (file, essentiel), exporter ; b
 
     // 2. Vérifier : ce qui manque pour valider, ce que l'IA a proposé.
     const verify = express.locator('[data-express="verifier"]')
-    await expect(verify.locator('.express-missing li').first()).toContainText('Régler — étape')
+    await expect(verify.locator('.express-missing li').first()).toContainText('Régler')
     for (const group of [/^. §1 /, /Hypothèses/, /Cibles des missions/]) await verify.locator('.ai-queue-group-toggle', { hasText: group }).click()
     await expect(verify.locator('[data-queue^="hypothesis:"]')).toContainText('HYP-001')
     await expect(verify.locator('[data-queue="field:problem"]')).toBeVisible()

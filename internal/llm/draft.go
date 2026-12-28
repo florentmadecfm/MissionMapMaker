@@ -5,6 +5,8 @@
 // docs/decisions-log.md, ADR-002).
 package llm
 
+import "strings"
+
 // DraftProcess est la structure extraite du texte libre, référencée par nom
 // (et non par ID) puisqu'elle ne connaît pas encore le projet cible : c'est
 // au frontend de la fusionner avec le projet ouvert.
@@ -385,6 +387,31 @@ type ProductVisionContext struct {
 	VisionStatement string   `json:"visionStatement"`
 	Differentiators []string `json:"differentiators"`
 	Pillars         []string `json:"pillars"`
+	// Conops : le cadrage du CONOPS, quand les KPI demandés sont ses
+	// mesures d'efficacité (lot H3 de l'audit « mission CONOPS ») — la
+	// valeur de départ vient alors du cadrage s'il la donne.
+	Conops *KpiConopsContext `json:"conops,omitempty"`
+}
+
+// KpiConopsContext : ce que le CONOPS établit déjà — problème, situation
+// actuelle, raisons du changement, missions, critères de succès des
+// scénarios — pour en tirer des mesures d'efficacité.
+type KpiConopsContext struct {
+	Problem         string   `json:"problem,omitempty"`
+	Limitations     string   `json:"limitations,omitempty"`
+	ChangeReasons   string   `json:"changeReasons,omitempty"`
+	Missions        []string `json:"missions,omitempty"`
+	SuccessCriteria []string `json:"successCriteria,omitempty"`
+}
+
+func (c *KpiConopsContext) empty() bool {
+	return c == nil || (strings.TrimSpace(c.Problem) == "" && strings.TrimSpace(c.Limitations) == "" && strings.TrimSpace(c.ChangeReasons) == "" && len(c.Missions) == 0)
+}
+
+// HasContent : la vision, ou à défaut le cadrage du CONOPS, donne de quoi
+// proposer des KPI.
+func (c ProductVisionContext) HasContent() bool {
+	return strings.TrimSpace(c.VisionStatement) != "" || len(c.Differentiators) > 0 || len(c.Pillars) > 0 || !c.Conops.empty()
 }
 
 // DraftVisionRefinement est la vision affinée proposée par l'IA à partir

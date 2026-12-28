@@ -46,3 +46,8 @@ export const deName = (name: string) => (/^[aeiouyàâäéèêëîïôöûüœæ
 
 // Champ saisi non vide.
 export const filled = (s: string | undefined) => Boolean(s?.trim())
+
+// Lot H3 : clés « à relire » des mesures d'efficacité et des rôles
+// d'acteurs proposés par l'IA (rôle : par nom d'acteur, sans casse).
+export const AI_KPI = (id: string) => `kpi:${id}`
+export const AI_ROLE = (name: string) => `role:${name.trim().toLowerCase()}`

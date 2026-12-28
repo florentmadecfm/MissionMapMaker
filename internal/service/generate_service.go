@@ -461,7 +461,7 @@ func (s *GenerateService) GenerateVisionRefinement(ctx context.Context, productC
 // GenerateKpiSuggestions (Phase 2 du plan Produit/Vision/KPI) propose des
 // KPI à partir de la vision/des piliers déjà définis (productContext).
 func (s *GenerateService) GenerateKpiSuggestions(ctx context.Context, productContext llm.ProductVisionContext) ([]llm.DraftKpiSuggestion, error) {
-	if strings.TrimSpace(productContext.VisionStatement) == "" && len(productContext.Differentiators) == 0 && len(productContext.Pillars) == 0 {
+	if !productContext.HasContent() {
 		return nil, errEmptyProductContext
 	}
 	generator := s.currentGenerator()

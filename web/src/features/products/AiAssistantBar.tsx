@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Product, Project } from '../../api/types'
 import { STAGES, type AutopilotStage, type StageResult } from './conopsAutopilot'
-import { type QueueItem, acceptProposals, queueGroups, rejectProposal, reviewCounts, reviewQueue } from './aiQueue'
+import { CORRECTABLE, type QueueItem, acceptProposals, correctProposal, correctionValues, queueGroups, rejectKpi, rejectProposal, reviewCounts, reviewQueue } from './aiQueue'
+import { aiErrorMessage } from './aiErrors'
 import { nb } from './conopsShared'
 import type { JourneyStep } from './journey'
 import { InterviewPanel } from './InterviewPanel'
@@ -20,6 +21,8 @@ export function AiAssistantBar({
   onRetryStage,
   onGoTo,
   onRejectTarget,
+  onSaveRole,
+  onRejectRole,
 }: {
   product: Product
   missions: Project[] | null
@@ -31,6 +34,8 @@ export function AiAssistantBar({
   onRetryStage?: (stage: AutopilotStage) => void
   onGoTo: (item: QueueItem | { step: JourneyStep }) => void
   onRejectTarget: (missionId: string) => Promise<void>
+  onSaveRole?: (key: string, text: string) => Promise<void>
+  onRejectRole?: (key: string) => Promise<void>
 }) {
   const [open, setOpen] = useState(false)
   const [briefOpen, setBriefOpen] = useState(false)
@@ -72,7 +77,18 @@ export function AiAssistantBar({
         />
       )}
       {autopilot && <StageProgress results={autopilot.results} onRetry={readOnly || autopilot.running ? undefined : onRetryStage} />}
-      {open && <AiQueuePanel product={product} missions={missions} onChange={onChange} readOnly={readOnly} onGoTo={onGoTo} onRejectTarget={onRejectTarget} />}
+      {open && (
+        <AiQueuePanel
+          product={product}
+          missions={missions}
+          onChange={onChange}
+          readOnly={readOnly}
+          onGoTo={onGoTo}
+          onRejectTarget={onRejectTarget}
+          onSaveRole={onSaveRole}
+          onRejectRole={onRejectRole}
+        />
+      )}
     </div>
   )
 }
@@ -129,6 +145,8 @@ export function AiQueuePanel({
   readOnly,
   onGoTo,
   onRejectTarget,
+  onSaveRole,
+  onRejectRole,
 }: {
   product: Product
   missions: Project[]
@@ -136,12 +154,36 @@ export function AiQueuePanel({
   readOnly: boolean
   onGoTo: (item: QueueItem) => void
   onRejectTarget: (missionId: string) => Promise<void>
+  // Lot H3 : un rôle d'acteur s'écrit sur les missions.
+  onSaveRole?: (key: string, text: string) => Promise<void>
+  onRejectRole?: (key: string) => Promise<void>
 }) {
   const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ key: string; values: Record<string, string> } | null>(null)
   const queue = reviewQueue(product, missions)
   const accept = (keys: string[]) => onChange({ ...product, conops: acceptProposals(product.conops, keys) })
+  async function saveCorrection(item: QueueItem) {
+    if (!editing) return
+    setError(null)
+    try {
+      if (item.kind === 'role') await onSaveRole?.(item.ref, editing.values.text ?? '')
+      else onChange(correctProposal(product, item, editing.values))
+      setEditing(null)
+    } catch (e) {
+      setError(aiErrorMessage(e))
+    }
+  }
   async function reject(item: QueueItem) {
     setError(null)
+    if (item.kind === 'kpi') return onChange(rejectKpi(product, item))
+    if (item.kind === 'role') {
+      try {
+        await onRejectRole?.(item.ref)
+      } catch (e) {
+        setError(aiErrorMessage(e))
+      }
+      return
+    }
     if (item.kind === 'target') {
       if (!window.confirm(`Rejeter la ${item.title} proposée par l’IA ? Elle sera supprimée de la mission.`)) return
       try {
@@ -186,12 +228,48 @@ export function AiQueuePanel({
                         <li key={item.key} data-queue={item.key}>
                           <div>
                             <strong>{item.title}</strong>
-                            {item.preview && <p className="conops-hint">{item.preview}</p>}
+                            {editing?.key === item.key ? (
+                              <form
+                                className="ai-queue-correct"
+                                onSubmit={(e) => {
+                                  e.preventDefault()
+                                  void saveCorrection(item)
+                                }}
+                              >
+                                {(CORRECTABLE[item.kind] ?? []).map((f) => (
+                                  <label key={f.key}>
+                                    {f.label}
+                                    {f.multiline ? (
+                                      <textarea rows={4} value={editing.values[f.key] ?? ''} onChange={(e) => setEditing({ ...editing, values: { ...editing.values, [f.key]: e.target.value } })} />
+                                    ) : (
+                                      <input value={editing.values[f.key] ?? ''} onChange={(e) => setEditing({ ...editing, values: { ...editing.values, [f.key]: e.target.value } })} />
+                                    )}
+                                  </label>
+                                ))}
+                                <span className="ai-queue-actions">
+                                  <button type="submit" className="btn-primary">
+                                    Enregistrer
+                                  </button>
+                                  <button type="button" onClick={() => setEditing(null)}>
+                                    Annuler
+                                  </button>
+                                </span>
+                              </form>
+                            ) : (
+                              item.preview && <p className="conops-hint">{item.preview}</p>
+                            )}
                           </div>
                           <span className="ai-queue-actions">
-                            <button type="button" className="conops-edit-link" onClick={() => onGoTo(item)}>
-                              Voir
-                            </button>
+                            {item.kind !== 'kpi' && item.kind !== 'role' && (
+                              <button type="button" className="conops-edit-link" onClick={() => onGoTo(item)}>
+                                Voir
+                              </button>
+                            )}
+                            {!readOnly && CORRECTABLE[item.kind] && (item.kind !== 'role' || onSaveRole) && (
+                              <button type="button" onClick={() => setEditing(editing?.key === item.key ? null : { key: item.key, values: correctionValues(product, missions, item) })}>
+                                Corriger
+                              </button>
+                            )}
                             {!readOnly && (
                               <>
                                 <button type="button" onClick={() => accept([item.key])}>
