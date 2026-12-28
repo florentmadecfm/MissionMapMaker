@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Product, Project } from '../../api/types'
 import { emergencyMission, emergencyProduct, EXAMPLE_MISSION_NAME } from '../help/emergencyExample'
-import { buildConops } from './conops'
+import { buildConops, conopsChecklist } from './conops'
+import { acceptAi, applyDrafts, conopsDraftContext, fieldsToRepair, isAiPending, missingFields, sectionPending, withEdit } from './conopsDraft'
 import { AI_REVIEWER, conopsChanges, conopsPlainText, conopsProofreadContext, withAiRemarks } from './conopsText'
 
 // Lot F de l'audit (« le livrable se lit comme un export de base de
@@ -110,5 +111,55 @@ describe('annexe D, glossaire (lot F)', () => {
     const definitions = table && table.kind === 'table' ? table.rows.map((r) => r[1]).join('\n') : ''
     expect(definitions).not.toBe('')
     expect(definitions).not.toMatch(/étape \d|l’outil|cet outil|parcours en|partagée? par nom|alimente le|entité pivot|Robot Framework|couloirs/)
+  })
+})
+
+describe('premier jet des champs par l’IA (lot G1)', () => {
+  const screenDoc = buildConops(product, [mission])
+
+  it('repère les champs vides à rédiger, jamais la validation ni les anciennes hypothèses', () => {
+    const keys = missingFields(screenDoc, product.conops).map((f) => f.key)
+    expect(keys).toEqual(expect.arrayContaining(['changeReasons', 'training', 'organizationalImpacts', 'advantages', 'references']))
+    expect(keys).not.toEqual(expect.arrayContaining(['validatedBy']))
+    expect(keys).not.toContain('validatedAt')
+    expect(keys).not.toContain('assumptions')
+    expect(keys).not.toContain('problem')
+  })
+
+  it('« Réparer » vise les champs de la bonne pratique, vides ou trop sommaires', () => {
+    const conops = { ...product.conops, changeReasons: 'Trop lent', changePriorities: 'V1 d’abord' }
+    expect(fieldsToRepair('justification', screenDoc, conops).map((f) => f.key)).toEqual(['changeReasons'])
+    expect(fieldsToRepair('support', screenDoc, conops).map((f) => f.key)).toEqual(['training', 'maintenance', 'retirement'])
+    expect(fieldsToRepair('scenarios', screenDoc, conops)).toEqual([])
+  })
+
+  it('envoie le document et les champs demandés ; applique et marque les propositions', () => {
+    const fields = fieldsToRepair('support', screenDoc, product.conops)
+    const ctx = conopsDraftContext(product, [mission], fields)
+    expect(ctx.fields.map((f) => f.key)).toEqual(['training', 'maintenance', 'retirement'])
+    expect(ctx.document.find((s) => s.id === 'actors')?.text).toContain('Opérateur de prise d’appel')
+    const refs = missingFields(screenDoc, product.conops).filter((f) => f.key === 'references')
+    const { conops, applied } = applyDrafts(product.conops, [...fields, ...refs], [
+      { key: 'training', text: ' Deux demi-journées par opérateur. ' },
+      { key: 'maintenance', text: '  ' },
+      { key: 'references', items: ['- RGPD (à vérifier)', ' '] },
+      { key: 'problem', text: 'Non demandé' },
+    ])
+    expect(applied).toEqual(['training', 'references'])
+    expect(conops.training).toBe('Deux demi-journées par opérateur.')
+    expect(conops.references).toEqual(['RGPD (à vérifier)'])
+    expect(conops.problem).toBe(product.conops.problem)
+    expect(isAiPending(conops, 'training') && isAiPending(conops, 'references')).toBe(true)
+    // Modifier un champ le fait sien ; « Valider » aussi.
+    expect(isAiPending(withEdit(conops, { training: 'Une journée.' }), 'training')).toBe(false)
+    expect(acceptAi(conops, ['references']).aiPending).toEqual(['field:training'])
+    expect(sectionPending(conops, screenDoc.sections.find((s) => s.id === 'support')!.blocks)).toBe(1)
+  })
+
+  it('« prêt à valider » attend la relecture des propositions de l’IA', () => {
+    const pending = { ...product, conops: { ...product.conops, aiPending: ['field:training'] } }
+    const check = (p: typeof product) => conopsChecklist(p, [mission], buildConops(p, [mission])).find((c) => c.id === 'aiReviewed')?.ok
+    expect(check(product)).toBe(true)
+    expect(check(pending)).toBe(false)
   })
 })

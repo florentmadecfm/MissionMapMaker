@@ -57,6 +57,10 @@ func (stubGenerator) ProofreadConops(ctx context.Context, proofreadContext llm.C
 	return nil, nil
 }
 
+func (stubGenerator) DraftConopsFields(ctx context.Context, draftContext llm.ConopsDraftContext, systemPrompt string) ([]llm.DraftConopsField, error) {
+	return nil, nil
+}
+
 func TestGenerate_RejectsTextTooLong(t *testing.T) {
 	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
 	_, err := s.Generate(context.Background(), strings.Repeat("a", maxTextLength+1))
@@ -164,6 +168,7 @@ type recordingGenerator struct {
 	lastUserStoryRefs          []llm.UserStoryRef
 	lastUserStorySpecs         []llm.UserStorySpecRef
 	remarks                    []llm.DraftConopsRemark
+	fields                     []llm.DraftConopsField
 }
 
 func (g *recordingGenerator) GenerateProcess(ctx context.Context, text, systemPrompt string) (*llm.DraftProcess, error) {
@@ -218,6 +223,11 @@ func (g *recordingGenerator) ReviewConops(ctx context.Context, reviewContext llm
 func (g *recordingGenerator) ProofreadConops(ctx context.Context, proofreadContext llm.ConopsProofreadContext, systemPrompt string) ([]llm.DraftConopsRemark, error) {
 	g.systemPrompt = systemPrompt
 	return g.remarks, nil
+}
+
+func (g *recordingGenerator) DraftConopsFields(ctx context.Context, draftContext llm.ConopsDraftContext, systemPrompt string) ([]llm.DraftConopsField, error) {
+	g.systemPrompt = systemPrompt
+	return g.fields, nil
 }
 
 // Le système envoyé au LLM doit être le prompt (contexte/objectif) suivi du
@@ -459,5 +469,53 @@ func TestProofreadConops_UsesPromptPairAndDropsUnknownSections(t *testing.T) {
 	}
 	if !s.Prompts().ConopsProofread.Customized || s.Prompts().ConopsReview.Customized {
 		t.Fatal("seule la 11e paire doit être personnalisée")
+	}
+}
+
+// Lot G1 : premier jet des champs — rien à rédiger est refusé.
+func TestDraftConopsFields_RejectsEmptyRequest(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
+	if _, err := s.DraftConopsFields(context.Background(), llm.ConopsDraftContext{ProductName: "P"}); err != errEmptyDraftRequest {
+		t.Fatalf("expected errEmptyDraftRequest, got %v", err)
+	}
+}
+
+// 12e paire transmise ; seules les réponses à un champ demandé, non vides
+// et non répétées sont gardées (texte pour un champ, éléments pour une liste).
+func TestDraftConopsFields_KeepsOnlyAskedNonEmptyFields(t *testing.T) {
+	g := &recordingGenerator{fields: []llm.DraftConopsField{
+		{Key: "training", Text: "  Les opérateurs sont formés en deux demi-journées.  "},
+		{Key: "training", Text: "Doublon"},
+		{Key: "inconnu", Text: "Champ non demandé"},
+		{Key: "safety", Text: "  "},
+		{Key: "references", Items: []string{"RGPD (à vérifier)", " "}},
+		{Key: "risks", Items: []string{" "}},
+	}}
+	s := NewGenerateService(g, llm.ProviderMistral, "m", "")
+	s.SetPrompts(PromptOverrides{ConopsDraft: "REDACTEUR", ConopsDraftContext: "CONTEXTE REDACTION"})
+	fields, err := s.DraftConopsFields(context.Background(), llm.ConopsDraftContext{
+		ProductName: "P",
+		Fields: []llm.ConopsDraftFieldSpec{
+			{Key: "training", Label: "Formation"},
+			{Key: "safety", Label: "Sécurité"},
+			{Key: "references", Label: "Références", List: true},
+			{Key: "risks", Label: "Risques", List: true},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []llm.DraftConopsField{
+		{Key: "training", Text: "Les opérateurs sont formés en deux demi-journées."},
+		{Key: "references", Items: []string{"RGPD (à vérifier)"}},
+	}
+	if len(fields) != len(want) || fields[0].Text != want[0].Text || fields[1].Key != "references" || len(fields[1].Items) != 1 || fields[1].Items[0] != want[1].Items[0] {
+		t.Fatalf("fields = %+v", fields)
+	}
+	if !strings.Contains(g.systemPrompt, "CONTEXTE REDACTION") || !strings.Contains(g.systemPrompt, "REDACTEUR") {
+		t.Fatalf("system prompt = %q", g.systemPrompt)
+	}
+	if !s.Prompts().ConopsDraft.Customized || s.Prompts().ConopsProofread.Customized {
+		t.Fatal("seule la 12e paire doit être personnalisée")
 	}
 }

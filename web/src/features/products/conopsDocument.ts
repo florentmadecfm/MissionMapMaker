@@ -22,7 +22,7 @@ import { GLOSSARY } from '../help/glossary'
 
 export type ConopsTextField = Exclude<
   keyof ProductConops,
-  'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots' | 'modes' | 'glossary' | 'references' | 'comments' | 'review'
+  'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots' | 'modes' | 'glossary' | 'references' | 'comments' | 'review' | 'aiPending'
 >
 // Listes de lignes saisies (une par ligne).
 export type ConopsListField = 'assumptions' | 'risks' | 'glossary' | 'references'

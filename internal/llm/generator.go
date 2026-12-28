@@ -56,6 +56,9 @@ type Generator interface {
 	// l'audit) : des remarques de rédaction par section, à traiter comme
 	// des commentaires de relecture.
 	ProofreadConops(ctx context.Context, proofreadContext ConopsProofreadContext, systemPrompt string) ([]DraftConopsRemark, error)
+	// DraftConopsFields rédige un premier jet des champs du CONOPS encore
+	// vides ou trop sommaires (lot G1), à partir du document existant.
+	DraftConopsFields(ctx context.Context, draftContext ConopsDraftContext, systemPrompt string) ([]DraftConopsField, error)
 }
 
 // Provider identifie un fournisseur LLM supporté. Ajouter un fournisseur

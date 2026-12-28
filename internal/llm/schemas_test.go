@@ -133,3 +133,19 @@ func TestProofreadConopsToolSpec_RequiresSectionCategoryRemark(t *testing.T) {
 		t.Fatal("normalizeConopsRemarks(nil) doit renvoyer une liste vide")
 	}
 }
+
+// Lot G1 : premier jet des champs — la clé est exigée, une réponse vide
+// n'est jamais nil.
+func TestDraftConopsFieldsToolSpec_RequiresKey(t *testing.T) {
+	spec := draftConopsFieldsToolSpec()
+	if spec.Name != "draft_conops_fields" || len(spec.Required) != 1 || spec.Required[0] != "fields" {
+		t.Fatalf("spec = %+v", spec)
+	}
+	items := spec.Properties["fields"].(map[string]any)["items"].(map[string]any)
+	if strings.Join(items["required"].([]string), ",") != "key" {
+		t.Fatalf("required = %v", items["required"])
+	}
+	if normalizeConopsFields(nil) == nil {
+		t.Fatal("normalizeConopsFields(nil) doit renvoyer une liste vide")
+	}
+}

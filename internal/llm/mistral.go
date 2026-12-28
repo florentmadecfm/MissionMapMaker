@@ -465,3 +465,23 @@ func (c *mistralClient) ProofreadConops(ctx context.Context, proofreadContext Co
 	}
 	return normalizeConopsRemarks(result.Remarks), nil
 }
+
+func (c *mistralClient) DraftConopsFields(ctx context.Context, draftContext ConopsDraftContext, systemPrompt string) ([]DraftConopsField, error) {
+	input, err := json.Marshal(draftContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation des champs à rédiger : %w", err)
+	}
+
+	spec := draftConopsFieldsToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Fields []DraftConopsField `json:"fields"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeConopsFields(result.Fields), nil
+}

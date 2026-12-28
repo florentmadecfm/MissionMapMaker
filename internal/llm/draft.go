@@ -571,6 +571,38 @@ type DraftConopsRemark struct {
 	Suggestion string `json:"suggestion,omitempty"`
 }
 
+// ConopsDraftContext : les champs du CONOPS à rédiger (clé, libellé,
+// consigne, texte actuel, liste ou non) et le document tel qu'il est,
+// section par section — la matière dont l'IA doit partir (lot G1).
+type ConopsDraftContext struct {
+	ProductName string                   `json:"productName"`
+	Document    []ConopsProofreadSection `json:"document"`
+	Fields      []ConopsDraftFieldSpec   `json:"fields"`
+}
+
+type ConopsDraftFieldSpec struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Hint    string `json:"hint,omitempty"`
+	Current string `json:"current,omitempty"`
+	List    bool   `json:"list,omitempty"`
+}
+
+// DraftConopsField : premier jet d'un champ — Text pour un champ rédigé,
+// Items pour une liste (un élément par ligne).
+type DraftConopsField struct {
+	Key   string   `json:"key"`
+	Text  string   `json:"text,omitempty"`
+	Items []string `json:"items,omitempty"`
+}
+
+func normalizeConopsFields(list []DraftConopsField) []DraftConopsField {
+	if list == nil {
+		return []DraftConopsField{}
+	}
+	return list
+}
+
 func normalizeConopsRemarks(list []DraftConopsRemark) []DraftConopsRemark {
 	if list == nil {
 		return []DraftConopsRemark{}

@@ -89,6 +89,8 @@ type GenerateService struct {
 	promptConopsReviewContext    string
 	promptConopsProofread        string
 	promptConopsProofreadContext string
+	promptConopsDraft            string
+	promptConopsDraftContext     string
 }
 
 // PromptInfo est le texte actuellement utilisé pour un skill ou un prompt
@@ -139,6 +141,8 @@ type PromptOverrides struct {
 	ConopsReviewContext    string
 	ConopsProofread        string
 	ConopsProofreadContext string
+	ConopsDraft            string
+	ConopsDraftContext     string
 }
 
 // PromptSet est l'état actuel (texte effectif + personnalisé ou non) des 4
@@ -164,6 +168,8 @@ type PromptSet struct {
 	ConopsReviewContext       PromptInfo
 	ConopsProofread           PromptInfo
 	ConopsProofreadContext    PromptInfo
+	ConopsDraft               PromptInfo
+	ConopsDraftContext        PromptInfo
 }
 
 // effectiveSystemPrompt concatène la couche "Prompt" (contexte + objectif)
@@ -265,6 +271,8 @@ func (s *GenerateService) SetPrompts(overrides PromptOverrides) {
 	s.promptConopsReviewContext = overrides.ConopsReviewContext
 	s.promptConopsProofread = overrides.ConopsProofread
 	s.promptConopsProofreadContext = overrides.ConopsProofreadContext
+	s.promptConopsDraft = overrides.ConopsDraft
+	s.promptConopsDraftContext = overrides.ConopsDraftContext
 }
 
 // Prompts renvoie l'état actuel (texte effectif + personnalisé ou non) des
@@ -293,6 +301,8 @@ func (s *GenerateService) Prompts() PromptSet {
 		ConopsReviewContext:       resolvePrompt(s.promptConopsReviewContext, llm.DefaultConopsReviewContextPrompt),
 		ConopsProofread:           resolvePrompt(s.promptConopsProofread, llm.DefaultConopsProofreadPrompt),
 		ConopsProofreadContext:    resolvePrompt(s.promptConopsProofreadContext, llm.DefaultConopsProofreadContextPrompt),
+		ConopsDraft:               resolvePrompt(s.promptConopsDraft, llm.DefaultConopsDraftPrompt),
+		ConopsDraftContext:        resolvePrompt(s.promptConopsDraftContext, llm.DefaultConopsDraftContextPrompt),
 	}
 }
 
@@ -514,6 +524,62 @@ func (s *GenerateService) ProofreadConops(ctx context.Context, proofreadContext 
 	}
 	return kept, nil
 }
+
+// DraftConopsFields rédige le premier jet des champs demandés (lot G1).
+// Une réponse est gardée seulement pour un champ demandé, une seule fois,
+// et non vide (texte pour un champ rédigé, éléments pour une liste).
+func (s *GenerateService) DraftConopsFields(ctx context.Context, draftContext llm.ConopsDraftContext) ([]llm.DraftConopsField, error) {
+	asked := map[string]bool{}
+	for _, f := range draftContext.Fields {
+		if strings.TrimSpace(f.Key) != "" {
+			asked[f.Key] = f.List
+		}
+	}
+	if len(asked) == 0 {
+		return nil, errEmptyDraftRequest
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	defer cancel()
+	drafts, err := generator.DraftConopsFields(ctx, draftContext, effectiveSystemPrompt(prompts.ConopsDraftContext, prompts.ConopsDraft))
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]llm.DraftConopsField, 0, len(drafts))
+	seen := map[string]bool{}
+	for _, d := range drafts {
+		list, ok := asked[d.Key]
+		if !ok || seen[d.Key] {
+			continue
+		}
+		if list {
+			items := make([]string, 0, len(d.Items))
+			for _, it := range d.Items {
+				if strings.TrimSpace(it) != "" {
+					items = append(items, strings.TrimSpace(it))
+				}
+			}
+			if len(items) == 0 {
+				continue
+			}
+			d = llm.DraftConopsField{Key: d.Key, Items: items}
+		} else {
+			if strings.TrimSpace(d.Text) == "" {
+				continue
+			}
+			d = llm.DraftConopsField{Key: d.Key, Text: strings.TrimSpace(d.Text)}
+		}
+		seen[d.Key] = true
+		kept = append(kept, d)
+	}
+	return kept, nil
+}
+
+var errEmptyDraftRequest = &validationError{"aucun champ à rédiger"}
 
 var errEmptyProofreadContext = &validationError{"document vide : rédigez au moins une section avant de le faire relire"}
 

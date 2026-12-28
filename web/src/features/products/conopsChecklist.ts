@@ -228,6 +228,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: 'Annexe C — nommer les relecteurs, « Soumettre en relecture », recueillir les avis.',
     },
     {
+      id: 'aiReviewed',
+      label: 'Aucune proposition de l’IA en attente de relecture',
+      ok: (c.aiPending ?? []).length === 0,
+      hint: 'Chaque texte marqué ✨ se relit : le modifier ou « Valider » le fait sien.',
+    },
+    {
       id: 'comments',
       label: 'Aucun commentaire de relecture en suspens',
       ok: openComments(c.comments).length === 0,

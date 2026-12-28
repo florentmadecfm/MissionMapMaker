@@ -679,3 +679,31 @@ Impacts, versions, glossaire et PDF (F4-F5) :
   diffusion de la charte) et pied de page (mention, « Page n / N »)
   injectés le temps de l'impression (`printPageCss`, boîtes de marge
   `@page` — Chromium ≥ 131, Firefox ≥ 138).
+
+### Aller vite avec l'IA (lots G de l'audit « simplifier, automatiser »)
+
+Audit : l'IA écrivait des morceaux (carte Actuel, scénarios, objections,
+relecture, SSS…) derrière 9 boutons sur 6 écrans ; les 21 champs rédigés du
+document et la Cible se faisaient à la main. Principe retenu : l'IA rédige
+le brouillon, la personne relit et décide.
+
+**G1 — premier jet des champs** (`conopsDraft.ts`,
+`POST /api/draft-conops-fields`, outil `draft_conops_fields`, 12e paire de
+prompts `conopsDraft` / `conopsDraftContext`) :
+
+- « ✨ Combler les manques (n) » (Rédiger) : tous les champs du document
+  encore vides ; « ✨ Réparer (IA) » sur une bonne pratique en échec : ses
+  champs, vides ou trop sommaires (`CHECK_FIELDS`, `fieldsToRepair`).
+- L'IA part du texte du document (même rendu que la relecture) : elle cite
+  acteurs, missions, scénarios, KPI ; elle n'invente ni chiffre (« [à
+  chiffrer] ») ni information (« [à préciser] ») ; une référence
+  réglementaire porte « (à vérifier) » ; elle omet un champ plutôt que
+  d'écrire une généralité. Le serveur ne garde que les champs demandés,
+  non vides, une fois.
+- **Marquage** : `ProductConops.aiPending` (« field:<clé> », déclaré côté
+  Go) — badge « ✨ Proposé par l'IA — à relire » sous le champ (Rédiger et
+  Cadrer), ✨n au sommaire. Modifier le champ ou « Valider » le fait sien.
+  Bonne pratique `aiReviewed` : « prêt à valider » exige qu'il n'en reste
+  aucune.
+- Jamais rédigés par l'IA : la validation (Validé par / Le) et les
+  anciennes hypothèses en texte libre.

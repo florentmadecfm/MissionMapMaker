@@ -6337,6 +6337,31 @@ button.us-chip.chip-link:hover:not(:disabled) {
   font-size: 0.75rem;
 }
 
+/* Lot G1 — propositions de l'IA, signalées jusqu'à leur relecture. */
+.toc-ai {
+  margin-left: 0.3rem;
+  font-size: 0.75rem;
+  color: #7c3aed;
+}
+.ai-pending {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #f3e8ff;
+  color: #5b21b6;
+  font-size: 0.8rem;
+}
+.ai-action {
+  border-color: #c4b5fd;
+}
+.checklist-repair {
+  margin-left: 0.4rem;
+}
+
 /* Lot E1 — circuit de relecture (annexe C). */
 .review-circuit {
   display: flex;

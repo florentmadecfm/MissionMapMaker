@@ -497,3 +497,40 @@ func (c *anthropicClient) ProofreadConops(ctx context.Context, proofreadContext 
 
 	return nil, fmt.Errorf("Claude n'a pas appelé l'outil %s (stop_reason=%s)", spec.Name, resp.StopReason)
 }
+
+func (c *anthropicClient) DraftConopsFields(ctx context.Context, draftContext ConopsDraftContext, systemPrompt string) ([]DraftConopsField, error) {
+	input, err := json.Marshal(draftContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation des champs à rédiger : %w", err)
+	}
+
+	spec := draftConopsFieldsToolSpec()
+	resp, err := c.api.Messages.New(ctx, anthropic.MessageNewParams{
+		Model:     anthropic.Model(c.model),
+		MaxTokens: userStoryMaxTokens,
+		System: []anthropic.TextBlockParam{
+			{Text: systemPrompt},
+		},
+		Tools: []anthropic.ToolUnionParam{toAnthropicTool(spec)},
+		Messages: []anthropic.MessageParam{
+			anthropic.NewUserMessage(anthropic.NewTextBlock(string(input))),
+		},
+	})
+	if err != nil {
+		return nil, wrapAnthropicErr(err)
+	}
+
+	for _, block := range resp.Content {
+		if toolUse, ok := block.AsAny().(anthropic.ToolUseBlock); ok && toolUse.Name == spec.Name {
+			var result struct {
+				Fields []DraftConopsField `json:"fields"`
+			}
+			if err := json.Unmarshal([]byte(toolUse.JSON.Input.Raw()), &result); err != nil {
+				return nil, fmt.Errorf("parsing de la réponse Claude : %w", err)
+			}
+			return normalizeConopsFields(result.Fields), nil
+		}
+	}
+
+	return nil, fmt.Errorf("Claude n'a pas appelé l'outil %s (stop_reason=%s)", spec.Name, resp.StopReason)
+}

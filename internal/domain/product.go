@@ -136,7 +136,11 @@ type ProductConops struct {
 	// compétences, horaires, procédures) et pendant la transition (double
 	// fonctionnement, reprise de données, formation).
 	OrganizationalImpacts string `json:"organizationalImpacts,omitempty"`
-	TransitionImpacts     string `json:"transitionImpacts,omitempty"`
+	// Lot G1 : propositions de l'IA pas encore relues (« field:problem »,
+	// « target:<mission> »…) — retirées dès que l'utilisateur les modifie
+	// ou les valide ; « prêt à valider » exige une liste vide.
+	AIPending         []string `json:"aiPending,omitempty"`
+	TransitionImpacts string   `json:"transitionImpacts,omitempty"`
 	// Assumptions : anciennes hypothèses en texte libre, reprises par le
 	// frontend dans Hypotheses (conservé pour les données existantes).
 	Assumptions []string `json:"assumptions"`

@@ -446,6 +446,8 @@ export interface ProductConops {
   // transition (§8).
   organizationalImpacts?: string
   transitionImpacts?: string
+  // Lot G1 : propositions de l'IA pas encore relues (« field:problem »…).
+  aiPending?: string[]
   // Anciennes hypothèses en texte libre : reprises dans `hypotheses` à la
   // lecture (client.ts) ; conservé pour les versions figées.
   assumptions: string[]
@@ -676,6 +678,19 @@ export interface ConopsProofreadContext {
   sections: { id: string; number: string; title: string; text: string }[]
 }
 
+// Lot G1 : premier jet des champs rédigés (llm.ConopsDraftContext).
+export interface ConopsDraftContext {
+  productName: string
+  document: ConopsProofreadContext['sections']
+  fields: { key: string; label: string; hint?: string; current?: string; list?: boolean }[]
+}
+
+export interface DraftConopsField {
+  key: string
+  text?: string
+  items?: string[]
+}
+
 export type RemarkCategory = 'clarity' | 'jargon' | 'consistency' | 'vague' | 'missing'
 
 export interface DraftConopsRemark {
@@ -872,6 +887,9 @@ export interface PromptSettings {
   // conopsProofread : 11e paire — relecture du document CONOPS (lot F).
   conopsProofread: string
   conopsProofreadContext: string
+  // conopsDraft : 12e paire — premier jet des champs rédigés (lot G1).
+  conopsDraft: string
+  conopsDraftContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -898,6 +916,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     conopsReviewContext: boolean
     conopsProofread: boolean
     conopsProofreadContext: boolean
+    conopsDraft: boolean
+    conopsDraftContext: boolean
   }
   defaults: PromptSettings
 }

@@ -37,6 +37,11 @@ const PROMPT_FIELDS: PromptFieldDef[] = [
     description: 'Situe la relecture du document rédigé, du point de vue de l’exploitant qui le validera.',
   },
   {
+    key: 'conopsDraftContext',
+    title: 'Premier jet des champs (CONOPS) — contexte & objectif',
+    description: 'Situe la rédaction d’un premier jet des champs vides du document, à partir de ce qu’il établit déjà.',
+  },
+  {
     key: 'testScenarioContext',
     title: 'Scénarios de test — contexte & objectif',
     description: 'Situe la tâche de rédaction des scénarios de test V&V.',

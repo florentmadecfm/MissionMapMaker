@@ -86,6 +86,9 @@ type PromptSettings struct {
 	// ConopsProofread* : 11e paire — relecture du document CONOPS (lot F).
 	ConopsProofread        string `json:"conopsProofread,omitempty"`
 	ConopsProofreadContext string `json:"conopsProofreadContext,omitempty"`
+	// ConopsDraft* : 12e paire — premier jet des champs rédigés (lot G1).
+	ConopsDraft        string `json:"conopsDraft,omitempty"`
+	ConopsDraftContext string `json:"conopsDraftContext,omitempty"`
 }
 
 type Config struct {

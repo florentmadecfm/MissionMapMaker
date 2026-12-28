@@ -415,3 +415,24 @@ func proofreadConopsToolSpec() ToolSpec {
 		Required: []string{"remarks"},
 	}
 }
+
+func draftConopsFieldsToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	fieldSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"key":   stringProp,
+			"text":  stringProp,
+			"items": map[string]any{"type": "array", "items": stringProp},
+		},
+		"required": []string{"key"},
+	}
+	return ToolSpec{
+		Name:        "draft_conops_fields",
+		Description: "Enregistre le premier jet des champs demandés du CONOPS.",
+		Properties: map[string]any{
+			"fields": map[string]any{"type": "array", "items": fieldSchema},
+		},
+		Required: []string{"fields"},
+	}
+}

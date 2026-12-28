@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ConopsHypothesis, HypothesisStatus, Product, ProductConops } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
+import { withEdit } from './conopsDraft'
+import { AiPendingBadge } from './AiPendingBadge'
 import { HYPOTHESIS_STATUS_LABEL, hypothesisStatus, newHypothesis, statedHypotheses } from './conops'
 
 interface Props {
@@ -21,7 +23,9 @@ const STATUSES: HypothesisStatus[] = ['to_check', 'verified', 'fallen']
 export function CadragePanel({ product, onChange, readOnly = false }: Props) {
   const [openId, setOpenId] = useState<string | null>(null)
   const conops = product.conops
-  const update = (patch: Partial<ProductConops>) => onChange({ ...product, conops: { ...conops, ...patch } })
+  // Lot G1 : une saisie fait sienne une proposition de l'IA.
+  const update = (patch: Partial<ProductConops>) => onChange({ ...product, conops: withEdit(conops, patch) })
+  const badge = (field: string) => <AiPendingBadge product={product} field={field} onChange={onChange} readOnly={readOnly} />
   const updateHypothesis = (id: string, patch: Partial<ConopsHypothesis>) =>
     update({ hypotheses: conops.hypotheses.map((h) => (h.id === id ? { ...h, ...patch } : h)) })
   const scenarioCode = (id?: string) => conops.scenarios.find((sc) => sc.id === id)?.code
@@ -77,6 +81,7 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
           placeholder="Du point de vue de l’exploitant, sans solution technique. Ex. De nuit, à la suite d’une alarme, l’opérateur de garde doit confirmer ou lever le doute sans envoyer personne en zone dangereuse."
           onChange={(e) => update({ problem: e.target.value })}
         />
+      {badge('problem')}
       </section>
 
       <div className="cadrage-pair">
@@ -89,6 +94,7 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
             placeholder="Ce que le produit ne fera pas, même plus tard."
             onChange={(e) => update({ exclusions: e.target.value })}
           />
+        {badge('exclusions')}
         </section>
         <section className="cadrage-block">
           <h4>Limitations</h4>
@@ -99,6 +105,7 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
             placeholder="Ce que le concept subit ou s’interdit : réglementation, budget, délais, compétences disponibles…"
             onChange={(e) => update({ limitations: e.target.value })}
           />
+        {badge('limitations')}
         </section>
       </div>
 
@@ -117,6 +124,7 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
               placeholder="Les manques de la situation actuelle qui rendent le changement nécessaire, et ce qu’ils coûtent."
               onChange={(e) => update({ changeReasons: e.target.value })}
             />
+          {badge('changeReasons')}
           </label>
           <label>
             <span>Priorités entre les changements</span>
@@ -127,6 +135,7 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
               placeholder="Ce qui doit changer d’abord, et pourquoi (souvent : la première version du produit)."
               onChange={(e) => update({ changePriorities: e.target.value })}
             />
+          {badge('changePriorities')}
           </label>
           <label>
             <span>Envisagés mais non retenus</span>
@@ -137,6 +146,7 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
               placeholder="Ce qu’on aurait pu changer et qu’on ne change pas, avec la raison."
               onChange={(e) => update({ changesNotRetained: e.target.value })}
             />
+          {badge('changesNotRetained')}
           </label>
         </div>
       </section>
@@ -224,6 +234,7 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
           placeholder="Risques non liés à une hypothèse, un par ligne (ex. refus du personnel de saisir sur tablette)."
           aria-label="Risques"
         />
+        {badge('risks')}
       </section>
     </div>
   )

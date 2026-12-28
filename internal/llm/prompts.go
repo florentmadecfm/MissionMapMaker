@@ -293,3 +293,29 @@ Pour chaque remarque :
 Sois précis et utile : pas de remarque de pure forme (ponctuation, typographie), pas de généralité. Rédige tout en français.
 
 Réponds uniquement en appelant l'outil proofread_conops.`
+
+// DefaultConopsDraftContextPrompt/DefaultConopsDraftPrompt : 12e paire
+// personnalisable — premier jet des champs rédigés du CONOPS (lot G1 de
+// l'audit « simplifier, automatiser » : 21 champs du document se tapaient
+// à la main, sans aucune aide). L'IA propose, l'équipe relit.
+const DefaultConopsDraftContextPrompt = `Contexte : une équipe rédige le concept d'opérations (CONOPS) d'un produit (normes IEEE 1362 et ISO/IEC/IEEE 29148). Les missions, les scénarios et une partie du cadrage sont déjà posés ; certains champs rédigés du document sont encore vides ou trop sommaires. Le document actuel est fourni section par section.
+
+Objectif : proposer un premier jet de chaque champ demandé, fidèle à ce que le document établit déjà, que l'équipe relira et corrigera avant de le faire valider par l'exploitant. Un bon premier jet fait gagner du temps ; un premier jet inventé en fait perdre.`
+
+const DefaultConopsDraftPrompt = `Tu rédiges le premier jet des champs demandés (fields : key, label, hint, current, list) du CONOPS fourni en entrée (document : sections id, numéro, titre, texte).
+
+Pour chaque champ :
+- key : la clé EXACTE du champ demandé ;
+- champ rédigé (list absent ou faux) : text, de 1 à 4 phrases claires, du point de vue de l'exploitant ;
+- champ liste (list vrai) : items, de 2 à 6 éléments courts, un par entrée ; pour le glossaire, « Terme : définition » ;
+- si current n'est pas vide, garde son sens et développe-le plutôt que de le remplacer ;
+- suis la consigne du champ (hint).
+
+Règles :
+- appuie-toi UNIQUEMENT sur le document fourni : ses acteurs, missions, versions, scénarios, indicateurs, hypothèses, objections et irritants. Cite-les par leur nom ;
+- n'invente ni acteur, ni mission, ni chiffre : quand une valeur manque, écris « [à chiffrer] » ; quand une information manque, écris « [à préciser] » ;
+- réglementation et documents de référence : ne cite que des textes réels et pertinents pour le domaine, chacun suivi de « (à vérifier) » ; jamais de référence inventée ;
+- reste sans solution technique : ni écran, ni technologie, ni architecture ;
+- omets un champ si le document ne permet rien d'utile, plutôt que d'écrire une généralité.
+
+Rédige tout en français. Réponds uniquement en appelant l'outil draft_conops_fields.`
