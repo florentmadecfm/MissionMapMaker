@@ -63,7 +63,8 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     const progress = bar.locator('.ai-bar-progress')
     for (const stage of ['target', 'scenarios', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
       await expect(progress.locator(`[data-stage="${stage}"]`)).toHaveClass(/ai-stage-done/)
-    expect(calls).toEqual(['target', 'scenarios', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
+    // Rôles et mesures d'efficacité partent en même temps (lot H5) : ordre libre entre eux.
+    expect([...calls.slice(0, 4), ...calls.slice(4, 6).sort(), ...calls.slice(6)]).toEqual(['target', 'scenarios', 'details', 'review', 'kpis', 'roles', 'fields', 'proofread'])
     await expect(bar.getByRole('button', { name: '1 objection à trancher' })).toBeVisible()
     await expect(bar.getByRole('button', { name: '1 remarque du relecteur IA' })).toBeVisible()
     await expect.poll(async () => ((await apiGetProject(mission.id)).target?.activities ?? []).map((a: { id: string }) => a.id), { timeout: 5000 }).toEqual(['a1', 'a2'])

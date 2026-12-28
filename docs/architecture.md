@@ -1109,3 +1109,49 @@ se fait après les lots.
   retirées ; e2e `ai-fullstack` (citation retrouvée et introuvable,
   source, carte dessinée d'après le brief, commentaire « Lecture du
   brief »).
+
+**H6 — mesurer la qualité de l'IA** (`web/eval/` : `cases.ts`,
+`score.ts`, `conops.eval.ts`) :
+
+- Jusqu'ici, tous les tests de l'IA passaient par un faux fournisseur. Ils
+  vérifiaient la plomberie, pas la qualité. Changer de modèle, ou modifier
+  l'un des 28 prompts depuis les Paramètres, n'était vérifié par rien.
+- Trois briefs de référence, trois domaines et trois formes :
+  - un compte rendu d'atelier chiffré : commande à table ;
+  - une note d'exploitation critique : centre d'appels d'urgence 112 ;
+  - un extrait de cahier des charges : tournée de livraison.
+
+  Chacun liste les rôles qu'un lecteur attentif en tire.
+- Le parcours complet, brief par brief, contre le serveur de l'application
+  branché sur un vrai fournisseur : lecture du brief, cartes, puis
+  préparation entière (mêmes modules que l'interface). Il se lance à la
+  demande, jamais par `npm test`, car chaque lancement coûte des appels :
+  `MMM_EVAL_BASE_URL=http://localhost:8080 npm run eval`. Options :
+  `MMM_EVAL_ONLY=restaurant` pour un seul brief, `MMM_EVAL_KEEP=1` pour
+  garder les produits et les ouvrir dans l'outil.
+- La note vient des contrôles de l'application elle-même, sans note
+  inventée :
+  - essentiels préparables par l'IA, c'est-à-dire hors relecture, revue,
+    commentaires et validation ;
+  - essentiels et recommandés ;
+  - trous restants, propositions à relire ;
+  - citations retrouvées dans le brief ;
+  - rôles attendus retrouvés, acteurs sans appui dans le brief ;
+  - irritants non placés ;
+  - étapes (statut, détail), nombre d'appels, durée.
+- Rapport Markdown et JSON dans `web/eval/results/` (non versionné), un
+  par lancement, nommé par date, fournisseur et modèle. On le joint à une
+  décision quand il la motive : choix de modèle, prompt modifié.
+- Vérifié à blanc contre un faux fournisseur générique : 12 appels par
+  brief, et la note signale bien les rôles attendus absents, l'acteur sans
+  appui et les trous. Les produits créés sont supprimés.
+- Arbitrages :
+  - Pas de seuil bloquant ni d'intégration continue : sans clé dans
+    l'environnement de CI, l'évaluation reste un outil de décision, pas
+    une barrière.
+  - Pas de note globale : des comptes comparables d'un lancement à
+    l'autre, plutôt qu'un chiffre unique qui masquerait où le modèle
+    faiblit.
+  - Le rapport n'est pas versionné : il dépend du modèle et du jour.
+- Tests : `eval/score.test.ts`, qui tourne avec les tests unitaires. Il
+  note l'exemple 112 sans fournisseur et vérifie les briefs de référence.

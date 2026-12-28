@@ -47,7 +47,7 @@ export function applyBrief(product: Product, brief: DraftBrief, source?: { kind:
   return { ...product, conops: { ...c, ...patch, aiPending: [...(c.aiPending ?? []), ...pending.filter((k) => !(c.aiPending ?? []).includes(k))] } }
 }
 
-export const SOURCE_KIND_LABEL: Record<ConopsSource['kind'], string> = { brief: 'Brief', interview: 'Compte rendu d’entretien' }
+const SOURCE_KIND_LABEL: Record<ConopsSource['kind'], string> = { brief: 'Brief', interview: 'Compte rendu d’entretien' }
 
 function newSource(kind: ConopsSource['kind'], text: string, at = new Date()): ConopsSource {
   return { id: `src_${crypto.randomUUID().slice(0, 8)}`, kind, title: `${SOURCE_KIND_LABEL[kind]} du ${at.toLocaleDateString('fr-FR')}`, text: text.trim(), addedAt: at.toISOString() }

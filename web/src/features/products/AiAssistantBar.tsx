@@ -312,7 +312,7 @@ export function AiQueuePanel({
 // Lot G3 : le brief, collé ou importé (texte, Markdown, PDF — texte natif
 // ou reconnu par OCR, voir nl-input/pdfText.ts).
 const MAX_BRIEF = 20000
-export const briefCutNotice = (fileName: string, dropped: number) =>
+const briefCutNotice = (fileName: string, dropped: number) =>
   `« ${fileName} » dépasse la limite de ${MAX_BRIEF.toLocaleString('fr-FR')} caractères : les ${dropped.toLocaleString('fr-FR')} derniers n’ont pas été repris. Gardez les passages utiles (missions, irritants, contraintes, chiffres) ou préparez le CONOPS en plusieurs fois.`
 export function BriefPanel({ onSubmit, productId }: { onSubmit: (text: string, kind?: ConopsSource['kind']) => void; productId?: string }) {
   // Lot G5 : un brief déjà écrit, ou l'entretien à mener avec l'exploitant.
