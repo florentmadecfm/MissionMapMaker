@@ -8,6 +8,7 @@ import { pendingProposals } from './conopsTarget'
 import type { JourneyStep } from './journey'
 import { roleOf } from './conopsEssentials'
 import { quoteFound } from './conopsBrief'
+import { countAiHoles } from './conopsText'
 
 // Lot G4 : une seule file pour tout ce que l'IA a proposé et que personne
 // n'a encore relu — champs du document, Cibles, scénarios — plutôt que de
@@ -32,6 +33,8 @@ export interface QueueItem {
   // Lot H4 : la phrase du brief qui fonde la proposition, et si elle y
   // figure bien (sinon, citation à vérifier).
   evidence?: { quote: string; found: boolean }
+  // Trous (« [à chiffrer] »…) dans la proposition.
+  holes?: number
 }
 
 // Le texte proposé se lit en entier dans la file (lot H2) : on relit là où
@@ -73,7 +76,16 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
     } else if (kind === 'scenario') {
       const sc = c.scenarios.find((x) => x.id === ref)
       if (!sc) continue
-      items.push({ key, kind: 'scenario', ref, title: `${sc.code} — ${sc.title?.trim() || 'sans titre'}`, preview: cut([sc.trigger?.trim() && `Déclencheur : ${sc.trigger.trim()}`, sc.outcome?.trim() && `Résultat : ${sc.outcome.trim()}`].filter(Boolean).join(' — ')), step: 'scenariser', group: 'Scénarios opérationnels', order: 6.5 })
+      items.push({ key, kind: 'scenario', ref, title: `${sc.code} — ${sc.title?.trim() || 'sans titre'}`, preview: cut(
+          [
+            sc.trigger?.trim() && `Déclencheur : ${sc.trigger.trim()}`,
+            sc.decisionPoint?.who?.trim() && `Décide : ${sc.decisionPoint.who.trim()}`,
+            sc.outcome?.trim() && `Résultat : ${sc.outcome.trim()}`,
+            sc.successCriterion?.trim() && `Critère de succès : ${sc.successCriterion.trim()}`,
+          ]
+            .filter(Boolean)
+            .join(' — '),
+        ), step: 'scenariser', group: 'Scénarios opérationnels', order: 6.5 })
     } else if (kind === 'kpi') {
       // Lot H3 : mesure d'efficacité proposée.
       const k = product.kpis.find((x) => `kpi:${x.id}` === key)
@@ -100,10 +112,12 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
       items.push({ key, kind: 'hypothesis', ref, title: `${h.code} — hypothèse`, preview: cut(h.text?.trim() ?? ''), step: 'cadrer', group: 'Hypothèses', order: 1.5 })
     }
   }
-  // Lot H4 : citation du brief, vérifiée contre les sources gardées.
+  // Lot H4 : citation du brief, vérifiée contre les sources gardées ;
+  // trous laissés par l'IA dans la proposition, à combler avant de valider.
   return items.map((item) => {
     const quote = c.aiEvidence?.[item.key]?.trim()
-    return quote ? { ...item, evidence: { quote, found: quoteFound(c.sources, quote) } } : item
+    const holes = countAiHoles(Object.values(correctionValues(product, missions, item)).join('\n'))
+    return { ...item, ...(quote ? { evidence: { quote, found: quoteFound(c.sources, quote) } } : {}), ...(holes > 0 ? { holes } : {}) }
   })
 }
 

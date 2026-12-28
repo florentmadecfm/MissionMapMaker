@@ -2,7 +2,11 @@ import { useState } from 'react'
 import type { ChallengeStatus, Product, ProductKpi, Project } from '../../api/types'
 import { openChallenges } from './conopsChallenges'
 import { hasFigure } from './conopsChecklist'
-import { actorRows } from './conopsDocument'
+import { actorRows, buildConops } from './conopsDocument'
+import { fillHole, holeSpots, type HoleSpot } from './conopsEssentials'
+import { countAiHoles } from './conopsText'
+import { openComments } from './conopsReview'
+import { ReviewCircuit } from './ReviewCircuit'
 import { acceptProposals } from './aiQueue'
 import { AI_KPI, AI_ROLE, nb } from './conopsShared'
 
@@ -163,6 +167,94 @@ export function ActorRoles({
         })}
       </ul>
       {error && <p className="error">{error}</p>}
+    </section>
+  )
+}
+
+// Mesure finale des lots H : un trou laissé par l'IA dans un texte déjà
+// validé se comble ici, là où il est — sans le mode Expert.
+export function HolesToFill({
+  product,
+  missions,
+  onChange,
+  readOnly,
+  onSetRole,
+}: {
+  product: Product
+  missions: Project[]
+  onChange: (p: Product) => void
+  readOnly: boolean
+  onSetRole: (key: string, text: string) => Promise<void>
+}) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const spots = holeSpots(product, missions)
+  if (spots.length === 0) return null
+  async function save(spot: HoleSpot) {
+    const text = (drafts[spot.id] ?? spot.text).trim()
+    if (spot.where.kind === 'role') await onSetRole(spot.where.key, text)
+    else onChange(fillHole(product, spot, text))
+    setDrafts(({ [spot.id]: _done, ...rest }) => rest)
+  }
+  return (
+    <section id="express-holes" className="express-panel" aria-label="Trous à combler">
+      <h4>Trous à combler ({spots.length})</h4>
+      <p className="conops-hint">Là où l’IA n’avait pas l’information : remplacez « [à chiffrer] », « [à préciser] » ou « (à vérifier) » par la vraie valeur, ou retirez la phrase.</p>
+      <ul>
+        {spots.map((spot) => {
+          const value = drafts[spot.id] ?? spot.text
+          return (
+            <li key={spot.id} data-hole={spot.id}>
+              <label>
+                <strong>{spot.label}</strong>
+                <textarea aria-label={`Trou — ${spot.label}`} rows={2} disabled={readOnly} value={value} onChange={(e) => setDrafts({ ...drafts, [spot.id]: e.target.value })} />
+              </label>
+              {!readOnly && (
+                <button type="button" disabled={countAiHoles(value) > 0} title={countAiHoles(value) > 0 ? 'Le texte contient encore un trou' : undefined} onClick={() => void save(spot)}>
+                  Enregistrer
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+// Les commentaires de relecture en suspens (relecteur IA, lecture du brief,
+// relecteurs humains), traités sur place.
+export function OpenComments({ product, missions, onChange, readOnly }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean }) {
+  const open = openComments(product.conops.comments)
+  if (open.length === 0) return null
+  const sections = new Map(buildConops(product, missions, { document: true }).sections.map((s) => [s.id, `§${s.number} ${s.title}`]))
+  const resolve = (id: string) => onChange({ ...product, conops: { ...product.conops, comments: (product.conops.comments ?? []).map((c) => (c.id === id ? { ...c, resolved: true } : c)) } })
+  return (
+    <section id="express-comments" className="express-panel" aria-label="Commentaires en suspens">
+      <h4>Commentaires en suspens ({open.length})</h4>
+      <ul>
+        {open.map((c) => (
+          <li key={c.id} data-comment={c.id}>
+            <strong>{c.author ?? 'Relecteur'}</strong> — {sections.get(c.sectionId) ?? c.sectionId}
+            <p>{c.text}</p>
+            {!readOnly && (
+              <button type="button" onClick={() => resolve(c.id)}>
+                Marquer comme traité
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+// Relecture et validation (annexe C) : la dernière marche, dans le même écran.
+export function ApprovalCircuit({ product, onChange, readOnly }: { product: Product; onChange: (p: Product) => void; readOnly: boolean }) {
+  return (
+    <section id="express-approval" className="express-panel" aria-label="Relecture et validation">
+      <h4>Relecture et validation</h4>
+      <p className="conops-hint">Nommez l’exploitant (et, s’ils sont sollicités, la maîtrise d’ouvrage et la maîtrise d’œuvre), soumettez en relecture, recueillez les avis, puis validez.</p>
+      <ReviewCircuit product={product} onChange={onChange} readOnly={readOnly} />
     </section>
   )
 }

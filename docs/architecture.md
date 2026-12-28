@@ -1155,3 +1155,52 @@ se fait après les lots.
   - Le rapport n'est pas versionné : il dépend du modèle et du jour.
 - Tests : `eval/score.test.ts`, qui tourne avec les tests unitaires. Il
   note l'exemple 112 sans fournisseur et vérifie les briefs de référence.
+
+**Mesure finale et sort du mode Express** (décision de l'utilisateur : « si
+l'Express ne sert à rien, on l'enlève » ; but : un CONOPS au bon niveau de
+qualité, rapidement) :
+
+- Parcours rejoué de bout en bout dans le navigateur, avec un faux
+  fournisseur réaliste (brief de restaurant) et 600 ms de latence par
+  appel. Le parcours : créer le produit, coller le brief, « Préparer le
+  CONOPS », puis tout régler dans « Vérifier ».
+- La mesure a révélé trois manques, comblés avant de conclure :
+  - le critère de succès d'un scénario n'apparaissait pas dans la file,
+    donc un « [à chiffrer] » y passait inaperçu : la fiche affiche
+    désormais décision et critère de succès, et chaque proposition
+    signale ses trous (« ⚠ un trou à combler ») ;
+  - un trou dans un texte déjà validé, un commentaire en suspens et le
+    circuit de relecture renvoyaient au mode Expert. « Vérifier » a
+    désormais trois panneaux de plus : *Trous à combler* (chaque trou à sa
+    place, comblé sur place, enregistrement refusé tant qu'il en reste un),
+    *Commentaires en suspens* et *Relecture et validation* (le circuit de
+    l'annexe C).
+
+  « Régler ci-dessous » mène à chacun.
+- Résultat :
+  - en arrivant dans « Vérifier », 6 essentiels manquent, tous humains
+    (relecture des propositions, objections, avis, commentaires) ou
+    chiffrés (valeur cible, trous). Les rôles, les fiches de scénario et
+    le périmètre sont déjà préparés par l'IA ;
+  - « prêt à valider » est atteint en 39 clics et 8 saisies, sans que le
+    mode Expert ne s'ouvre ; la validation par l'exploitant suit en
+    2 clics ;
+  - 10 appels à l'IA pour une mission. Avec un vrai modèle (30 à 60 s par
+    appel, 9 tours successifs), on estime la préparation à 5 à 9 minutes ;
+    ce n'est pas mesuré, `npm run eval` le mesure ;
+  - aucune proposition ne reste à relire, aucun trou, le brief est gardé
+    en source, et le document est validé.
+- Décision : le mode Express est gardé. Il remplit le critère fixé : on
+  atteint « prêt à valider », puis la validation, sans le mode Expert. Il
+  reste le parcours par défaut. Le mode Expert (6 étapes) sert à
+  approfondir : cartes, Cibles et scénarios en détail, SSS et tests.
+- Arbitrages :
+  - Les 39 clics sont surtout des relectures (ouvrir un groupe, le
+    valider, trancher une objection). Les réduire reviendrait à relire
+    moins, ce que le lot H2 a précisément refusé.
+  - La Cible d'une mission se corrige encore sur sa carte, en mode
+    Expert : le parcours l'accepte telle quelle ou la rejette, il ne
+    l'édite pas.
+- Test : `express-verify.spec.ts` couvre tout « Vérifier » : objection,
+  mesure, rôle, proposition corrigée, trou comblé, commentaire traité,
+  relecture approuvée.

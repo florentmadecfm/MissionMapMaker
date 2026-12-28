@@ -4,6 +4,8 @@ import { normalizeProduct } from '../../api/client'
 import { emergencyMission, emergencyProduct } from '../help/emergencyExample'
 import {
   applyScenarioDetails,
+  fillHole,
+  holeSpots,
   kpiContext,
   roleContext,
   rolesFromDrafts,
@@ -177,5 +179,46 @@ describe('préparation : les nouvelles étapes', () => {
     expect(calls).toEqual(['role', 'kpi Traiter un appel'])
     expect(current.kpis.map((k) => [k.name, k.target])).toEqual([['Délai de décroché', '[à chiffrer]']])
     expect(current.conops.aiPending).toEqual(expect.arrayContaining([...savedRoles, AI_KPI(current.kpis[0].id)]))
+  })
+})
+
+describe('trous à combler', () => {
+  it('liste chaque trou là où il est, et le comble sur place', () => {
+    const sc = example.conops.scenarios[0]
+    const h = example.conops.hypotheses[0]
+    const product = {
+      ...example,
+      conops: {
+        ...example.conops,
+        problem: 'Le décroché prend [à chiffrer] secondes.',
+        references: ['Arrêté 2025 (à vérifier)', 'Guide interne'],
+        scenarios: [{ ...sc, successCriterion: 'Engagé en moins de [à chiffrer] min.', decisionPoint: { who: '[à préciser]' } }, ...example.conops.scenarios.slice(1)],
+        hypotheses: [{ ...h, risk: 'Perte de [à chiffrer] appels.' }, ...example.conops.hypotheses.slice(1)],
+      },
+    }
+    // Le rôle se lit sur la Cible de la mission (comme le §3).
+    const holed = bare(mission)
+    holed.target!.actors[0] = { ...holed.target!.actors[0], description: 'Décroche en [à chiffrer] s.' }
+    const spots = holeSpots(product, [holed])
+    expect(spots.map((s) => s.where.kind)).toEqual(['field', 'listItem', 'scenario', 'scenario', 'hypothesis', 'role'])
+    expect(spots[2].label).toBe(`${sc.code} « ${sc.title} » — qui décide`)
+    let fixed = product as Product
+    for (const spot of spots.filter((s) => s.where.kind !== 'role')) fixed = fillHole(fixed, spot, spot.text.replace(/\[à (chiffrer|préciser)\]|\(à vérifier\)/, '3'))
+    expect([fixed.conops.problem, fixed.conops.references, fixed.conops.scenarios[0].decisionPoint?.who, fixed.conops.scenarios[0].successCriterion, fixed.conops.hypotheses[0].risk]).toEqual([
+      'Le décroché prend 3 secondes.',
+      ['Arrêté 2025 3', 'Guide interne'],
+      '3',
+      'Engagé en moins de 3 min.',
+      'Perte de 3 appels.',
+    ])
+    expect(holeSpots(fixed, [mission])).toEqual([])
+  })
+
+  it('la file signale le trou d’une proposition, y compris dans la fiche d’un scénario', () => {
+    const sc = example.conops.scenarios[0]
+    const product = { ...example, conops: { ...example.conops, scenarios: [{ ...sc, successCriterion: 'Moins de [à chiffrer] min.' }], aiPending: [`scenario:${sc.id}`] } }
+    const [item] = reviewQueue(product, [mission])
+    expect(item.holes).toBe(1)
+    expect(item.preview).toContain('Critère de succès : Moins de [à chiffrer] min.')
   })
 })

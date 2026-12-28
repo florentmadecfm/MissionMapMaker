@@ -228,6 +228,12 @@ export function AiQueuePanel({
                         <li key={item.key} data-queue={item.key}>
                           <div>
                             <strong>{item.title}</strong>
+                            {item.holes && (
+                              <span className="ai-hole-badge">
+                                {' '}
+                                ⚠ {item.holes > 1 ? `${item.holes} trous` : 'un trou'} à combler (« Corriger »)
+                              </span>
+                            )}
                             {editing?.key === item.key ? (
                               <form
                                 className="ai-queue-correct"

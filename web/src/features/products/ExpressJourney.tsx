@@ -4,7 +4,7 @@ import type { ConopsCheck } from './conopsChecklist'
 import type { AutopilotStage, StageResult } from './conopsAutopilot'
 import { reviewCounts, reviewQueue, type QueueItem } from './aiQueue'
 import { AiQueuePanel, BriefPanel, ReviewCountLinks, StageProgress } from './AiAssistantBar'
-import { ActorRoles, ChallengeTriage, KpiFigures } from './ExpressVerify'
+import { ActorRoles, ApprovalCircuit, ChallengeTriage, HolesToFill, KpiFigures, OpenComments } from './ExpressVerify'
 import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journey'
 
 // Mode Express (audit « simplifier, automatiser, favoriser l'IA ») : trois
@@ -16,7 +16,15 @@ import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journe
 export type ExpressTab = 'decrire' | 'verifier' | 'exporter'
 
 // Lot H3 : les essentiels qui se règlent dans cet écran, et où.
-const HERE: Record<string, string> = { review: 'express-review', moe: 'express-moe', actors: 'express-roles', aiReviewed: 'express-queue' }
+const HERE: Record<string, string> = {
+  review: 'express-review',
+  moe: 'express-moe',
+  actors: 'express-roles',
+  aiReviewed: 'express-queue',
+  aiHoles: 'express-holes',
+  comments: 'express-comments',
+  reviewApproved: 'express-approval',
+}
 
 const TABS: { id: ExpressTab; label: string }[] = [
   { id: 'decrire', label: '1. Décrire' },
@@ -135,7 +143,7 @@ export function ExpressJourney({
         <section className="express-step" data-express="verifier">
           {readiness.ready ? (
             <p className="conops-ready" role="status">
-              ✓ L’essentiel est en place : relisez le document, puis faites-le valider par l’exploitant (étape 3).
+              ✓ L’essentiel est en place : relisez le document (onglet « Exporter »), puis faites-le valider par l’exploitant ci-dessous.
             </p>
           ) : (
             <div className="conops-not-ready" role="status">
@@ -176,6 +184,9 @@ export function ExpressJourney({
           <ChallengeTriage product={product} onChange={onChange} readOnly={readOnly} />
           <KpiFigures product={product} onChange={onChange} readOnly={readOnly} />
           {missions && <ActorRoles product={product} missions={missions} readOnly={readOnly} onSetRole={onSetRole} />}
+          {missions && <HolesToFill product={product} missions={missions} onChange={onChange} readOnly={readOnly} onSetRole={onSetRole} />}
+          {missions && <OpenComments product={product} missions={missions} onChange={onChange} readOnly={readOnly} />}
+          <ApprovalCircuit product={product} onChange={onChange} readOnly={readOnly} />
           <div className="ai-bar-actions">
             <ReviewCountLinks counts={counts} onGoTo={({ step }) => onGoExpert(step)} />
           </div>

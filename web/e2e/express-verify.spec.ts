@@ -5,7 +5,7 @@ import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject,
 // dans l'écran « Vérifier » du mode Express, sans passer par le mode
 // Expert — objection tranchée avec sa raison, mesure d'efficacité chiffrée,
 // rôle d'acteur décrit, proposition corrigée sur place.
-test('Vérifier : trancher une objection, chiffrer une mesure, décrire un rôle, corriger une proposition — sans le mode Expert', async ({ page }) => {
+test('Vérifier : trancher, chiffrer, décrire, corriger, combler un trou, traiter un commentaire, faire approuver — sans le mode Expert', async ({ page }) => {
   const created = await apiCreateProduct(uniqueName('e2e-produit-verifier'))
   const mission = await apiCreateProject(uniqueName('Servir un client'))
   const actor = (id: string, name: string, description = '') => ({ id, name, color: '#4f46e5', description, subLanes: 0, backstage: false, about: '', bio: '', goals: [], painPoints: [] })
@@ -27,6 +27,8 @@ test('Vérifier : trancher une objection, chiffrer une mesure, décrire un rôle
       ...product.conops,
       problem: 'Le client attend [à préciser] minutes.',
       challenges: [{ id: 'c1', code: 'OBJ-001', title: 'Wifi en panne', text: 'Que devient la commande sans réseau ?', category: 'failure', status: 'open' }],
+      hypotheses: [{ id: 'h1', code: 'HYP-001', text: 'Les clients ont un téléphone dans [à préciser] cas sur 10.', status: 'to_check' }],
+      comments: [{ id: 'cm1', sectionId: 'mission', author: 'Relecteur IA', text: 'Clarté — « rapidement » n’est pas mesurable.' }],
       aiPending: ['field:problem', 'kpi:k1'],
     },
   })
@@ -36,7 +38,7 @@ test('Vérifier : trancher une objection, chiffrer une mesure, décrire un rôle
     await page.locator(`.project-list .project-group-title[data-product-id="${created.id}"]`).click()
     const verify = page.locator('[data-express="verifier"]')
     const missing = verify.locator('.express-missing')
-    for (const id of ['review', 'moe', 'actors', 'aiReviewed', 'aiHoles']) await expect(missing.locator(`[data-check="${id}"]`)).toBeVisible()
+    for (const id of ['review', 'moe', 'actors', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved']) await expect(missing.locator(`[data-check="${id}"]`)).toBeVisible()
     await expect(missing.locator('[data-check="review"]').getByRole('button', { name: 'Régler ci-dessous' })).toBeVisible()
 
     // L'objection se tranche avec sa raison.
@@ -72,14 +74,37 @@ test('Vérifier : trancher une objection, chiffrer une mesure, décrire un rôle
     await item.getByRole('button', { name: 'Enregistrer' }).click()
     await expect(item).toHaveCount(0)
     await expect(missing.locator('[data-check="aiReviewed"]')).toHaveCount(0)
+    // Le trou de l'hypothèse (déjà validée) reste à combler.
+    await expect(missing.locator('[data-check="aiHoles"]')).toBeVisible()
+
+    // Mesure finale des lots H : un trou dans un texte déjà validé se comble
+    // ici, un commentaire se traite ici, la relecture et la validation aussi.
+    const holes = verify.getByRole('region', { name: 'Trous à combler' })
+    const hole = holes.getByLabel('Trou — HYP-001 — hypothèse')
+    await expect(holes.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+    await hole.fill('Les clients ont un téléphone dans 9 cas sur 10.')
+    await holes.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(holes).toHaveCount(0)
     await expect(missing.locator('[data-check="aiHoles"]')).toHaveCount(0)
+
+    const comments = verify.getByRole('region', { name: 'Commentaires en suspens' })
+    await expect(comments).toContainText('Relecteur IA — §1')
+    await comments.getByRole('button', { name: 'Marquer comme traité' }).click()
+    await expect(comments).toHaveCount(0)
+    await expect(missing.locator('[data-check="comments"]')).toHaveCount(0)
+
+    const approval = verify.getByRole('region', { name: 'Relecture et validation' })
+    await approval.getByLabel('Relecteur — Exploitant').fill('M. Martin, gérant')
+    await approval.getByRole('button', { name: 'Soumettre en relecture' }).click()
+    await approval.locator('tr[data-role="exploitant"]').getByRole('button', { name: 'Approuve' }).click()
+    await expect(missing.locator('[data-check="reviewApproved"]')).toHaveCount(0)
 
     await expect
       .poll(async () => {
         const saved = await apiGetProduct(created.id)
-        return [saved.conops.challenges[0].status, saved.kpis[0].target, saved.conops.problem, saved.conops.aiPending ?? []]
+        return [saved.conops.challenges[0].status, saved.kpis[0].target, saved.conops.problem, saved.conops.aiPending ?? [], saved.conops.hypotheses[0].text, saved.conops.comments[0].resolved]
       }, { timeout: 5000 })
-      .toEqual(['risk', '3', 'Aux heures de pointe, le client attend 12 minutes avant de commander.', []])
+      .toEqual(['risk', '3', 'Aux heures de pointe, le client attend 12 minutes avant de commander.', [], 'Les clients ont un téléphone dans 9 cas sur 10.', true])
     await expect(page.locator('.journey-nav')).toHaveCount(0)
   } finally {
     await apiDeleteProject(mission.id)

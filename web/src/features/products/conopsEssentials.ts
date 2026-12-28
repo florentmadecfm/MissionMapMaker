@@ -1,8 +1,9 @@
 import type { ConopsDraftContext, ConopsScenario, DraftConopsField, DraftKpiSuggestion, Product, ProductConops, ProductKpi, ProductVisionContext, Project } from '../../api/types'
-import { actorRows } from './conopsDocument'
+import { actorRows, buildConops } from './conopsDocument'
 import { AI_KPI, AI_ROLE, filled } from './conopsShared'
 import { retainedScenarios } from './conopsScenarios'
-import { conopsDraftContext } from './conopsDraft'
+import { conopsDraftContext, draftableFields } from './conopsDraft'
+import { countAiHoles } from './conopsText'
 
 // Lot H3 de l'audit « mission CONOPS » : après « Tout préparer par l'IA »,
 // trois essentiels restaient vides alors que l'IA pouvait les préparer —
@@ -193,4 +194,76 @@ export function setRole(project: Project, key: string, text: string): Project {
   const actors = project.actors.map(write)
   const target = project.target ? { ...project.target, actors: project.target.actors.map(write) } : undefined
   return changed ? { ...project, actors, ...(target ? { target } : {}) } : project
+}
+
+// --- Trous à combler (mesure finale des lots H) ---
+// Un trou laissé par l'IA (« [à chiffrer] »…) dans un texte déjà validé ne
+// se voyait que par le contrôle « aucun trou » : il fallait aller le
+// chercher dans le mode Expert. Chaque trou est désormais listé là où il
+// est, et se comble sur place, dans « Vérifier ».
+export interface HoleSpot {
+  id: string
+  label: string
+  text: string
+  where: { kind: 'field'; key: string } | { kind: 'listItem'; key: string; index: number } | { kind: 'scenario'; scenarioId: string; part: ScenarioPart } | { kind: 'hypothesis'; hypothesisId: string; part: 'text' | 'risk' | 'verification' } | { kind: 'role'; key: string }
+}
+type ScenarioPart = 'trigger' | 'outcome' | 'successCriterion' | 'rationale' | 'who' | 'when' | 'information'
+const SCENARIO_PARTS: { part: ScenarioPart; label: string }[] = [
+  { part: 'trigger', label: 'déclencheur' },
+  { part: 'who', label: 'qui décide' },
+  { part: 'when', label: 'moment de la décision' },
+  { part: 'information', label: 'information pour décider' },
+  { part: 'outcome', label: 'résultat' },
+  { part: 'successCriterion', label: 'critère de succès' },
+  { part: 'rationale', label: 'pourquoi ce scénario' },
+]
+const scenarioPart = (sc: ConopsScenario, part: ScenarioPart) =>
+  part === 'who' || part === 'when' || part === 'information' ? sc.decisionPoint?.[part] : (sc[part] as string | undefined)
+
+export function holeSpots(product: Product, missions: Project[]): HoleSpot[] {
+  const c = product.conops
+  const spots: HoleSpot[] = []
+  for (const f of draftableFields(buildConops(product, missions, { document: true }))) {
+    const value = c[f.key]
+    if (Array.isArray(value))
+      (value as string[]).forEach((item, index) => {
+        if (countAiHoles(item) > 0) spots.push({ id: `list:${f.key}:${index}`, label: `${f.label} (élément ${index + 1})`, text: item, where: { kind: 'listItem', key: f.key, index } })
+      })
+    else if (typeof value === 'string' && countAiHoles(value) > 0) spots.push({ id: `field:${f.key}`, label: f.label, text: value, where: { kind: 'field', key: f.key } })
+  }
+  for (const sc of c.scenarios)
+    for (const { part, label } of SCENARIO_PARTS) {
+      const text = scenarioPart(sc, part)
+      if (text && countAiHoles(text) > 0) spots.push({ id: `scn:${sc.id}:${part}`, label: `${sc.code} « ${sc.title?.trim() || 'sans titre'} » — ${label}`, text, where: { kind: 'scenario', scenarioId: sc.id, part } })
+    }
+  for (const h of c.hypotheses ?? [])
+    for (const part of ['text', 'risk', 'verification'] as const) {
+      const text = h[part]
+      if (text && countAiHoles(text) > 0) spots.push({ id: `hyp:${h.id}:${part}`, label: `${h.code} — ${part === 'text' ? 'hypothèse' : part === 'risk' ? 'risque' : 'vérification'}`, text, where: { kind: 'hypothesis', hypothesisId: h.id, part } })
+    }
+  for (const a of actorRows(product, missions))
+    if (countAiHoles(a.role) > 0) spots.push({ id: `role:${a.name}`, label: `Rôle de « ${a.name} »`, text: a.role, where: { kind: 'role', key: AI_ROLE(a.name) } })
+  return spots
+}
+
+// Combler un trou du document (le rôle d'un acteur s'écrit sur les missions, voir setRole).
+export function fillHole(product: Product, spot: HoleSpot, text: string): Product {
+  const c = product.conops
+  const w = spot.where
+  if (w.kind === 'field') return { ...product, conops: { ...c, [w.key]: text } }
+  if (w.kind === 'listItem') return { ...product, conops: { ...c, [w.key]: ((c[w.key as keyof ProductConops] as string[]) ?? []).map((x, i) => (i === w.index ? text : x)) } }
+  if (w.kind === 'scenario')
+    return {
+      ...product,
+      conops: {
+        ...c,
+        scenarios: c.scenarios.map((sc) => {
+          if (sc.id !== w.scenarioId) return sc
+          if (w.part === 'who' || w.part === 'when' || w.part === 'information') return { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), [w.part]: text } }
+          return { ...sc, [w.part]: text }
+        }),
+      },
+    }
+  if (w.kind === 'hypothesis') return { ...product, conops: { ...c, hypotheses: (c.hypotheses ?? []).map((h) => (h.id === w.hypothesisId ? { ...h, [w.part]: text } : h)) } }
+  return product
 }

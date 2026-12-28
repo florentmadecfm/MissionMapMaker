@@ -6560,6 +6560,12 @@ button.us-chip.chip-link:hover:not(:disabled) {
   box-sizing: border-box;
 }
 
+.ai-hole-badge {
+  color: var(--color-danger, #b5342b);
+  font-size: 0.88em;
+  font-weight: 600;
+}
+
 /* Lot H4 — la phrase du brief qui fonde une proposition. */
 .ai-evidence {
   margin: 0.2rem 0 0;
