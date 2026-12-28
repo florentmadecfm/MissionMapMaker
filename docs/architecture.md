@@ -730,3 +730,24 @@ outil `propose_target`, 13e paire de prompts `conopsTarget`) :
   bloque plus (`pendingProposals`).
 - Arbitrage : la chaîne SSS → User Stories → tests que lance « Créer la
   cible » n'est pas déclenchée ici (la Cible doit d'abord être relue).
+
+**G4 — tout préparer par l'IA, et une file « À valider »**
+(`conopsAutopilot.ts`, `aiQueue.ts`, `AiAssistantBar.tsx`) :
+
+- « ✨ Tout préparer par l'IA » (barre de l'IA, en tête de chaque étape) :
+  Cible des missions → scénarios opérationnels → revue contradictoire →
+  champs du document → relecture, en tâche de fond, dans l'ordre où elles
+  dépendent les unes des autres. Chaque étape ne tourne que si elle a un
+  sens (mission sans Cible ; moins de 5 scénarios retenus ; pas encore de
+  revue ; champs vides) ; une étape en erreur n'arrête pas les suivantes.
+  Avancement affiché étape par étape. Résultats appliqués au produit le
+  plus récent ; changer de produit interrompt.
+- **File « ✨ À valider (n) »** : chaque proposition encore à relire —
+  champs (« field:… »), Cibles (« target:… »), scénarios (« scenario:… »,
+  aussi ceux de « Proposer des scénarios ») — avec « Voir » (l'étape où
+  elle se relit), « Valider », « Rejeter » (champ vidé, scénario supprimé,
+  Cible retirée de la mission après confirmation) et « Tout valider ».
+  À côté : objections à trancher et remarques du relecteur IA, avec leur
+  lien. Modifier un scénario proposé le fait sien.
+- Le bandeau de la Cible proposée (G2) ne s'affiche plus qu'à l'étape
+  Cartographier : la file le remplace ailleurs.

@@ -6371,6 +6371,52 @@ button.us-chip.chip-link:hover:not(:disabled) {
 .ai-target-banner p {
   margin: 0 0 0.3rem;
 }
+/* Lot G4 — barre de l'IA du parcours : tout préparer, file « À valider ». */
+.ai-bar {
+  margin: 0.4rem 0 0.6rem;
+}
+.ai-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.ai-bar-progress {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+}
+.ai-stage-error {
+  color: var(--color-danger);
+}
+.ai-queue {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #c4b5fd;
+  border-radius: 6px;
+  background: #faf5ff;
+}
+.ai-queue ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.ai-queue li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.35rem 0;
+  border-top: 1px solid #e9d5ff;
+}
+.ai-queue li p {
+  margin: 0.15rem 0 0;
+}
+.ai-queue-actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  flex-shrink: 0;
+}
 .ai-target-actions {
   display: flex;
   gap: 0.6rem;

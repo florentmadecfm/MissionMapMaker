@@ -120,7 +120,16 @@ export function ConopsScenarios({
   const missionOf = (sc: ConopsScenario) => missions.find((m) => m.id === sc.missionId)
 
   const setScenarios = (next: ConopsScenario[], base: Product = product) => onChange({ ...base, conops: { ...base.conops, scenarios: next } })
-  const updateScenario = (id: string, patch: Partial<ConopsScenario>) => setScenarios(scenarios.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+  // Lot G4 : modifier un scénario proposé par l'IA le fait sien.
+  const updateScenario = (id: string, patch: Partial<ConopsScenario>) =>
+    onChange({
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: scenarios.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+        ...(product.conops.aiPending?.includes(`scenario:${id}`) ? { aiPending: product.conops.aiPending.filter((k) => k !== `scenario:${id}`) } : {}),
+      },
+    })
   const updateStep = (sc: ConopsScenario, stepId: string, patch: Partial<ConopsScenarioStep>) =>
     updateScenario(sc.id, { steps: sc.steps.map((st) => (st.id === stepId ? { ...st, ...patch } : st)) })
   const moveStep = (sc: ConopsScenario, index: number, delta: number) => {
@@ -166,7 +175,15 @@ export function ConopsScenarios({
         ...sc,
         specificationIds: suggestedSpecIds(sc, missionOf(sc), base),
       }))
-      setScenarios([...base.conops.scenarios, ...created], base)
+      // Lot G4 : chaque scénario proposé arrive « à relire » (file « À valider »).
+      onChange({
+        ...base,
+        conops: {
+          ...base.conops,
+          scenarios: [...base.conops.scenarios, ...created],
+          aiPending: [...(base.conops.aiPending ?? []), ...created.map((sc) => `scenario:${sc.id}`)],
+        },
+      })
       setGenInfo(
         `${created.length} scénario(s) proposé(s)${
           focus ? ` (${SCENARIO_KIND_LABEL[focus.kind]}, mission « ${missions.find((m) => m.id === focus.missionId)?.name ?? '?'} »)` : ''

@@ -23,6 +23,8 @@ import { clearVersionFromProject, versionUsage } from './productVersions'
 import { loadMissions } from './versionMissions'
 import { useLinkedMissions } from './useLinkedMissions'
 import { acceptTarget, isTargetPending, markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
+import { runAutopilot, type StageResult } from './conopsAutopilot'
+import { AiAssistantBar } from './AiAssistantBar'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 
 const ALERT_STEPS: JourneyStep[] = ['cadrer', 'eprouver', 'rediger']
@@ -513,6 +515,43 @@ export function ProductsScreen({
     if (proposal.summary?.trim()) setTargetSummaries((prev) => ({ ...prev, [missionId]: proposal.summary!.trim() }))
   }
 
+  // Lot G4 : « Tout préparer par l'IA » — Cible, scénarios, revue, champs,
+  // relecture, enchaînés en tâche de fond sur le produit le plus récent.
+  // Changer de produit arrête d'appliquer les résultats.
+  const [autopilot, setAutopilot] = useState<{ running: boolean; results: StageResult[] } | null>(null)
+  async function prepareAll() {
+    const base = draftRef.current
+    if (!base || !missionList || autopilot?.running) return
+    const productId = base.id
+    setAutopilot({ running: true, results: [] })
+    try {
+      await runAutopilot({
+        api,
+        getProduct: () => {
+          const p = draftRef.current
+          if (!p || p.id !== productId) throw new Error('Produit changé : préparation interrompue.')
+          return p
+        },
+        setProduct: (p) => {
+          if (draftRef.current?.id !== productId) return
+          draftRef.current = p
+          setDraftDirty(p)
+        },
+        missions: missionList,
+        saveTarget: (missionId, target) => writeMission(missionId, (p) => (p.target ? p : { ...p, target })),
+        onProgress: (results) => setAutopilot({ running: true, results }),
+      })
+    } finally {
+      setAutopilot((a) => (a ? { ...a, running: false } : a))
+    }
+  }
+
+  async function rejectTarget(missionId: string) {
+    await writeMission(missionId, (p) => ({ ...p, target: undefined }))
+    const latest = draftRef.current
+    if (latest) setDraftDirty({ ...latest, conops: acceptTarget(latest.conops, missionId) })
+  }
+
   async function handleDelete(id: string, name: string) {
     if (!window.confirm(`Supprimer définitivement le produit « ${name} » ? Cette action est irréversible.`)) return
     try {
@@ -871,6 +910,20 @@ export function ProductsScreen({
             alerts={fallen ? { cadrer: fallen } : undefined}
           />
           <StepIntro step={productTab} />
+          <AiAssistantBar
+            product={draft}
+            missions={missionList}
+            onChange={setDraftDirty}
+            readOnly={demoMissionProjects !== undefined}
+            autopilot={autopilot}
+            onPrepareAll={() => void prepareAll()}
+            onRejectTarget={rejectTarget}
+            onGoTo={(item) => {
+              if ('kind' in item && item.kind === 'scenario') setLocalScenarioFocus(item.ref)
+              if ('kind' in item && item.kind === 'target') setCartoMissionId(item.ref)
+              setProductTab(item.step)
+            }}
+          />
           {/* Hypothèse tombée : en entier là où elle se traite (Cadrer),
               s'éprouve (Éprouver) et se lit (Rédiger) ; ailleurs, une
               pastille rouge sur le nœud 1 du parcours suffit. */}
@@ -886,7 +939,7 @@ export function ProductsScreen({
           )}
           {missionsError && <p className="error">Missions liées illisibles : {missionsError}</p>}
           {/* Lot G2 : Cible proposée par l'IA, à relire puis valider. */}
-          {(missionList ?? [])
+          {productTab === 'cartographier' && (missionList ?? [])
             .filter((m) => m.target && isTargetPending(draft.conops, m.id))
             .map((m) => (
               <div key={m.id} className="ai-target-banner" role="status" data-ai-target={m.id}>
@@ -896,11 +949,6 @@ export function ProductsScreen({
                 </p>
                 {targetSummaries[m.id] && <p className="conops-hint">{targetSummaries[m.id]}</p>}
                 <div className="ai-target-actions">
-                  {productTab !== 'cartographier' && (
-                    <button type="button" className="conops-edit-link" onClick={() => setProductTab('cartographier')}>
-                      Voir la carte
-                    </button>
-                  )}
                   {demoMissionProjects === undefined && (
                     <button type="button" className="btn-primary" onClick={() => setDraftDirty({ ...draft, conops: acceptTarget(draft.conops, m.id) })}>
                       Valider la Cible
