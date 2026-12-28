@@ -87,6 +87,8 @@ type GenerateService struct {
 	promptConopsScenariosContext string
 	promptConopsReview           string
 	promptConopsReviewContext    string
+	promptConopsProofread        string
+	promptConopsProofreadContext string
 }
 
 // PromptInfo est le texte actuellement utilisé pour un skill ou un prompt
@@ -135,6 +137,8 @@ type PromptOverrides struct {
 	ConopsScenariosContext string
 	ConopsReview           string
 	ConopsReviewContext    string
+	ConopsProofread        string
+	ConopsProofreadContext string
 }
 
 // PromptSet est l'état actuel (texte effectif + personnalisé ou non) des 4
@@ -158,6 +162,8 @@ type PromptSet struct {
 	ConopsScenariosContext    PromptInfo
 	ConopsReview              PromptInfo
 	ConopsReviewContext       PromptInfo
+	ConopsProofread           PromptInfo
+	ConopsProofreadContext    PromptInfo
 }
 
 // effectiveSystemPrompt concatène la couche "Prompt" (contexte + objectif)
@@ -257,6 +263,8 @@ func (s *GenerateService) SetPrompts(overrides PromptOverrides) {
 	s.promptConopsScenariosContext = overrides.ConopsScenariosContext
 	s.promptConopsReview = overrides.ConopsReview
 	s.promptConopsReviewContext = overrides.ConopsReviewContext
+	s.promptConopsProofread = overrides.ConopsProofread
+	s.promptConopsProofreadContext = overrides.ConopsProofreadContext
 }
 
 // Prompts renvoie l'état actuel (texte effectif + personnalisé ou non) des
@@ -283,6 +291,8 @@ func (s *GenerateService) Prompts() PromptSet {
 		ConopsScenariosContext:    resolvePrompt(s.promptConopsScenariosContext, llm.DefaultConopsScenariosContextPrompt),
 		ConopsReview:              resolvePrompt(s.promptConopsReview, llm.DefaultConopsReviewPrompt),
 		ConopsReviewContext:       resolvePrompt(s.promptConopsReviewContext, llm.DefaultConopsReviewContextPrompt),
+		ConopsProofread:           resolvePrompt(s.promptConopsProofread, llm.DefaultConopsProofreadPrompt),
+		ConopsProofreadContext:    resolvePrompt(s.promptConopsProofreadContext, llm.DefaultConopsProofreadContextPrompt),
 	}
 }
 
@@ -470,6 +480,42 @@ func (s *GenerateService) ReviewConops(ctx context.Context, reviewContext llm.Co
 	defer cancel()
 	return generator.ReviewConops(ctx, reviewContext, effectiveSystemPrompt(prompts.ConopsReviewContext, prompts.ConopsReview))
 }
+
+// ProofreadConops relit le document CONOPS (texte par section) : il faut
+// au moins une section rédigée. Les remarques qui visent une section
+// absente de l'entrée sont écartées (elles ne pourraient être rattachées
+// à aucun commentaire).
+func (s *GenerateService) ProofreadConops(ctx context.Context, proofreadContext llm.ConopsProofreadContext) ([]llm.DraftConopsRemark, error) {
+	known := map[string]bool{}
+	for _, section := range proofreadContext.Sections {
+		if strings.TrimSpace(section.Text) != "" {
+			known[section.ID] = true
+		}
+	}
+	if len(known) == 0 {
+		return nil, errEmptyProofreadContext
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	defer cancel()
+	remarks, err := generator.ProofreadConops(ctx, proofreadContext, effectiveSystemPrompt(prompts.ConopsProofreadContext, prompts.ConopsProofread))
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]llm.DraftConopsRemark, 0, len(remarks))
+	for _, r := range remarks {
+		if known[r.Section] && strings.TrimSpace(r.Remark) != "" {
+			kept = append(kept, r)
+		}
+	}
+	return kept, nil
+}
+
+var errEmptyProofreadContext = &validationError{"document vide : rédigez au moins une section avant de le faire relire"}
 
 var errEmptyReviewContext = &validationError{"aucun scénario retenu à éprouver : rédigez au moins un scénario opérationnel (étape 3)"}
 

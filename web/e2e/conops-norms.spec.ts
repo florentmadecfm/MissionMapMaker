@@ -10,10 +10,18 @@ test('CONOPS conforme : justification, modes, analyse, annexes, charte et PDF', 
   const productName = 'Exemple — Centre d’appels d’urgence 112'
   // window.print bloquerait le test : on compte les appels.
   await page.addInitScript(() => {
-    const w = globalThis as unknown as { __printed: number; print: () => void }
+    const w = globalThis as unknown as {
+      __printed: number
+      __pageCss: string | null
+      print: () => void
+      document: { getElementById: (id: string) => { textContent: string | null } | null }
+    }
     w.__printed = 0
+    w.__pageCss = null
     w.print = () => {
       w.__printed++
+      // Lot F : en-tête et pied de page du PDF, présents le temps de l'impression.
+      w.__pageCss = w.document.getElementById('conops-print-page')?.textContent ?? null
     }
   })
   const step = (label: string) => page.locator('.journey-nav button', { hasText: label }).click()
@@ -79,6 +87,11 @@ test('CONOPS conforme : justification, modes, analyse, annexes, charte et PDF', 
     await conops.locator('.redige-toc [data-toc="analysis"]').click()
     await page.getByRole('button', { name: 'Imprimer / PDF' }).click()
     await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __printed: number }).__printed)).toBe(1)
+    const pageCss = await page.evaluate(() => (globalThis as unknown as { __pageCss: string | null }).__pageCss)
+    expect(pageCss).toContain(`@top-left { content: "Concept d’opérations — ${productName}"`)
+    expect(pageCss).toContain('SDIS 99')
+    expect(pageCss).toContain('counter(page)')
+    expect(await page.locator('#conops-print-page').count()).toBe(0)
     await expect(conops.locator('.redige-body [data-section]')).toHaveCount(1)
   } finally {
     const projects = (await (await page.request.get(`${API_BASE}/projects`)).json()) as Array<{ id: string; productId?: string }>

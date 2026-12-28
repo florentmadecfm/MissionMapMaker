@@ -68,6 +68,7 @@ func NewRouter(projects *service.ProjectService, generate *service.GenerateServi
 	mux.HandleFunc("POST /api/generate-kpi-suggestions", h.generateKpiSuggestions)
 	mux.HandleFunc("POST /api/generate-conops-scenarios", h.generateConopsScenarios)
 	mux.HandleFunc("POST /api/review-conops", h.reviewConops)
+	mux.HandleFunc("POST /api/proofread-conops", h.proofreadConops)
 	mux.HandleFunc("GET /api/settings", h.getSettings)
 	mux.HandleFunc("PUT /api/settings", h.saveSettings)
 	mux.HandleFunc("DELETE /api/settings", h.deleteSettings)
@@ -535,6 +536,23 @@ func (h *Handler) reviewConops(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, challenges)
 }
 
+// proofreadConops relit le document CONOPS (texte par section, assemblé
+// côté frontend) — lot F de l'audit.
+func (h *Handler) proofreadConops(w http.ResponseWriter, r *http.Request) {
+	var body llm.ConopsProofreadContext
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	remarks, err := h.generate.ProofreadConops(r.Context(), body)
+	if err != nil {
+		writeGenerateError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, remarks)
+}
+
 func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"configured":                h.generate.Configured(),
@@ -734,6 +752,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		ConopsScenariosContext    string `json:"conopsScenariosContext"`
 		ConopsReview              string `json:"conopsReview"`
 		ConopsReviewContext       string `json:"conopsReviewContext"`
+		ConopsProofread           string `json:"conopsProofread"`
+		ConopsProofreadContext    string `json:"conopsProofreadContext"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -759,6 +779,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		ConopsScenariosContext:    normalizePromptOverride(body.ConopsScenariosContext, llm.DefaultConopsScenariosContextPrompt),
 		ConopsReview:              normalizePromptOverride(body.ConopsReview, llm.DefaultConopsReviewPrompt),
 		ConopsReviewContext:       normalizePromptOverride(body.ConopsReviewContext, llm.DefaultConopsReviewContextPrompt),
+		ConopsProofread:           normalizePromptOverride(body.ConopsProofread, llm.DefaultConopsProofreadPrompt),
+		ConopsProofreadContext:    normalizePromptOverride(body.ConopsProofreadContext, llm.DefaultConopsProofreadContextPrompt),
 	}
 	h.generate.SetPrompts(overrides)
 
@@ -794,6 +816,8 @@ func (h *Handler) savePrompts(w http.ResponseWriter, r *http.Request) {
 		ConopsScenariosContext:    overrides.ConopsScenariosContext,
 		ConopsReview:              overrides.ConopsReview,
 		ConopsReviewContext:       overrides.ConopsReviewContext,
+		ConopsProofread:           overrides.ConopsProofread,
+		ConopsProofreadContext:    overrides.ConopsProofreadContext,
 	}
 	if err := config.Save(cfg); err != nil {
 		log.Printf("sauvegarde de la configuration : %v", err)
@@ -835,6 +859,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 		"conopsScenariosContext":    p.ConopsScenariosContext.Value,
 		"conopsReview":              p.ConopsReview.Value,
 		"conopsReviewContext":       p.ConopsReviewContext.Value,
+		"conopsProofread":           p.ConopsProofread.Value,
+		"conopsProofreadContext":    p.ConopsProofreadContext.Value,
 		"customized": map[string]bool{
 			"process":                   p.Process.Customized,
 			"processContext":            p.ProcessContext.Customized,
@@ -856,6 +882,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 			"conopsScenariosContext":    p.ConopsScenariosContext.Customized,
 			"conopsReview":              p.ConopsReview.Customized,
 			"conopsReviewContext":       p.ConopsReviewContext.Customized,
+			"conopsProofread":           p.ConopsProofread.Customized,
+			"conopsProofreadContext":    p.ConopsProofreadContext.Customized,
 		},
 		"defaults": map[string]string{
 			"process":                   llm.DefaultProcessPrompt,
@@ -878,6 +906,8 @@ func writePromptsResponse(w http.ResponseWriter, generate *service.GenerateServi
 			"conopsScenariosContext":    llm.DefaultConopsScenariosContextPrompt,
 			"conopsReview":              llm.DefaultConopsReviewPrompt,
 			"conopsReviewContext":       llm.DefaultConopsReviewContextPrompt,
+			"conopsProofread":           llm.DefaultConopsProofreadPrompt,
+			"conopsProofreadContext":    llm.DefaultConopsProofreadContextPrompt,
 		},
 	})
 }

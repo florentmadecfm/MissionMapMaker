@@ -32,6 +32,11 @@ const PROMPT_FIELDS: PromptFieldDef[] = [
     description: 'Situe la revue « équipe rouge » du CONOPS avant sa rédaction : chercher ce qui peut mal tourner.',
   },
   {
+    key: 'conopsProofreadContext',
+    title: 'Relecture du document (CONOPS) — contexte & objectif',
+    description: 'Situe la relecture du document rédigé, du point de vue de l’exploitant qui le validera.',
+  },
+  {
     key: 'testScenarioContext',
     title: 'Scénarios de test — contexte & objectif',
     description: 'Situe la tâche de rédaction des scénarios de test V&V.',

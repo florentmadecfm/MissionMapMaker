@@ -4061,6 +4061,36 @@ button.us-chip.chip-link:hover:not(:disabled) {
   list-style: none;
 }
 
+/* Lot F : ce qui a changé depuis la dernière version figée. */
+.conops-snapshot-diff {
+  margin: 0.4rem 0 0.8rem;
+}
+.conops-snapshot-diff summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.conops-snapshot-diff h5 {
+  margin: 0.6rem 0 0.2rem;
+}
+.conops-snapshot-diff ul {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+.conops-snapshot-diff li {
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  margin-bottom: 2px;
+  white-space: pre-wrap;
+}
+.conops-snapshot-diff .diff-added {
+  background: var(--color-success-bg);
+}
+.conops-snapshot-diff .diff-removed {
+  background: var(--color-danger-bg);
+  text-decoration: line-through;
+}
+
 .conops-scenario-focus {
   box-shadow: 0 0 0 3px #f59e0b;
   transition: box-shadow 0.3s;

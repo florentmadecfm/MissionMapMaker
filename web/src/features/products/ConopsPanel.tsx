@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api } from '../../api/client'
 import type { ConopsDecision, Product, ProductConops, Project } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
@@ -19,9 +20,11 @@ import { ConopsMapOrTable } from './ConopsMapOrTable'
 import { CHECK_STEP, conopsReadiness, JOURNEY_STEPS, stepDef, type JourneyStep } from './journey'
 import { exportConopsToWord } from './exportConops'
 import { ExportCharterModal } from './ExportCharterModal'
+import { loadCharter, printPageCss } from './exportCharter'
 import { ReviewCircuit } from './ReviewCircuit'
 import { SectionComments } from './SectionComments'
 import { openComments } from './conopsReview'
+import { AI_REVIEWER, conopsChanges, conopsProofreadContext, withAiRemarks } from './conopsText'
 
 interface Props {
   // Brouillon du produit (sauvegarde automatique de l'écran Produits).
@@ -81,6 +84,9 @@ const EDITABLE_FIELDS = new Set<string>([
   'advantages',
   'disadvantages',
   'alternatives',
+  // Lot F : impacts sur l'organisation et pendant la transition (§8).
+  'organizationalImpacts',
+  'transitionImpacts',
 ])
 const isEditableBlock = (b: ConopsBlock) =>
   b.kind === 'review' ||
@@ -113,6 +119,45 @@ export function ConopsPanel({
     }
   }
   const [exporting, setExporting] = useState(false)
+  // Lot F : relecture du document par l'IA — ses remarques deviennent des
+  // commentaires de section (« Relecteur IA »). Même garde que la revue
+  // contradictoire : le résultat s'applique au produit le plus récent, et
+  // seulement si l'écran est encore affiché.
+  const [proofreading, setProofreading] = useState(false)
+  const [proofreadInfo, setProofreadInfo] = useState<string | null>(null)
+  const latest = useRef(product)
+  const mounted = useRef(true)
+  useEffect(() => {
+    latest.current = product
+  }, [product])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  async function proofread() {
+    if (!missions) return
+    setProofreading(true)
+    setExportError(null)
+    setProofreadInfo(null)
+    const productId = product.id
+    try {
+      const remarks = await api.proofreadConops(conopsProofreadContext(product, missions))
+      const base = latest.current
+      if (!mounted.current || base.id !== productId) return
+      onChange({ ...base, conops: { ...base.conops, comments: withAiRemarks(base.conops.comments, remarks) } })
+      setProofreadInfo(
+        remarks.length === 0
+          ? 'Relecture faite : aucune remarque.'
+          : `${remarks.length === 1 ? 'Une remarque déposée' : `${remarks.length} remarques déposées`} en commentaires, signée${remarks.length > 1 ? 's' : ''} « ${AI_REVIEWER} » : voir 💬 dans le sommaire et sous le titre des sections.`,
+      )
+    } catch (e) {
+      if (mounted.current) setExportError(String(e))
+    } finally {
+      if (mounted.current) setProofreading(false)
+    }
+  }
   // Lot D : charte de l'export Word, et PDF par l'impression du navigateur
   // — le document entier en aperçu, puis la vue d'avant revient.
   const [charterOpen, setCharterOpen] = useState(false)
@@ -121,9 +166,15 @@ export function ConopsPanel({
     if (!printFrom) return
     const timer = window.setTimeout(() => {
       document.body.classList.add('printing-conops')
+      // Lot F : en-tête et pied de page du PDF (titre, charte, pages).
+      const pageStyle = document.createElement('style')
+      pageStyle.id = 'conops-print-page'
+      pageStyle.textContent = printPageCss(`Concept d’opérations — ${product.name}`, loadCharter())
+      document.head.appendChild(pageStyle)
       try {
         window.print()
       } finally {
+        pageStyle.remove()
         document.body.classList.remove('printing-conops')
         setView(printFrom)
         setPrintFrom(null)
@@ -435,6 +486,16 @@ export function ConopsPanel({
           >
             Imprimer / PDF
           </button>
+          {!readOnly && missions && (
+            <button
+              type="button"
+              title="L’IA relit le document comme l’exploitant le lira (clarté, jargon, cohérence, affirmations invérifiables) et dépose ses remarques en commentaires"
+              disabled={proofreading}
+              onClick={() => void proofread()}
+            >
+              {proofreading ? 'Relecture en cours…' : 'Faire relire (IA)'}
+            </button>
+          )}
           {!readOnly && (
             <button
               type="button"
@@ -449,6 +510,11 @@ export function ConopsPanel({
         </div>
       </div>
       {exportError && <p className="error">{exportError}</p>}
+      {proofreadInfo && (
+        <p className="conops-hint" role="status">
+          {proofreadInfo}
+        </p>
+      )}
 
       {readiness.ready ? (
         <p className="conops-ready" role="status">
@@ -622,6 +688,7 @@ function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Produc
             : `Modifié depuis la dernière version validée (${latest.versionName ?? 'sans version'}) : à faire revalider par l’exploitant.`}
         </p>
       )}
+      {latest && !unchanged && <SnapshotChanges latest={latest} doc={doc} conops={conops} />}
       {!readOnly && (
         <div className="conops-snapshot-freeze">
           <select aria-label="Version du produit validée" value={versionId} onChange={(e) => setVersionId(e.target.value)}>
@@ -673,6 +740,42 @@ function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Produc
         </ul>
       )}
     </div>
+  )
+}
+
+// Lot F : ce qui a changé depuis la dernière version figée, section par
+// section — l'exploitant ne relit que cela pour revalider.
+const CHANGES_SHOWN = 12
+function SnapshotChanges({ latest, doc, conops }: { latest: Product['conops']['snapshots'][number]; doc: ConopsDocument; conops: ProductConops }) {
+  const changes = useMemo(() => conopsChanges(latest.document, latest.context, doc, conops), [latest, doc, conops])
+  if (changes.length === 0) return null
+  return (
+    <details className="conops-snapshot-diff" data-testid="conops-snapshot-diff">
+      <summary>
+        Voir ce qui a changé ({changes.length === 1 ? 'une section' : `${changes.length} sections`})
+      </summary>
+      {changes.map((ch) => {
+        const lines = [...ch.removed.map((text) => ({ text, kind: 'removed' as const })), ...ch.added.map((text) => ({ text, kind: 'added' as const }))]
+        return (
+          <section key={ch.id} data-change={ch.id}>
+            <h5>
+              {ch.number}. {ch.title}
+              {ch.isNew && ' (section nouvelle)'}
+            </h5>
+            <ul>
+              {lines.slice(0, CHANGES_SHOWN).map((l, i) => (
+                <li key={i} className={`diff-${l.kind}`}>
+                  <span aria-hidden="true">{l.kind === 'added' ? '+ ' : '− '}</span>
+                  <span className="visually-hidden">{l.kind === 'added' ? 'Ajouté : ' : 'Retiré : '}</span>
+                  {l.text}
+                </li>
+              ))}
+              {lines.length > CHANGES_SHOWN && <li className="conops-hint">… et {lines.length - CHANGES_SHOWN} autres lignes.</li>}
+            </ul>
+          </section>
+        )
+      })}
+    </details>
   )
 }
 

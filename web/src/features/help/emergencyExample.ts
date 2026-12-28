@@ -44,7 +44,7 @@ const ACTORS: Actor[] = [
 
 const PHASES: Phase[] = [
   { id: 'ph-decroche', name: 'Décroché', order: 0, subColumns: 0, icon: '📞', kpiLinks: ['k-decroche'], duration: '25 s', satisfactionScore: 2 },
-  { id: 'ph-qualif', name: 'Qualification', order: 1, subColumns: 0, icon: '❓', kpiLinks: [], duration: '90 s' },
+  { id: 'ph-qualif', name: 'Qualification', order: 1, subColumns: 0, icon: '❓', kpiLinks: ['k-transferts'], duration: '90 s' },
   { id: 'ph-loc', name: 'Localisation', order: 2, subColumns: 0, icon: '📍', kpiLinks: [], duration: '60 s', satisfactionScore: 1 },
   { id: 'ph-engagement', name: 'Engagement des moyens', order: 3, subColumns: 0, icon: '🚒', kpiLinks: ['k-alerte'], duration: '2 min' },
 ]

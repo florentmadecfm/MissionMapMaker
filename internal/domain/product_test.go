@@ -202,7 +202,8 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 	raw := []byte(`{"name":"P","conops":{"changeReasons":"Transferts multiples","changePriorities":"Localisation d'abord","changesNotRetained":"Visio",` +
 		`"modes":[{"id":"m1","name":"Dégradé","description":"Sans localisation","scenarioIds":["scn3"]}],` +
 		`"advantages":"Plus rapide","disadvantages":"Dépend du réseau","alternatives":"Un numéro par service",` +
-		`"glossary":["AML : localisation mobile avancée"],"references":["Directive 2018/1972"]}}`)
+		`"glossary":["AML : localisation mobile avancée"],"references":["Directive 2018/1972"],` +
+		`"organizationalImpacts":"Un seul plateau","transitionImpacts":"Double numérotation pendant 3 mois"}}`)
 	var p Product
 	if err := json.Unmarshal(raw, &p); err != nil {
 		t.Fatal(err)
@@ -224,6 +225,9 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 	}
 	if c.Advantages != "Plus rapide" || c.Disadvantages != "Dépend du réseau" || c.Alternatives != "Un numéro par service" {
 		t.Fatalf("analyse perdue : %+v", c)
+	}
+	if c.OrganizationalImpacts != "Un seul plateau" || c.TransitionImpacts != "Double numérotation pendant 3 mois" {
+		t.Fatalf("impacts perdus : %+v", c)
 	}
 	if len(c.Glossary) != 1 || len(c.References) != 1 {
 		t.Fatalf("annexes perdues : %+v / %+v", c.Glossary, c.References)

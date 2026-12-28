@@ -445,3 +445,23 @@ func (c *mistralClient) ReviewConops(ctx context.Context, reviewContext ConopsRe
 	}
 	return normalizeConopsChallenges(result.Challenges), nil
 }
+
+func (c *mistralClient) ProofreadConops(ctx context.Context, proofreadContext ConopsProofreadContext, systemPrompt string) ([]DraftConopsRemark, error) {
+	input, err := json.Marshal(proofreadContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation du document à relire : %w", err)
+	}
+
+	spec := proofreadConopsToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Remarks []DraftConopsRemark `json:"remarks"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeConopsRemarks(result.Remarks), nil
+}

@@ -215,14 +215,9 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
           label('Résultat attendu', v.outcome),
           ...(v.successCriterion !== undefined ? [label('Critère de succès', v.successCriterion)] : []),
           ...((v.needs ?? []).length > 0 ? [label('Besoins révélés', `${v.needs.map(bareText).join(' ; ')}.`)] : []),
-          new docx.Paragraph({
-            children: [
-              new docx.TextRun({
-                text: `Exigences : ${v.specs.join(', ') || 'aucune'} ; tests : ${v.tests.join(', ') || 'aucun'}`,
-                color: '64748B',
-              }),
-            ],
-          }),
+          // Lot F : les exigences et tests liés ne sont plus répétés ici
+          // (« Exigences : aucune ; tests : aucun » sous chaque scénario) —
+          // ils sont en annexe F, « Traçabilité des scénarios ».
         ]
       })
   }

@@ -2,10 +2,12 @@ import type {
   ActivityRef,
   ActorSummary,
   ConopsHypothesis,
+  ConopsProofreadContext,
   ConopsReviewContext,
   ConopsScenarioContext,
   ConopsScenarioKind,
   DraftConopsChallenge,
+  DraftConopsRemark,
   DraftConopsScenario,
   DraftKpiSuggestion,
   DraftPainPointSolution,
@@ -277,6 +279,9 @@ export const api = {
     request<DraftConopsScenario[]>('/generate-conops-scenarios', { method: 'POST', body: JSON.stringify(context) }),
   reviewConops: (context: ConopsReviewContext) =>
     request<DraftConopsChallenge[]>('/review-conops', { method: 'POST', body: JSON.stringify(context) }),
+  // Lot F : relecture du document (remarques par section).
+  proofreadConops: (context: ConopsProofreadContext) =>
+    request<DraftConopsRemark[]>('/proofread-conops', { method: 'POST', body: JSON.stringify(context) }),
   getSettings: () => request<Settings>('/settings'),
   saveApiKey: (provider: Provider, apiKey: string, model?: string, baseUrl?: string) =>
     request<Settings>('/settings', { method: 'PUT', body: JSON.stringify({ provider, apiKey, model, baseUrl }) }),

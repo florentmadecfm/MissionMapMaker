@@ -53,6 +53,10 @@ func (stubGenerator) ReviewConops(ctx context.Context, reviewContext llm.ConopsR
 	return nil, nil
 }
 
+func (stubGenerator) ProofreadConops(ctx context.Context, proofreadContext llm.ConopsProofreadContext, systemPrompt string) ([]llm.DraftConopsRemark, error) {
+	return nil, nil
+}
+
 func TestGenerate_RejectsTextTooLong(t *testing.T) {
 	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
 	_, err := s.Generate(context.Background(), strings.Repeat("a", maxTextLength+1))
@@ -159,6 +163,7 @@ type recordingGenerator struct {
 	lastExistingSpecifications []llm.SpecRef
 	lastUserStoryRefs          []llm.UserStoryRef
 	lastUserStorySpecs         []llm.UserStorySpecRef
+	remarks                    []llm.DraftConopsRemark
 }
 
 func (g *recordingGenerator) GenerateProcess(ctx context.Context, text, systemPrompt string) (*llm.DraftProcess, error) {
@@ -208,6 +213,11 @@ func (g *recordingGenerator) GenerateConopsScenarios(ctx context.Context, conops
 func (g *recordingGenerator) ReviewConops(ctx context.Context, reviewContext llm.ConopsReviewContext, systemPrompt string) ([]llm.DraftConopsChallenge, error) {
 	g.systemPrompt = systemPrompt
 	return []llm.DraftConopsChallenge{}, nil
+}
+
+func (g *recordingGenerator) ProofreadConops(ctx context.Context, proofreadContext llm.ConopsProofreadContext, systemPrompt string) ([]llm.DraftConopsRemark, error) {
+	g.systemPrompt = systemPrompt
+	return g.remarks, nil
 }
 
 // Le système envoyé au LLM doit être le prompt (contexte/objectif) suivi du
@@ -408,5 +418,46 @@ func TestReviewConops_UsesCustomizedPromptPair(t *testing.T) {
 	}
 	if !s.Prompts().ConopsReview.Customized || s.Prompts().ConopsScenarios.Customized {
 		t.Fatal("seule la 10e paire doit être personnalisée")
+	}
+}
+
+// Lot F : relecture du document — refusée sur un document vide.
+func TestProofreadConops_RejectsEmptyDocument(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
+	empty := llm.ConopsProofreadContext{ProductName: "P", Sections: []llm.ConopsProofreadSection{{ID: "mission", Title: "Mission", Text: "  "}}}
+	if _, err := s.ProofreadConops(context.Background(), empty); err != errEmptyProofreadContext {
+		t.Fatalf("expected errEmptyProofreadContext, got %v", err)
+	}
+}
+
+// 11e paire : prompt et skill personnalisés transmis ; une remarque qui
+// vise une section absente (ou vide) de l'entrée est écartée.
+func TestProofreadConops_UsesPromptPairAndDropsUnknownSections(t *testing.T) {
+	g := &recordingGenerator{remarks: []llm.DraftConopsRemark{
+		{Section: "mission", Category: "vague", Remark: "« Plus vite » ne se vérifie pas."},
+		{Section: "inconnue", Category: "clarity", Remark: "Section inventée."},
+		{Section: "actors", Category: "jargon", Remark: "Section vide dans l'entrée."},
+		{Section: "mission", Category: "clarity", Remark: "  "},
+	}}
+	s := NewGenerateService(g, llm.ProviderMistral, "m", "")
+	s.SetPrompts(PromptOverrides{ConopsProofread: "RELECTEUR", ConopsProofreadContext: "CONTEXTE RELECTURE"})
+	remarks, err := s.ProofreadConops(context.Background(), llm.ConopsProofreadContext{
+		ProductName: "P",
+		Sections: []llm.ConopsProofreadSection{
+			{ID: "mission", Number: "1", Title: "Mission", Text: "Le produit sert plus vite."},
+			{ID: "actors", Number: "3", Title: "Acteurs", Text: ""},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remarks) != 1 || remarks[0].Section != "mission" {
+		t.Fatalf("remarks = %+v", remarks)
+	}
+	if !strings.Contains(g.systemPrompt, "CONTEXTE RELECTURE") || !strings.Contains(g.systemPrompt, "RELECTEUR") {
+		t.Fatalf("system prompt = %q", g.systemPrompt)
+	}
+	if !s.Prompts().ConopsProofread.Customized || s.Prompts().ConopsReview.Customized {
+		t.Fatal("seule la 11e paire doit être personnalisée")
 	}
 }

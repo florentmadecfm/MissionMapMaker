@@ -43,6 +43,12 @@ const SKILL_FIELDS: PromptFieldDef[] = [
       'Joue l’équipe rouge : 4 à 8 objections (pannes, situations non couvertes, hypothèses fragiles, points de décision flous, désynchronisations), chacune avec une piste, à trancher par l’équipe.',
   },
   {
+    key: 'conopsProofread',
+    title: 'Relire le document (CONOPS)',
+    description:
+      'Relit le document tel que l’exploitant le lira : 3 à 12 remarques (clarté, jargon, cohérence entre sections, affirmations invérifiables, manques), déposées en commentaires de section.',
+  },
+  {
     key: 'testScenario',
     title: 'Construire les scénarios de test',
     description:

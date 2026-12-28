@@ -56,7 +56,7 @@ describe('exemple « centre d’appels d’urgence 112 »', () => {
 
   it('montre un CONOPS déjà bien avancé, avec ce qui reste à faire', () => {
     const checks = Object.fromEntries(conopsChecklist(product, [mission], buildConops(product, [mission])).map((c) => [c.id, c.ok]))
-    expect(checks).toMatchObject({ problem: true, missions: true, scope: true, irritants: true, coverage: true, hypotheses: true, review: true, moe: true })
+    expect(checks).toMatchObject({ problem: true, missions: true, scope: true, irritants: true, coverage: true, hypotheses: true, review: true, moe: true, moeMeasured: true, successMeasurable: true })
     // Il en reste à faire (validation, nombre de scénarios…) : l'exemple montre aussi le chemin.
     expect(checks.validation).toBe(false)
     expect(scenarioCoverage(product, [mission])[0].cells.load).toHaveLength(1)

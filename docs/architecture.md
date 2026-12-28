@@ -593,3 +593,89 @@ Sans comptes, un avis est saisi par la personne au clavier sous le nom du
 relecteur : le circuit trace qui a dit quoi, il ne l'authentifie pas —
 c'est l'objet du lot E2 (comptes, rôles, droits), qui suppose de décider
 de l'hébergement.
+
+### Un document qui se lit (lot F de l'audit contradictoire)
+
+Second audit, sur le Word réellement exporté de l'exemple 112 : le
+document « se lit comme un export de base de données ». Corrigé (F1-F2) :
+
+- **Texte rédigé** (`conopsShared.ts`) : un texte saisi repris au milieu
+  d'une phrase perd sa majuscule (`mid`, `lowerFirst` — sauf sigle ou mot
+  en capitales : SAMU, AML, V1) ; plus de « activité(s) », « étape(s) »
+  (`nb`) ; élision « d'Appelant » (`deName`). Arbitrage : un nom propre en
+  tête d'un texte saisi peut être mis en minuscule (rare, coût faible).
+- **§3 Acteurs** : les acteurs qui n'utilisent pas le produit mais prennent
+  part à l'opération (l'appelant, les moyens de secours) n'étaient plus
+  nommés nulle part dans le Word. Ils ont leur tableau « Autres acteurs de
+  l'opération » (`operationOnly`), à l'écran comme dans le Word ; leurs
+  échanges avec le produit restent au §4 (interfaces).
+- **§3 Qui fait quoi** : dans le Word, un paragraphe par acteur — ses
+  activités phase par phase avec la version qui les prend en charge, puis
+  ce qu'il reçoit et transmet aux AUTRES acteurs, sans doublon
+  (`actorParagraph`). L'écran garde le format activité par activité
+  (demande antérieure).
+- **Annexe F — Traçabilité des scénarios** : scénario → exigences (SSS) →
+  tests, en un tableau ; remplace la ligne « Exigences : aucune ; tests :
+  aucun » répétée sous chaque scénario du Word (l'écran la garde, au
+  plus près de la saisie).
+- **Texte de référence relu** (`conopsDocumentText.test.ts`,
+  `__snapshots__/conops-112.txt`) : le CONOPS de l'exemple 112 en mode
+  document, figé ; toute modification du texte produit apparaît en
+  différence à relire avant de l'accepter (`vitest -u`). Aucun test ne
+  lisait jusque-là le texte produit — d'où des défauts invisibles aux
+  tests unitaires.
+
+Contrôles de substance et relecture du document (F3) :
+
+- **La liste mesure la substance, pas seulement le remplissage**
+  (`conopsChecklist.ts`) : problème, raisons du changement, avantages et
+  inconvénients comptent à partir d'une phrase complète (`isSentence`,
+  6 mots) ; critères de succès vérifiables — un seuil chiffré ou un
+  quantificateur absolu, « aucun », « chaque »… (`isMeasurable`,
+  contrôle `successMeasurable`, étape Scénariser) ; mesures d'efficacité
+  chiffrées (`moe`) et rattachées à la phase ou l'activité de la Cible
+  où elles se mesurent (`moeMeasured`, étape Cartographier). Heuristiques
+  simples, dites dans le libellé du contrôle. Arbitrage : 8 mots
+  refusaient « Le client attend 10 minutes pour commander. » — seuil à 6.
+- **Relecture du document par l'IA** (« Faire relire (IA) » dans Rédiger) :
+  le texte du Word, section par section (`conopsText.ts`,
+  `conopsProofreadContext`), part à `POST /api/proofread-conops`
+  (`GenerateService.ProofreadConops`, outil `proofread_conops`, 11e paire
+  de prompts personnalisable : `conopsProofread` / `conopsProofreadContext`).
+  L'IA relit en exploitant : clarté, jargon, cohérence entre sections,
+  affirmations invérifiables, manques — pas les « [À compléter] », déjà
+  connus. Ses remarques deviennent des **commentaires de section signés
+  « Relecteur IA »** (`withAiRemarks`), traités comme ceux d'un relecteur
+  humain (💬 au sommaire, « Marquer comme traité », bloquent « prêt à
+  valider ») ; une nouvelle relecture remplace celles encore en suspens.
+  Le serveur écarte une remarque qui vise une section absente ou vide.
+  Distincte de la revue contradictoire (étape Éprouver), qui attaque le
+  concept et non l'écrit.
+
+Impacts, versions, glossaire et PDF (F4-F5) :
+
+- **§8 — Impacts rôle par rôle** (`conopsImpacts.ts`, `roleImpacts`) : à la
+  place de « 8 activités ajoutées et 7 retirées », un tableau Rôle / Ne
+  fait plus / Fait autrement / Nouveau. Rapprochement par NOM d'acteur
+  puis d'activité (une Cible saisie à part n'a pas les identifiants de
+  l'Actuel) ; « fait autrement » = même acteur, nom qui prolonge l'ancien
+  ou même verbe dans la même phase. Un rapprochement manqué se lit « ne
+  fait plus » + « nouveau », jamais une perte silencieuse. Dans le Word,
+  les acteurs de l'opération (hors produit seulement) n'y figurent pas
+  (ils sont au §3) ; l'écran les montre.
+- **§8 — Impacts sur l'organisation et pendant la transition** (IEEE 1362
+  §7) : `organizationalImpacts`, `transitionImpacts` (déclarés côté Go),
+  saisis dans Rédiger ; bonne pratique « impacts » (étape Rédiger).
+- **Ce qui a changé depuis la version figée** (`conopsChanges`,
+  annexe C) : sous « Modifié depuis la dernière version validée », la
+  liste des lignes ajoutées et retirées, section par section — l'exploitant
+  ne relit que cela pour revalider. Une version figée d'une forme
+  antérieure est lue au mieux (bloc illisible ignoré).
+- **Annexe D** : chaque notion a une définition pour le LECTEUR du
+  document (`GlossaryEntry.doc`), sans parler de l'outil (« parcours en
+  6 étapes », « partagée par nom », « alimente le §2 ») ; l'aide de
+  l'application garde la sienne. Un test refuse le retour de ce jargon.
+- **PDF** : en-tête (titre du document, organisation et mention de
+  diffusion de la charte) et pied de page (mention, « Page n / N »)
+  injectés le temps de l'impression (`printPageCss`, boîtes de marge
+  `@page` — Chromium ≥ 131, Firefox ≥ 138).

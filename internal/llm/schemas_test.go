@@ -116,3 +116,20 @@ func TestProposeUserStoriesToolSpec_SoThatMustBeVerifiable(t *testing.T) {
 		t.Fatalf("description de soThat sans exigence de vérifiabilité : %q", desc)
 	}
 }
+
+// Lot F : relecture du document — la section visée, la catégorie et la
+// remarque sont exigées ; une réponse sans remarque n'est jamais nil.
+func TestProofreadConopsToolSpec_RequiresSectionCategoryRemark(t *testing.T) {
+	spec := proofreadConopsToolSpec()
+	if spec.Name != "proofread_conops" || len(spec.Required) != 1 || spec.Required[0] != "remarks" {
+		t.Fatalf("spec = %+v", spec)
+	}
+	items := spec.Properties["remarks"].(map[string]any)["items"].(map[string]any)
+	required := items["required"].([]string)
+	if strings.Join(required, ",") != "section,category,remark" {
+		t.Fatalf("required = %v", required)
+	}
+	if normalizeConopsRemarks(nil) == nil {
+		t.Fatal("normalizeConopsRemarks(nil) doit renvoyer une liste vide")
+	}
+}

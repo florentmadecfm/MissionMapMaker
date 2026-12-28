@@ -52,6 +52,10 @@ type Generator interface {
 	// ReviewConops mène la revue contradictoire (équipe rouge) du CONOPS
 	// d'un produit : des objections à trancher par l'équipe.
 	ReviewConops(ctx context.Context, reviewContext ConopsReviewContext, systemPrompt string) ([]DraftConopsChallenge, error)
+	// ProofreadConops relit le DOCUMENT CONOPS tel qu'il sera lu (lot F de
+	// l'audit) : des remarques de rédaction par section, à traiter comme
+	// des commentaires de relecture.
+	ProofreadConops(ctx context.Context, proofreadContext ConopsProofreadContext, systemPrompt string) ([]DraftConopsRemark, error)
 }
 
 // Provider identifie un fournisseur LLM supporté. Ajouter un fournisseur

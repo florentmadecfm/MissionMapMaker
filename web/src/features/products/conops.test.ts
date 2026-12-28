@@ -30,7 +30,9 @@ import {
   type ConopsBlock,
 } from './conops'
 import { buildConopsDocx, documentStyles, mapKey } from './exportConops'
-import { charterColor, charterHeaderText } from './exportCharter'
+import { roleImpacts, unchangedRoles } from './conopsImpacts'
+import { OUT_OF_PRODUCT } from './productVersions'
+import { charterColor, charterHeaderText, printPageCss } from './exportCharter'
 import { conopsReadiness } from './journey'
 
 const actor = (id: string, name: string, extra: Partial<Actor> = {}): Actor =>
@@ -90,8 +92,8 @@ describe('buildConops', () => {
   it('annonce le niveau OpsCon et suit les 10 sections + annexes', () => {
     const doc = buildConops(product, [mission])
     expect(doc.level).toContain('OpsCon')
-    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'A', 'B', 'C', 'D', 'E'])
-    expect(doc.sections.slice(-6).map((s) => s.id)).toEqual(['analysis', 'decisions', 'discarded', 'validation', 'glossary', 'references'])
+    expect(doc.sections.map((s) => s.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'A', 'B', 'C', 'D', 'E', 'F'])
+    expect(doc.sections.slice(-7).map((s) => s.id)).toEqual(['analysis', 'decisions', 'discarded', 'validation', 'glossary', 'references', 'traceability'])
   })
 
   // Lot D de l'audit : ce que l'IEEE 1362 demande et que le document
@@ -173,8 +175,65 @@ describe('buildConops', () => {
   })
 
   it('§8-9 : impacts Actuel → Cible et mesures d’efficacité reliées aux phases', () => {
-    expect(texts(section('impacts').blocks)[1]).toMatch(/^Service en salle — activités : \+3/)
+    const table = section('impacts').blocks.find((b) => b.kind === 'table' && b.headers[0] === 'Rôle')
+    expect(table && table.kind === 'table' && table.headers).toEqual(['Rôle', 'Ne fait plus', 'Fait autrement', 'Nouveau'])
+    expect(section('impacts').blocks).toContainEqual(expect.objectContaining({ kind: 'field', field: 'organizationalImpacts' }))
+    expect(section('impacts').blocks).toContainEqual(expect.objectContaining({ kind: 'field', field: 'transitionImpacts' }))
     expect(texts(section('moe').blocks)).toContain('Commande (Service en salle)')
+  })
+})
+
+// Lot F (audit : « 8 activités ajoutées et 7 retirées » ne dit à personne
+// ce qui change pour lui).
+describe('roleImpacts : ce qui change, rôle par rôle', () => {
+  const act = (id: string, name: string, actorId: string, phaseId: string, extra: Partial<Activity> = {}) =>
+    ({ id, name, actorId, phaseId, order: 0, painPoints: [], kpiLinks: [], ...extra }) as unknown as Activity
+  const actors = [
+    { id: 'serveur', name: 'Serveur' },
+    { id: 'caissier', name: 'Caissier' },
+    { id: 'client', name: 'Client' },
+  ] as unknown as Actor[]
+  const phases = [
+    { id: 'p1', name: 'Commande', order: 0 },
+    { id: 'p2', name: 'Paiement', order: 1 },
+  ]
+  const m = {
+    id: 'm',
+    name: 'Servir',
+    actors,
+    phases,
+    interactions: [],
+    activities: [
+      act('a1', 'Prendre la commande', 'serveur', 'p1'),
+      act('a2', 'Porter le ticket en cuisine', 'serveur', 'p1'),
+      act('a3', 'Encaisser', 'caissier', 'p2'),
+      act('a4', 'Commander', 'client', 'p1'),
+    ],
+    target: {
+      label: 'Cible',
+      actors,
+      phases,
+      interactions: [],
+      activities: [
+        act('b1', 'Prendre la commande sur tablette', 'serveur', 'p1', { productVersionId: 'v1' }),
+        act('b2', 'Servir à table', 'serveur', 'p2', { productVersionId: 'v1' }),
+        act('b3', 'Encaisser', 'caissier', 'p2', { productVersionId: 'v1' }),
+        act('b4', 'Commander depuis le QR code', 'client', 'p1', { productVersionId: OUT_OF_PRODUCT }),
+      ],
+    },
+  } as unknown as Project
+  const p = { ...product, versions: [{ id: 'v1', name: 'V1' }] } as Product
+
+  it('ne fait plus / fait autrement / nouveau, rapprochés par nom ; inchangé à part', () => {
+    expect(roleImpacts(p, m)).toEqual([
+      { actor: 'Serveur', dropped: ['Porter le ticket en cuisine'], changed: [{ from: 'Prendre la commande', to: 'Prendre la commande sur tablette' }], gained: ['Servir à table'], isNew: false },
+      { actor: 'Client', dropped: [], changed: [{ from: 'Commander', to: 'Commander depuis le QR code' }], gained: [], isNew: false },
+    ])
+    expect(unchangedRoles(p, m)).toEqual(['Caissier'])
+  })
+
+  it('document : un acteur de l’opération (hors produit seulement) n’est pas un rôle du produit', () => {
+    expect(roleImpacts(p, m, true).map((r) => r.actor)).toEqual(['Serveur'])
   })
 })
 
@@ -213,7 +272,7 @@ describe('qui fait quoi (§3)', () => {
     expect(t).toEqual(
       expect.arrayContaining([
         'Mission « Service en salle »',
-        'Client (personne) : 2 activité(s), dont 2 prise(s) en charge par le produit et 0 hors produit.',
+        'Client (personne) : 2 activités, dont 2 prises en charge par le produit et 0 hors produit.',
         'Client, pendant la phase « Commande », fait « Scanner le QR code » pour « Encaisser » (Caisse) — pris en charge par le produit à partir de V1.',
         'Caisse, pendant la phase « Paiement », fait « Encaisser » depuis « Scanner le QR code » (Client) et « Payer à table » (Client) — hors produit.',
         'Client, pendant la phase « Paiement », fait « Payer à table » pour « Encaisser » (Caisse) si paiement refusé — pris en charge par le produit à partir de V2.',
@@ -235,19 +294,26 @@ describe('mode document (export Word)', () => {
 
   it('du texte rédigé : aucune liste à puces', () => {
     expect(doc.sections.flatMap((s) => s.blocks).filter((b) => b.kind === 'list')).toEqual([])
-    expect(all).toContain('Les effets attendus se mesurent par un indicateur : Temps de commande, de 10 à 2 min.')
+    // Lot F : un texte saisi repris au milieu d'une phrase perd sa majuscule.
+    expect(all).toContain('Les effets attendus se mesurent par un indicateur : temps de commande, de 10 à 2 min.')
     expect(all).toContain('Le produit sert la mission « Service en salle ». Son état actuel est décrit au §2 et son déroulement avec le produit au §5, carte à l’appui.')
   })
 
-  it('sans les éléments hors produit : activité, acteur qui n’a que du hors produit, voisins', () => {
+  it('sans les activités hors produit ; les acteurs de l’opération présentés à part (lot F)', () => {
     expect(all.some((t) => t.includes('Encaisser'))).toBe(false)
     expect(all.some((t) => t.startsWith('Hors produit'))).toBe(false)
     const actors = doc.sections.find((s) => s.id === 'actors')!
+    // Un paragraphe par acteur : ses activités par phase, puis ce qu'il
+    // échange avec les autres acteurs — sans répéter chaque activité.
     expect(texts(actors.blocks)).toContain(
-      'Client, pendant la phase « Commande », fait « Scanner le QR code » — pris en charge par le produit à partir de V1. Client, pendant la phase « Paiement », fait « Payer à table » — pris en charge par le produit à partir de V2.',
+      'Commande : « Scanner le QR code » (V1). Paiement : « Payer à table » (V2). Transmet : commande à Caisse ; paiement refusé à Caisse (si paiement refusé).',
     )
-    // La caisse n'a que des activités hors produit : elle n'est pas présentée.
-    expect(texts(actors.blocks)).not.toContain('Caisse')
+    // La caisse n'a que des activités hors produit : elle prend part à
+    // l'opération sans utiliser le produit — présentée à part, pas oubliée.
+    const tables = actors.blocks.filter((b) => b.kind === 'table')
+    expect(tables[0].kind === 'table' && tables[0].rows.map((r) => r[0])).toEqual(['Client'])
+    expect(tables[1].kind === 'table' && tables[1].rows.map((r) => r[0])).toEqual(['Caisse'])
+    expect(actors.blocks.some((b) => b.kind === 'heading' && b.text === 'Autres acteurs de l’opération')).toBe(true)
   })
 
   it('les échanges à la frontière restent, vus côté produit', () => {
@@ -291,10 +357,31 @@ describe('conopsChecklist', () => {
     })
     const completed = {
       ...product,
-      conops: { ...product.conops, problem: 'Attente trop longue', validatedBy: 'Chef de salle', validatedAt: '2026-12-21' },
+      conops: {
+        ...product.conops,
+        problem: 'Aux heures de pointe, le client attend plus de 10 minutes pour passer sa commande.',
+        validatedBy: 'Chef de salle',
+        validatedAt: '2026-12-21',
+      },
     } as Product
     const after = Object.fromEntries(conopsChecklist(completed, [mission], doc).map((c) => [c.id, c.ok]))
     expect(after).toMatchObject({ problem: true, validation: true })
+  })
+
+  // Lot F (audit : « la liste mesure le remplissage, pas la substance »).
+  it('ne coche pas un champ rempli d’un mot-clé, un critère invérifiable ni un KPI hors mission', () => {
+    const check = (conops: Partial<Product['conops']>, extra: Partial<Product> = {}) =>
+      Object.fromEntries(
+        conopsChecklist({ ...product, ...extra, conops: { ...product.conops, ...conops } } as Product, [mission], buildConops(product, [mission])).map((c) => [c.id, c.ok]),
+      )
+    expect(check({ problem: 'Attente trop longue' }).problem).toBe(false)
+    const scenario = (successCriterion: string) => ({ id: 's1', code: 'SCN-001', kind: 'nominal', steps: [], specificationIds: [], successCriterion }) as unknown as ConopsScenario
+    expect(check({ scenarios: [scenario('Le client est content')] }).successMeasurable).toBe(false)
+    expect(check({ scenarios: [scenario('Commande en cuisine en moins de 2 min')] }).successMeasurable).toBe(true)
+    expect(check({ scenarios: [scenario('Aucune commande perdue')] }).successMeasurable).toBe(true)
+    const kpi = { id: 'k-libre', name: 'Satisfaction', baseline: 'faible', target: 'bonne' }
+    expect(check({}, { kpis: [kpi] })).toMatchObject({ moe: false, moeMeasured: false })
+    expect(check({}, { kpis: [{ ...kpi, baseline: '2/5', target: '4/5' }] }).moe).toBe(true)
   })
 })
 
@@ -484,7 +571,7 @@ describe('scénarios opérationnels', () => {
     const doc = buildConops(p, [mission])
     const block = doc.sections.find((s) => s.id === 'scenarios')!.blocks.find((b) => b.kind === 'scenarios')
     expect(block?.kind === 'scenarios' && block.items[0]).toMatchObject({ code: 'SCN-001', missionName: 'Service en salle', specs: ['SSS-001'], tests: ['TC-001'] })
-    expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toContain('Caisse : 1 étape(s) où le système décide')
+    expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toContain('Caisse : 1 étape où le système décide')
     const checks = Object.fromEntries(conopsChecklist(p, [mission], doc).map((c) => [c.id, c.ok]))
     expect(checks).toMatchObject({ scenarios: false, coverage: false, scenarioDetails: false })
     const covered = { ...p, conops: { ...p.conops, scenarios: [withLinks, { ...withLinks, id: 'd', code: 'SCN-002', kind: 'failure' as const }] } } as Product
@@ -827,11 +914,11 @@ describe('lot D — sections IEEE 1362', () => {
       conops: {
         ...product.conops,
         scenarios,
-        changeReasons: 'Attente',
+        changeReasons: 'Aux heures de pointe, les commandes prises à la main se perdent.',
         changePriorities: 'Commande d’abord',
         modes: [{ id: 'm', name: 'Dégradé', scenarioIds: ['s1'] }],
-        advantages: 'Plus rapide',
-        disadvantages: 'Dépend du Wi-Fi',
+        advantages: 'La commande arrive en cuisine sans passer par le serveur.',
+        disadvantages: 'Sans Wi-Fi dans la salle, le client revient à la commande au serveur.',
         alternatives: 'Tablettes au comptoir, écartées',
         references: ['Règlement sanitaire'],
       },
@@ -841,3 +928,16 @@ describe('lot D — sections IEEE 1362', () => {
     expect(check({ ...done, conops: { ...done.conops, modes: [{ id: 'm', name: 'Dégradé', scenarioIds: ['mort'] }] } } as Product).modes).toBe(false)
   })
 })
+
+// Lot F : en-tête et pied de page du PDF (impression du navigateur).
+describe('printPageCss', () => {
+  it('titre, charte et numéro de page dans les marges ; guillemets échappés', () => {
+    const css = printPageCss('Concept d’opérations — Le "112"', { organisation: 'SDIS 99', classification: 'Diffusion restreinte' })
+    expect(css).toContain('@top-left { content: "Concept d’opérations — Le \\"112\\""')
+    expect(css).toContain('@top-right { content: "SDIS 99 — Diffusion restreinte"')
+    expect(css).toContain('@bottom-left { content: "Diffusion restreinte"')
+    expect(css).toContain('counter(page) " / " counter(pages)')
+    expect(printPageCss('T', {})).not.toMatch(/top-right|bottom-left/)
+  })
+})
+

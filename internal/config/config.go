@@ -83,6 +83,9 @@ type PromptSettings struct {
 	// ConopsReview* : 10e paire — revue contradictoire du CONOPS.
 	ConopsReview        string `json:"conopsReview,omitempty"`
 	ConopsReviewContext string `json:"conopsReviewContext,omitempty"`
+	// ConopsProofread* : 11e paire — relecture du document CONOPS (lot F).
+	ConopsProofread        string `json:"conopsProofread,omitempty"`
+	ConopsProofreadContext string `json:"conopsProofreadContext,omitempty"`
 }
 
 type Config struct {

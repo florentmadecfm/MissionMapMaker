@@ -546,6 +546,38 @@ type DraftConopsChallenge struct {
 	Suggestion string `json:"suggestion,omitempty"`
 }
 
+// ConopsProofreadContext : le document CONOPS tel que l'exploitant le
+// lira (texte du Word, section par section), pour une relecture de
+// rédaction — lot F de l'audit contradictoire.
+type ConopsProofreadContext struct {
+	ProductName string                   `json:"productName"`
+	Sections    []ConopsProofreadSection `json:"sections"`
+}
+
+type ConopsProofreadSection struct {
+	ID     string `json:"id"`
+	Number string `json:"number"`
+	Title  string `json:"title"`
+	Text   string `json:"text"`
+}
+
+// DraftConopsRemark : remarque de relecture sur une section du document
+// (Section = ConopsProofreadSection.ID), déposée comme commentaire.
+type DraftConopsRemark struct {
+	Section    string `json:"section"`
+	Category   string `json:"category"`
+	Excerpt    string `json:"excerpt,omitempty"`
+	Remark     string `json:"remark"`
+	Suggestion string `json:"suggestion,omitempty"`
+}
+
+func normalizeConopsRemarks(list []DraftConopsRemark) []DraftConopsRemark {
+	if list == nil {
+		return []DraftConopsRemark{}
+	}
+	return list
+}
+
 func normalizeConopsChallenges(list []DraftConopsChallenge) []DraftConopsChallenge {
 	if list == nil {
 		return []DraftConopsChallenge{}
