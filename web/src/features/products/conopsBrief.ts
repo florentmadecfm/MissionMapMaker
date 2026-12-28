@@ -1,6 +1,8 @@
 import type { ConopsHypothesis, DraftBrief, Product, ProductConops, Project } from '../../api/types'
 import { AI_FIELD } from './conopsDraft'
 import { newHypothesis } from './conopsScenarios'
+import { nb } from './conopsShared'
+import type { StageResult } from './conopsAutopilot'
 
 // Lot G3 de l'audit « simplifier, automatiser, favoriser l'IA » : partir
 // d'un brief (note, compte rendu d'entretien, cahier des charges) plutôt
@@ -64,4 +66,86 @@ export function attachPainPoints(project: Project, painPoints: { activity: strin
     match.painPoints.push({ id: `pp_${crypto.randomUUID().slice(0, 8)}`, text: p.text.trim() })
   }
   return { ...project, activities }
+}
+
+// --- Lot H1 de l'audit « mission CONOPS » : des cartes sans casse ---
+// Avant : chaque mission était créée AVANT que l'IA ne dessine sa carte —
+// une panne laissait une mission vide « Sans produit » et arrêtait les
+// suivantes ; une mission que le brief citait et qui existait déjà était
+// recréée (doublon). Désormais : la carte d'abord, la mission ensuite ;
+// une panne ne concerne que sa mission (les autres continuent, elle reste
+// à réessayer) ; une mission existante est complétée, jamais dupliquée.
+export type BriefMission = DraftBrief['missions'][number]
+
+export interface BriefMapsIo {
+  // Carte de la mission dessinée par l'IA d'après sa description.
+  generateMap: (mission: Project, text: string) => Promise<Project>
+  createProject: (name: string) => Promise<Project>
+  saveProject: (project: Project) => Promise<Project>
+  errorMessage: (e: unknown) => string
+}
+
+export interface BriefMapsResult {
+  created: Project[]
+  // Missions déjà là : carte dessinée si elle était vide, irritants ajoutés.
+  enriched: Project[]
+  failed: { mission: BriefMission; error: string }[]
+  // Missions déjà cartographiées, laissées telles quelles.
+  kept: string[]
+}
+
+const emptyMission = (name: string) => ({ id: '', name, actors: [], phases: [], activities: [], interactions: [] }) as unknown as Project
+const painCount = (p: Project) => p.activities.reduce((n, a) => n + a.painPoints.length, 0)
+
+export async function mapBriefMissions(io: BriefMapsIo, missions: BriefMission[], existing: Project[], productId: string): Promise<BriefMapsResult> {
+  const result: BriefMapsResult = { created: [], enriched: [], failed: [], kept: [] }
+  const seen = new Set<string>()
+  for (const m of missions) {
+    const key = norm(m.name ?? '')
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    const current = existing.find((p) => norm(p.name) === key)
+    try {
+      if (current && current.activities.length > 0) {
+        // Carte déjà dessinée (peut-être à la main) : on n'y touche pas,
+        // on y place seulement les irritants du brief.
+        const withPains = attachPainPoints(current, m.painPoints ?? [])
+        if (painCount(withPains) > painCount(current)) result.enriched.push(await io.saveProject(withPains))
+        else result.kept.push(current.name)
+        continue
+      }
+      const mapped = attachPainPoints(await io.generateMap(current ?? emptyMission(m.name), m.description), m.painPoints ?? [])
+      if (mapped.activities.length === 0) throw new Error('la carte proposée par l’IA ne contient aucune activité')
+      if (current) {
+        result.enriched.push(await io.saveProject({ ...mapped, productId }))
+      } else {
+        const created = await io.createProject(m.name)
+        const { actors, phases, activities, interactions } = mapped
+        result.created.push(await io.saveProject({ ...created, actors, phases, activities, interactions, productId }))
+      }
+    } catch (e) {
+      result.failed.push({ mission: m, error: io.errorMessage(e) })
+    }
+  }
+  return result
+}
+
+// Compte rendu de l'étape « Cartes des missions » : en échec si une carte
+// manque (elle se réessaie), avec ce qui a abouti.
+export function mapsStageResult(r: BriefMapsResult): StageResult {
+  const parts: string[] = []
+  if (r.created.length > 0) parts.push(nb(r.created.length, 'carte dessinée', 'cartes dessinées'))
+  if (r.enriched.length > 0) parts.push(nb(r.enriched.length, 'mission existante complétée', 'missions existantes complétées'))
+  if (r.kept.length > 0) parts.push(nb(r.kept.length, 'mission déjà cartographiée', 'missions déjà cartographiées'))
+  if (r.failed.length > 0)
+    return { stage: 'maps', status: 'error', detail: [...parts, ...r.failed.map((f) => `pas de carte pour « ${f.mission.name} » : ${f.error}`)].join(' ; ') }
+  if (parts.length === 0) return { stage: 'maps', status: 'skipped', detail: 'le brief ne décrit aucune mission' }
+  return { stage: 'maps', status: 'done', detail: parts.join(', ') }
+}
+
+// Missions du produit après les cartes : les nouvelles ajoutées, les
+// complétées remplacées.
+export function withMappedMissions(missions: Project[], r: Pick<BriefMapsResult, 'created' | 'enriched'>): Project[] {
+  const byId = new Map(r.enriched.map((p) => [p.id, p]))
+  return [...missions.map((m) => byId.get(m.id) ?? m), ...r.created]
 }

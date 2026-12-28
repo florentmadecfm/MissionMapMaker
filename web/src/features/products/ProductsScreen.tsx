@@ -26,8 +26,9 @@ import { clearVersionFromProject, versionUsage } from './productVersions'
 import { loadMissions } from './versionMissions'
 import { useLinkedMissions } from './useLinkedMissions'
 import { acceptTarget, isTargetPending, markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
-import { runAutopilot, type StageResult } from './conopsAutopilot'
-import { applyBrief, attachPainPoints } from './conopsBrief'
+import { runAutopilot, type AutopilotStage, type StageResult } from './conopsAutopilot'
+import { applyBrief, mapBriefMissions, mapsStageResult, withMappedMissions, type BriefMission } from './conopsBrief'
+import { aiErrorMessage } from './aiErrors'
 import { nb } from './conopsShared'
 import { generateAndMerge } from '../nl-input/generateUpdate'
 import { AiAssistantBar } from './AiAssistantBar'
@@ -584,10 +585,16 @@ export function ProductsScreen({
   // Lot G3 : « Partir d'un brief » — l'IA en tire le cadrage et les
   // missions ; chaque mission est cartographiée (état Actuel, irritants),
   // puis la préparation par l'IA (G4) enchaîne le reste.
+  // Lot H1 : une panne ne casse plus rien (la mission n'est créée qu'une
+  // fois sa carte dessinée, une mission existante est complétée), et chaque
+  // étape en échec se réessaie seule.
+  const lastBriefRef = useRef('')
+  const failedMapsRef = useRef<BriefMission[]>([])
   async function startFromBrief(text: string) {
     const base = draftRef.current
     if (!base || !missionList || autopilot?.running) return
     const productId = base.id
+    lastBriefRef.current = text
     const done: StageResult[] = []
     const show = (r: StageResult) => setAutopilot({ running: true, results: [...done, r] })
     setAutopilot({ running: true, results: [] })
@@ -597,7 +604,7 @@ export function ProductsScreen({
       try {
         brief = await api.readBrief({ productName: base.name, brief: text, existingMissions: missionList.map((m) => m.name) })
       } catch (e) {
-        done.push({ stage: 'brief', status: 'error', detail: String(e) })
+        done.push({ stage: 'brief', status: 'error', detail: aiErrorMessage(e) })
         setAutopilot({ running: true, results: [...done] })
         return
       }
@@ -607,26 +614,44 @@ export function ProductsScreen({
       draftRef.current = applied
       setDraftDirty(applied)
       done.push({ stage: 'brief', status: 'done', detail: `${nb(brief.missions.length, 'mission décrite', 'missions décrites')}, ${nb(brief.hypotheses.length, 'hypothèse')}` })
+      await mapThenPrepare(productId, brief.missions, missionList, done)
+    } finally {
+      setAutopilot((a) => (a ? { ...a, running: false } : a))
+    }
+  }
 
-      show({ stage: 'maps', status: 'running', detail: '' })
-      const created: Project[] = []
-      try {
-        for (const m of brief.missions) {
-          const project = await api.createProject(m.name)
-          const { project: mapped } = await generateAndMerge(project, m.description)
-          created.push(await api.saveProject({ ...attachPainPoints(mapped, m.painPoints ?? []), productId }))
-        }
-        done.push(
-          created.length > 0
-            ? { stage: 'maps', status: 'done', detail: nb(created.length, 'carte dessinée', 'cartes dessinées') }
-            : { stage: 'maps', status: 'skipped', detail: 'le brief ne décrit aucune mission' },
-        )
-      } catch (e) {
-        done.push({ stage: 'maps', status: 'error', detail: String(e) })
-      }
-      if (created.length > 0) onMissionsChanged()
-      setAutopilot({ running: true, results: [...done] })
-      await runAutopilot(autopilotIo(productId, [...missionList, ...created], done))
+  // Cartes des missions du brief, puis le reste de la préparation.
+  async function mapThenPrepare(productId: string, briefMissions: BriefMission[], missions: Project[], done: StageResult[]) {
+    setAutopilot({ running: true, results: [...done, { stage: 'maps', status: 'running', detail: '' }] })
+    const r = await mapBriefMissions(
+      {
+        generateMap: async (mission, text) => (await generateAndMerge(mission, text)).project,
+        createProject: (name) => api.createProject(name),
+        saveProject: (p) => api.saveProject(p),
+        errorMessage: aiErrorMessage,
+      },
+      briefMissions,
+      missions,
+      productId,
+    )
+    failedMapsRef.current = r.failed.map((f) => f.mission)
+    done.push(mapsStageResult(r))
+    if (r.created.length > 0 || r.enriched.length > 0) onMissionsChanged()
+    setAutopilot({ running: true, results: [...done] })
+    await runAutopilot(autopilotIo(productId, withMappedMissions(missions, r), done))
+  }
+
+  // « Réessayer » sur une étape en échec : elle seule, sauf les cartes, qui
+  // relancent ensuite la suite pour les missions rattrapées.
+  async function retryStage(stage: AutopilotStage) {
+    const base = draftRef.current
+    if (!base || !missionList || autopilot?.running) return
+    if (stage === 'brief') return startFromBrief(lastBriefRef.current)
+    const before = (autopilot?.results ?? []).filter((r) => r.stage !== stage && (stage !== 'maps' || r.stage === 'brief'))
+    setAutopilot({ running: true, results: before })
+    try {
+      if (stage === 'maps') await mapThenPrepare(base.id, failedMapsRef.current, missionList, [...before])
+      else await runAutopilot({ ...autopilotIo(base.id, missionList, before), only: [stage] })
     } finally {
       setAutopilot((a) => (a ? { ...a, running: false } : a))
     }
@@ -988,6 +1013,7 @@ export function ProductsScreen({
               autopilot={autopilot}
               onPrepareAll={() => void prepareAll()}
               onStartFromBrief={(text) => void startFromBrief(text)}
+              onRetryStage={(stage) => void retryStage(stage)}
               onRejectTarget={rejectTarget}
               onGoExpert={goExpert}
               onSwitchToExpert={() => setJourneyMode('expert')}
@@ -1056,6 +1082,7 @@ export function ProductsScreen({
             autopilot={autopilot}
             onPrepareAll={() => void prepareAll()}
             onStartFromBrief={(text) => void startFromBrief(text)}
+            onRetryStage={(stage) => void retryStage(stage)}
             onRejectTarget={rejectTarget}
             onGoTo={(item) => {
               if ('kind' in item && item.kind === 'scenario') setLocalScenarioFocus(item.ref)

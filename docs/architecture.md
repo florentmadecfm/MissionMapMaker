@@ -891,3 +891,52 @@ route de génération répondait 502, comme une panne du fournisseur.
     Excel ;
   - l'e2e des Paramètres consulte sans enregistrer : la configuration du
     serveur est partagée par toute la suite e2e.
+
+### Un CONOPS validable, vite (lots H de l'audit « mission CONOPS »)
+
+L'audit a rejoué le parcours Express de bout en bout, avec un faux
+fournisseur, dans trois cas : nominal, panne de l'IA, mission déjà
+existante. Constat : un premier jet complet en 4 clics, mais pas un
+CONOPS validable. Après la préparation par l'IA, l'essentiel n'était qu'à
+4/12, avec 29 propositions à relire, et des failles laissaient passer un
+document faux ou incomplet. Les lots H visent un seul critère : obtenir
+vite un CONOPS au bon niveau de qualité, prêt à faire valider. Le mode
+Express est gardé à une condition : qu'il mène jusqu'au « prêt à
+valider » sans passer par le mode Expert ; sinon on le retire. La mesure
+se fait après les lots.
+
+**H1 — préparation sans casse** (`conopsBrief.mapBriefMissions`,
+`aiErrors.ts`) :
+
+- La carte d'une mission du brief est dessinée avant que la mission ne
+  soit créée. Avant, une panne de l'IA laissait une mission vide « Sans
+  produit » et arrêtait les suivantes. Désormais, une panne ne concerne
+  que sa mission ; les autres continuent.
+- Une mission que le brief cite et qui existe déjà (nom comparé sans
+  casse) est complétée, jamais recréée :
+  - si sa carte est vide, l'IA la dessine ;
+  - si elle est déjà dessinée, peut-être à la main, on n'y touche pas et
+    on y place seulement les irritants du brief.
+- « Réessayer » sur chaque étape en échec. Elle se relance seule, sauf
+  les cartes : la mission rattrapée reprend ensuite la suite (sa Cible,
+  etc.). Le brief se relit en entier.
+- Erreurs lisibles (`ApiError` porte le statut HTTP) : fournisseur non
+  configuré, débit limité, délai dépassé, réponse incorrecte (avec le
+  détail en fin de phrase), serveur injoignable.
+- Délais : la carte et toutes les générations du CONOPS ont 180 s au lieu
+  de 90 s. Elles peuvent produire jusqu'à 16 000 jetons. Le client
+  Mistral ne coupe plus chaque tentative à 60 s : il s'aligne sur 180 s,
+  et c'est le contexte du service qui borne la durée totale.
+- Un fichier de brief de plus de 20 000 caractères est toujours coupé,
+  mais un message dit combien de caractères ont été perdus et quoi
+  faire.
+- Arbitrages :
+  - Malgré une carte en échec, la préparation continue sur les autres
+    missions : un document partiel, mais signalé et rattrapable, vaut
+    mieux qu'une préparation arrêtée.
+  - Pas de lecture des longs documents par morceaux : la limite reste
+    celle du serveur, désormais annoncée.
+- Tests : `mapBriefMissions` (panne isolée, rien de créé avant la carte,
+  missions existantes complétées, doublons du brief, carte vide),
+  `aiErrorMessage` ; e2e `ai-resilience.spec.ts` (panne, aucune mission
+  orpheline ni en double, « Réessayer » rattrape la mission).

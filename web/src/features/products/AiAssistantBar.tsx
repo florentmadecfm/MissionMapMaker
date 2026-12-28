@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Product, Project } from '../../api/types'
-import { STAGES, type StageResult } from './conopsAutopilot'
+import { STAGES, type AutopilotStage, type StageResult } from './conopsAutopilot'
 import { type QueueItem, acceptProposals, rejectProposal, reviewCounts, reviewQueue } from './aiQueue'
 import type { JourneyStep } from './journey'
 import { InterviewPanel } from './InterviewPanel'
@@ -16,6 +16,7 @@ export function AiAssistantBar({
   autopilot,
   onPrepareAll,
   onStartFromBrief,
+  onRetryStage,
   onGoTo,
   onRejectTarget,
 }: {
@@ -26,6 +27,7 @@ export function AiAssistantBar({
   autopilot: { running: boolean; results: StageResult[] } | null
   onPrepareAll: () => void
   onStartFromBrief: (text: string) => void
+  onRetryStage?: (stage: AutopilotStage) => void
   onGoTo: (item: QueueItem | { step: JourneyStep }) => void
   onRejectTarget: (missionId: string) => Promise<void>
 }) {
@@ -68,7 +70,7 @@ export function AiAssistantBar({
           }}
         />
       )}
-      {autopilot && <StageProgress results={autopilot.results} />}
+      {autopilot && <StageProgress results={autopilot.results} onRetry={readOnly || autopilot.running ? undefined : onRetryStage} />}
       {open && <AiQueuePanel product={product} missions={missions} onChange={onChange} readOnly={readOnly} onGoTo={onGoTo} onRejectTarget={onRejectTarget} />}
     </div>
   )
@@ -92,8 +94,9 @@ export function ReviewCountLinks({ counts, onGoTo }: { counts: { objections: num
   )
 }
 
-// Avancement de la préparation par l'IA, étape par étape.
-export function StageProgress({ results }: { results: StageResult[] }) {
+// Avancement de la préparation par l'IA, étape par étape ; une étape en
+// échec se réessaie seule (lot H1).
+export function StageProgress({ results, onRetry }: { results: StageResult[]; onRetry?: (stage: AutopilotStage) => void }) {
   if (results.length === 0) return null
   return (
     <ol className="ai-bar-progress" aria-label="Préparation par l’IA">
@@ -105,6 +108,11 @@ export function StageProgress({ results }: { results: StageResult[] }) {
           <li key={s.id} className={`ai-stage ai-stage-${r.status}`} data-stage={s.id}>
             <span aria-hidden="true">{icon}</span> {s.label}
             {r.detail && <span className="conops-hint"> — {r.detail}</span>}
+            {r.status === 'error' && onRetry && (
+              <button type="button" className="conops-edit-link ai-stage-retry" onClick={() => onRetry(s.id)}>
+                Réessayer
+              </button>
+            )}
           </li>
         )
       })}
@@ -190,18 +198,26 @@ export function AiQueuePanel({
 // Lot G3 : le brief, collé ou importé (texte, Markdown, PDF — texte natif
 // ou reconnu par OCR, voir nl-input/pdfText.ts).
 const MAX_BRIEF = 20000
+export const briefCutNotice = (fileName: string, dropped: number) =>
+  `« ${fileName} » dépasse la limite de ${MAX_BRIEF.toLocaleString('fr-FR')} caractères : les ${dropped.toLocaleString('fr-FR')} derniers n’ont pas été repris. Gardez les passages utiles (missions, irritants, contraintes, chiffres) ou préparez le CONOPS en plusieurs fois.`
 export function BriefPanel({ onSubmit, productId }: { onSubmit: (text: string) => void; productId?: string }) {
   // Lot G5 : un brief déjà écrit, ou l'entretien à mener avec l'exploitant.
   const [source, setSource] = useState<'brief' | 'interview'>('brief')
   const [text, setText] = useState('')
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Lot H1 : un fichier trop long était coupé sans prévenir — la fin d'un
+  // cahier des charges disparaissait.
+  const [cut, setCut] = useState<string | null>(null)
   async function importFile(file: File) {
     setError(null)
+    setCut(null)
     setReading(true)
     try {
       const content = /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? await (await import('../nl-input/pdfText')).extractPdfText(file) : await file.text()
-      setText((prev) => (prev.trim() ? `${prev.trim()}\n\n${content}` : content).slice(0, MAX_BRIEF))
+      const joined = text.trim() ? `${text.trim()}\n\n${content}` : content
+      if (joined.length > MAX_BRIEF) setCut(briefCutNotice(file.name, joined.length - MAX_BRIEF))
+      setText(joined.slice(0, MAX_BRIEF))
     } catch (e) {
       setError(String(e))
     } finally {
@@ -253,6 +269,11 @@ export function BriefPanel({ onSubmit, productId }: { onSubmit: (text: string) =
           ✨ Préparer le CONOPS
         </button>
       </div>
+      {(cut || text.length >= MAX_BRIEF) && (
+        <p className="conops-not-ready" role="status">
+          {cut ?? `Limite de ${MAX_BRIEF.toLocaleString('fr-FR')} caractères atteinte : la suite d’un collage n’est pas reprise.`}
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
     </div>
   )

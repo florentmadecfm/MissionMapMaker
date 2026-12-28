@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Product, Project } from '../../api/types'
 import type { ConopsCheck } from './conopsChecklist'
-import type { StageResult } from './conopsAutopilot'
+import type { AutopilotStage, StageResult } from './conopsAutopilot'
 import { reviewCounts, reviewQueue, type QueueItem } from './aiQueue'
 import { AiQueuePanel, BriefPanel, ReviewCountLinks, StageProgress } from './AiAssistantBar'
 import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journey'
@@ -29,6 +29,7 @@ export function ExpressJourney({
   autopilot,
   onPrepareAll,
   onStartFromBrief,
+  onRetryStage,
   onRejectTarget,
   onGoExpert,
   onSwitchToExpert,
@@ -42,6 +43,7 @@ export function ExpressJourney({
   autopilot: { running: boolean; results: StageResult[] } | null
   onPrepareAll: () => void
   onStartFromBrief: (text: string) => void
+  onRetryStage: (stage: AutopilotStage) => void
   onRejectTarget: (missionId: string) => Promise<void>
   // Ouvre une étape du mode Expert (pour cette session), sur un élément.
   onGoExpert: (step: JourneyStep, item?: QueueItem) => void
@@ -111,7 +113,7 @@ export function ExpressJourney({
               )}
             </div>
           )}
-          {autopilot && <StageProgress results={autopilot.results} />}
+          {autopilot && <StageProgress results={autopilot.results} onRetry={readOnly || autopilot.running ? undefined : onRetryStage} />}
           {autopilot && !autopilot.running && autopilot.results.length > 0 && (
             <button type="button" className="btn-primary" onClick={() => setTab('verifier')}>
               Vérifier ce que l’IA a préparé →

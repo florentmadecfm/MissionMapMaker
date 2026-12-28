@@ -57,6 +57,18 @@ export class ConflictError<T = unknown> extends Error {
   }
 }
 
+// Réponse en erreur du serveur, avec son statut HTTP : l'interface en tire
+// un message lisible (voir features/products/aiErrors.ts) au lieu
+// d'afficher « Error: HTTP 502 ».
+export class ApiError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 export interface SaveOptions {
   // « Garder ma version » : écrase la version enregistrée par l'autre.
   force?: boolean
@@ -79,7 +91,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 409) throw new ConflictError(await res.json().catch(() => null))
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }))
-    throw new Error(body.error ?? `HTTP ${res.status}`)
+    throw new ApiError(res.status, body.error ?? `HTTP ${res.status}`)
   }
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
@@ -224,7 +236,7 @@ export const api = {
     })
     if (!res.ok) {
       const body = await res.json().catch(() => ({ error: res.statusText }))
-      throw new Error(body.error ?? `HTTP ${res.status}`)
+      throw new ApiError(res.status, body.error ?? `HTTP ${res.status}`)
     }
     const filename = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'robot-framework.zip'
     return { blob: await res.blob(), filename }

@@ -14,8 +14,8 @@ import (
 // generateTimeout borne la durée totale d'un appel de génération (y compris
 // les tentatives de retry du client LLM sous-jacent), indépendamment du
 // fournisseur actif. Sans cette limite, une boucle de retry (ex. Mistral :
-// jusqu'à 4 tentatives) combinée à un timeout HTTP client de 60s par
-// tentative pourrait bloquer la requête plusieurs minutes.
+// jusqu'à 4 tentatives) combinée au timeout HTTP client par tentative
+// pourrait bloquer la requête plusieurs minutes.
 const generateTimeout = 90 * time.Second
 
 // Limites de taille des entrées envoyées au LLM : défense en profondeur pour
@@ -29,11 +29,12 @@ const (
 	maxUserStoryRefs = 300
 )
 
-// longGenerateTimeout remplace generateTimeout pour les générations de User
-// Stories et de tests : leur réponse est nettement plus volumineuse (récit
-// + plusieurs scénarios Gherkin + critères par story, tests par story en
-// plus des tests par spécification), donc plus longue à produire, même
-// découpée en petits lots par l'appelant (specPipeline.ts).
+// longGenerateTimeout remplace generateTimeout pour les générations dont la
+// réponse est volumineuse : User Stories et tests (récit + scénarios
+// Gherkin + critères), mais aussi la carte d'une mission et tout le CONOPS
+// (brief, Cible, scénarios, revue, champs, relecture — jusqu'à 16 000
+// jetons en sortie). Lot H1 de l'audit « mission CONOPS » : à 90 s, une
+// réponse longue d'un modèle lent était coupée et la préparation échouait.
 const longGenerateTimeout = 180 * time.Second
 
 // GenerateService encapsule le générateur LLM utilisé pour la génération
@@ -339,7 +340,7 @@ func (s *GenerateService) Generate(ctx context.Context, text string) (*llm.Draft
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	return generator.GenerateProcess(ctx, text, effectiveSystemPrompt(prompts.ProcessContext, prompts.Process))
 }
@@ -491,7 +492,7 @@ func (s *GenerateService) GenerateConopsScenarios(ctx context.Context, conopsCon
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	return generator.GenerateConopsScenarios(ctx, conopsContext, effectiveSystemPrompt(prompts.ConopsScenariosContext, prompts.ConopsScenarios))
 }
@@ -507,7 +508,7 @@ func (s *GenerateService) ReviewConops(ctx context.Context, reviewContext llm.Co
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	return generator.ReviewConops(ctx, reviewContext, effectiveSystemPrompt(prompts.ConopsReviewContext, prompts.ConopsReview))
 }
@@ -531,7 +532,7 @@ func (s *GenerateService) ProofreadConops(ctx context.Context, proofreadContext 
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	remarks, err := generator.ProofreadConops(ctx, proofreadContext, effectiveSystemPrompt(prompts.ConopsProofreadContext, prompts.ConopsProofread))
 	if err != nil {
@@ -564,7 +565,7 @@ func (s *GenerateService) DraftConopsFields(ctx context.Context, draftContext ll
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	drafts, err := generator.DraftConopsFields(ctx, draftContext, effectiveSystemPrompt(prompts.ConopsDraftContext, prompts.ConopsDraft))
 	if err != nil {
@@ -612,7 +613,7 @@ func (s *GenerateService) ProposeTarget(ctx context.Context, targetContext llm.T
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	draft, err := generator.ProposeTarget(ctx, targetContext, effectiveSystemPrompt(prompts.ConopsTargetContext, prompts.ConopsTarget))
 	if err != nil {
@@ -657,7 +658,7 @@ func (s *GenerateService) ReadBrief(ctx context.Context, briefContext llm.Conops
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	d, err := generator.ReadBrief(ctx, briefContext, effectiveSystemPrompt(prompts.ConopsBriefContext, prompts.ConopsBrief))
 	if err != nil {

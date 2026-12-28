@@ -53,9 +53,13 @@ func newMistralClient(apiKey, model, baseURL string) *mistralClient {
 		baseURL = mistralEndpoint
 	}
 	return &mistralClient{
-		apiKey:  apiKey,
-		model:   model,
-		http:    &http.Client{Timeout: 60 * time.Second},
+		apiKey: apiKey,
+		model:  model,
+		// Filet de sécurité par tentative, aligné sur la plus longue
+		// génération du service (180 s) : c'est le contexte de l'appelant
+		// qui borne la durée totale. À 60 s, une réponse longue (CONOPS)
+		// échouait systématiquement — lot H1 de l'audit « mission CONOPS ».
+		http:    &http.Client{Timeout: 180 * time.Second},
 		baseURL: baseURL,
 		backoff: mistralBaseBackoff,
 	}

@@ -21,6 +21,7 @@ import { applyDrafts, conopsDraftContext, missingFields } from './conopsDraft'
 import { conopsProofreadContext, withAiRemarks } from './conopsText'
 import { markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
 import { nb } from './conopsShared'
+import { aiErrorMessage } from './aiErrors'
 
 // Lot G4 de l'audit « simplifier, automatiser, favoriser l'IA » : les
 // générations existaient, chacune derrière son bouton, dans son étape,
@@ -91,7 +92,7 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
     try {
       report({ stage: id, ...(await run()) })
     } catch (e) {
-      report({ stage: id, status: 'error', detail: String(e) })
+      report({ stage: id, status: 'error', detail: aiErrorMessage(e) })
     }
   }
 

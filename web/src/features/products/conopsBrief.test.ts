@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Product, Project } from '../../api/types'
-import { AI_HYPOTHESIS, applyBrief, attachPainPoints } from './conopsBrief'
+import { AI_HYPOTHESIS, applyBrief, attachPainPoints, mapBriefMissions, mapsStageResult, withMappedMissions, type BriefMapsIo } from './conopsBrief'
 import { rejectProposal, reviewQueue } from './aiQueue'
 
 // Lot G3 : du brief au CONOPS — le cadrage tiré du brief ne remplace rien
@@ -81,5 +81,93 @@ describe('attachPainPoints', () => {
       ['Adresse imprécise'],
     ])
     expect(mission.activities[0].painPoints).toEqual([])
+  })
+})
+
+// Lot H1 : les cartes du brief, sans casse — la mission n'est créée qu'une
+// fois sa carte dessinée ; une panne ne concerne qu'elle ; une mission
+// existante est complétée, jamais dupliquée.
+describe('mapBriefMissions', () => {
+  const act = (id: string, name: string) => ({ id, name, actorId: 'a', phaseId: 'p', order: 0, painPoints: [] as { id: string; text: string }[] })
+  const mission = (id: string, name: string, activities: ReturnType<typeof act>[] = []) =>
+    ({ id, name, actors: [], phases: [], activities, interactions: [] }) as unknown as Project
+  function io(failOn: string[] = []) {
+    const calls: string[] = []
+    let n = 0
+    const fake: BriefMapsIo = {
+      generateMap: async (m, text) => {
+        calls.push(`carte ${m.name}`)
+        if (failOn.some((f) => text.includes(f))) throw new Error('panne')
+        if (text.includes('VIDE')) return m
+        return { ...m, activities: [act(`x${++n}`, 'Noter la commande'), act(`y${n}`, 'Servir le plat')] } as unknown as Project
+      },
+      createProject: async (name) => {
+        calls.push(`création ${name}`)
+        return mission(`new-${name}`, name)
+      },
+      saveProject: async (p) => {
+        calls.push(`enregistrement ${p.name}`)
+        return p
+      },
+      errorMessage: (e) => `lisible : ${(e as Error).message}`,
+    }
+    return { fake, calls }
+  }
+
+  it('dessine la carte avant de créer la mission ; une panne n’arrête pas les suivantes et ne laisse rien derrière elle', async () => {
+    const { fake, calls } = io(['PANNE'])
+    const r = await mapBriefMissions(
+      fake,
+      [
+        { name: 'Encaisser', description: 'PANNE addition' },
+        { name: 'Servir', description: 'Le serveur note la commande.', painPoints: [{ activity: 'noter la commande', text: 'Commande mal relue' }] },
+      ],
+      [],
+      'prod',
+    )
+    expect(calls).toEqual(['carte Encaisser', 'carte Servir', 'création Servir', 'enregistrement Servir'])
+    expect(r.failed).toEqual([{ mission: { name: 'Encaisser', description: 'PANNE addition' }, error: 'lisible : panne' }])
+    expect(r.created.map((p) => [p.name, p.productId, p.activities[0].painPoints.map((x) => x.text)])).toEqual([['Servir', 'prod', ['Commande mal relue']]])
+    expect(mapsStageResult(r)).toEqual({ stage: 'maps', status: 'error', detail: '1 carte dessinée ; pas de carte pour « Encaisser » : lisible : panne' })
+  })
+
+  it('une mission déjà là est complétée, jamais dupliquée (nom sans casse) ; un nom répété dans le brief ne compte qu’une fois', async () => {
+    const { fake, calls } = io()
+    const drawn = mission('m1', 'Servir un client', [act('a1', 'Noter la commande')])
+    const empty = mission('m2', 'Encaisser')
+    const r = await mapBriefMissions(
+      fake,
+      [
+        { name: 'servir un client', description: 'x', painPoints: [{ activity: 'noter la commande', text: 'Commande mal relue' }] },
+        { name: 'ENCAISSER', description: 'Le client paie.' },
+        { name: 'Encaisser', description: 'doublon' },
+      ],
+      [drawn, empty],
+      'prod',
+    )
+    // Carte existante : pas de nouvelle carte, l'irritant y est placé.
+    expect(calls).toEqual(['enregistrement Servir un client', 'carte Encaisser', 'enregistrement Encaisser'])
+    expect(r.created).toEqual([])
+    expect(r.enriched.map((p) => [p.id, p.activities.length, p.productId])).toEqual([
+      ['m1', 1, undefined],
+      ['m2', 2, 'prod'],
+    ])
+    expect(mapsStageResult(r).detail).toBe('2 missions existantes complétées')
+    expect(withMappedMissions([drawn, empty, mission('m3', 'Autre')], { ...r, created: [mission('m4', 'Nouvelle')] }).map((m) => [m.id, m.activities.length])).toEqual([
+      ['m1', 1],
+      ['m2', 2],
+      ['m3', 0],
+      ['m4', 0],
+    ])
+  })
+
+  it('carte vide : la mission n’est pas créée ; mission déjà cartographiée sans irritant nouveau : laissée telle quelle', async () => {
+    const { fake, calls } = io()
+    const r = await mapBriefMissions(fake, [{ name: 'Vide', description: 'VIDE' }, { name: 'Servir', description: 'x' }], [mission('m1', 'Servir', [act('a1', 'Noter')])], 'prod')
+    expect(calls).toEqual(['carte Vide'])
+    expect(r.failed[0].error).toBe('lisible : la carte proposée par l’IA ne contient aucune activité')
+    expect(r.kept).toEqual(['Servir'])
+    expect(mapsStageResult({ created: [], enriched: [], failed: [], kept: [] })).toEqual({ stage: 'maps', status: 'skipped', detail: 'le brief ne décrit aucune mission' })
+    expect(mapsStageResult({ ...r, failed: [] }).detail).toBe('1 mission déjà cartographiée')
   })
 })
