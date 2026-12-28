@@ -4,6 +4,7 @@ import type { Activity, Actor, ConopsHypothesis, ConopsScenario, Product, Projec
 import { migrateHypotheses, normalizeScenarioKind } from '../../api/client'
 import {
   buildConops,
+  checkLevel,
   conopsChecklist,
   conopsFingerprint,
   conopsScenarioContext,
@@ -809,6 +810,17 @@ describe('rédiger (étape 5)', () => {
       { step: 'eprouver', labels: ['review ?'] },
       { step: 'rediger', labels: ['inconnu ?'] },
     ])
+  })
+
+  // Mode Express (audit « simplifier ») : seules les bonnes pratiques
+  // essentielles retiennent le document.
+  it('prêt à valider dès que l’essentiel est tenu ; recommandé et avancé n’y font pas obstacle', () => {
+    const at = (id: string, ok: boolean) => ({ id, label: id, ok, hint: '', level: checkLevel(id) })
+    expect([checkLevel('problem'), checkLevel('justification'), checkLevel('references'), checkLevel('aiReviewed')]).toEqual(['essential', 'recommended', 'advanced', 'essential'])
+    expect(conopsReadiness([at('problem', true), at('justification', false), at('references', false)])).toEqual({ ready: true, pending: [] })
+    expect(conopsReadiness([at('problem', false), at('justification', false)]).pending).toEqual([{ step: 'cadrer', labels: ['problem'] }])
+    // Chaque bonne pratique de la liste a son niveau.
+    expect(conopsChecklist(product, [mission], buildConops(product, [mission])).every((c) => c.level)).toBe(true)
   })
 })
 

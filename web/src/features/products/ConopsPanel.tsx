@@ -5,6 +5,7 @@ import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
 import {
   buildConops,
+  CHECK_LEVEL_LABEL,
   conopsChecklist,
   conopsFingerprint,
   DECISION_LABEL,
@@ -230,6 +231,12 @@ export function ConopsPanel({
   if (!doc) return <p className="placeholder">Chargement des missions liées…</p>
 
   const done = checks.filter((c) => c.ok).length
+  // Mode Express (audit « simplifier ») : avancement par niveau.
+  const byLevel = (['essential', 'recommended', 'advanced'] as const).map((level) => {
+    const of = checks.filter((c) => (c.level ?? 'essential') === level)
+    return { level, done: of.filter((c) => c.ok).length, total: of.length }
+  })
+  const improvements = checks.filter((c) => !c.ok && c.level === 'recommended').length
   const readiness = conopsReadiness(checks)
 
   function renderBlock(b: ConopsBlock, key: string) {
@@ -566,7 +573,8 @@ export function ConopsPanel({
 
       {readiness.ready ? (
         <p className="conops-ready" role="status">
-          ✓ Prêt à valider : toutes les bonnes pratiques sont tenues. Faites-le valider par l’exploitant (annexe C), puis figez la version.
+          ✓ Prêt à valider : les bonnes pratiques essentielles sont tenues. Faites-le valider par l’exploitant (annexe C), puis figez la version.
+          {improvements > 0 && ` ${improvements === 1 ? 'Une amélioration recommandée reste' : `${improvements} améliorations recommandées restent`} possible${improvements > 1 ? 's' : ''} (liste ci-dessous).`}
         </p>
       ) : (
         <div className="conops-not-ready" role="status">
@@ -592,9 +600,11 @@ export function ConopsPanel({
       <details className="conops-checklist" aria-label="Liste de vérification du CONOPS">
         <summary>
           <h4>
-            Bonnes pratiques : {done}/{checks.length}
+            Bonnes pratiques — {byLevel.map((l, i) => `${i > 0 ? ' · ' : ''}${CHECK_LEVEL_LABEL[l.level]} : ${l.done}/${l.total}`).join('')}
           </h4>
-          <span className="conops-hint">par étape du parcours — cliquer pour le détail</span>
+          <span className="conops-hint">
+            {done}/{checks.length} au total, par étape du parcours — « prêt à valider » ne demande que l’essentiel ; cliquer pour le détail
+          </span>
         </summary>
         <div className="checklist-groups">
           {JOURNEY_STEPS.map((st) => {
@@ -611,7 +621,8 @@ export function ConopsPanel({
                 <ul>
                   {items.map((c) => (
                     <li key={c.id} className={c.ok ? 'ok' : c.after ? 'todo after' : 'todo'}>
-                      <span aria-hidden="true">{c.ok ? '✓' : '○'}</span> {c.label}
+                      <span aria-hidden="true">{c.ok ? '✓' : '○'}</span> {c.label}{' '}
+                      <small className={`check-level check-level-${c.level ?? 'essential'}`}>{CHECK_LEVEL_LABEL[c.level ?? 'essential']}</small>
                       {!c.ok && (
                         <span className="conops-hint"> — {c.after === 'target' ? 'à faire après la Cible (étape 2, Cartographier)' : c.hint}</span>
                       )}

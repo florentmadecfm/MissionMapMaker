@@ -14,6 +14,9 @@ import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
 import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
+import type { QueueItem } from './aiQueue'
+
+const JOURNEY_MODE_KEY = 'mmm-journey-mode'
 import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type CartoMode, type MissionsAdmin, type MissionWorkspace } from './ProductJourney'
 import type { SpecVVItemKind } from './traceability'
 import { EprouverStep } from './EprouverStep'
@@ -28,6 +31,7 @@ import { applyBrief, attachPainPoints } from './conopsBrief'
 import { nb } from './conopsShared'
 import { generateAndMerge } from '../nl-input/generateUpdate'
 import { AiAssistantBar } from './AiAssistantBar'
+import { ExpressJourney } from './ExpressJourney'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 
 const ALERT_STEPS: JourneyStep[] = ['cadrer', 'eprouver', 'rediger']
@@ -131,6 +135,27 @@ export function ProductsScreen({
   // depuis l'onglet Spécifications d'une mission, ProductSpecVVPanel.tsx)
   // — 'strategie' par défaut, le cas d'usage le plus courant.
   const [productTab, setProductTab] = useState<ProductTab>('cadrer')
+  // Mode Express (audit « simplifier ») par défaut : Décrire → Vérifier →
+  // Exporter ; le parcours en 6 étapes est le mode Expert (choix gardé dans
+  // le navigateur). Aller voir une étape depuis l'Express l'ouvre pour la
+  // session, avec un retour à l'Express.
+  const [journeyMode, setJourneyModeState] = useState<'express' | 'expert'>(() => {
+    try {
+      return localStorage.getItem(JOURNEY_MODE_KEY) === 'expert' ? 'expert' : 'express'
+    } catch {
+      return 'express'
+    }
+  })
+  const [expertVisit, setExpertVisit] = useState(false)
+  const setJourneyMode = (mode: 'express' | 'expert') => {
+    setJourneyModeState(mode)
+    setExpertVisit(false)
+    try {
+      localStorage.setItem(JOURNEY_MODE_KEY, mode)
+    } catch {
+      // Stockage indisponible : le choix vaut pour cette page.
+    }
+  }
   // Sous-onglets de l'étape Cadrer : le cadrage du CONOPS (problème,
   // périmètre, hypothèses, risques) et la stratégie produit (vision,
   // différenciateurs, piliers, versions, KPI). La visite guidée montre le
@@ -241,6 +266,11 @@ export function ProductsScreen({
     if (initialTab) setProductTab(initialTab)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTab])
+  // Lien vers un scénario précis (depuis une mission) : l'étape s'ouvre
+  // en mode Expert pour la session.
+  useEffect(() => {
+    if (initialConopsScenarioId) setExpertVisit(true)
+  }, [initialConopsScenarioId])
 
   // Cartographier : la mission éditée (celle choisie, sinon la première du
   // produit) est chargée dans l'espace de travail du shell à l'ouverture
@@ -479,10 +509,9 @@ export function ProductsScreen({
   // document CONOPS assemblé et état d'avancement des étapes du parcours.
   const missionList = linkedStore.list
   const conopsDoc = useMemo(() => (draft && missionList ? buildConops(draft, missionList) : null), [draft, missionList])
-  const stepStatus = useMemo(
-    () => (draft && missionList && conopsDoc ? journeyStatus(conopsChecklist(draft, missionList, conopsDoc)) : null),
-    [draft, missionList, conopsDoc],
-  )
+  const conopsChecks = useMemo(() => (draft && missionList && conopsDoc ? conopsChecklist(draft, missionList, conopsDoc) : []), [draft, missionList, conopsDoc])
+  const stepStatus = useMemo(() => (draft && missionList && conopsDoc ? journeyStatus(conopsChecks) : null), [draft, missionList, conopsDoc, conopsChecks])
+  const express = journeyMode === 'express' && !expertVisit && demoMissionProjects === undefined
 
   // Marque le brouillon "sale" avant de l'appliquer — à utiliser pour
   // toute modification déclenchée par l'utilisateur (ajout/retrait de
@@ -601,6 +630,15 @@ export function ProductsScreen({
     } finally {
       setAutopilot((a) => (a ? { ...a, running: false } : a))
     }
+  }
+
+  // Mode Express : ouvre une étape du parcours (mode Expert, pour la
+  // session), sur l'élément visé s'il y en a un.
+  function goExpert(step: JourneyStep, item?: QueueItem) {
+    if (item?.kind === 'scenario') setLocalScenarioFocus(item.ref)
+    if (item?.kind === 'target') setCartoMissionId(item.ref)
+    setExpertVisit(true)
+    setProductTab(step)
   }
 
   async function rejectTarget(missionId: string) {
@@ -937,6 +975,49 @@ export function ProductsScreen({
         <>
           {draft.name.trim() === '' && <p className="error">Le nom du produit ne peut pas être vide.</p>}
 
+          {/* Mode Express (audit « simplifier ») ; la visite guidée montre
+              toujours le parcours en 6 étapes. */}
+          {express ? (
+            <ExpressJourney
+              key={draft.id}
+              product={draft}
+              missions={missionList}
+              onChange={setDraftDirty}
+              readOnly={demoMissionProjects !== undefined}
+              checks={conopsChecks}
+              autopilot={autopilot}
+              onPrepareAll={() => void prepareAll()}
+              onStartFromBrief={(text) => void startFromBrief(text)}
+              onRejectTarget={rejectTarget}
+              onGoExpert={goExpert}
+              onSwitchToExpert={() => setJourneyMode('expert')}
+              exporter={
+                <ConopsPanel
+                  product={draft}
+                  onChange={setDraftDirty}
+                  missions={missionList}
+                  missionsError={missionsError}
+                  refreshing={linkedStore.loading && missionList !== null}
+                  onGoToStep={(step) => goExpert(step)}
+                  readOnly={demoMissionProjects !== undefined}
+                />
+              }
+            />
+          ) : (
+            <>
+          {demoMissionProjects === undefined && (
+            <div className="express-return">
+              {journeyMode === 'express' ? (
+                <button type="button" className="conops-edit-link" onClick={() => setExpertVisit(false)}>
+                  ← Retour au mode express
+                </button>
+              ) : (
+                <button type="button" className="conops-edit-link" onClick={() => setJourneyMode('express')} title="Décrire → Vérifier → Exporter : l’IA prépare, vous vérifiez">
+                  Mode express (3 écrans)
+                </button>
+              )}
+            </div>
+          )}
           <JourneyNav
             current={productTab}
             onSelect={setProductTab}
@@ -1366,6 +1447,8 @@ export function ProductsScreen({
           )}
 
           <StepFooter step={productTab} onSelect={setProductTab} />
+            </>
+          )}
 
           {/* Pas de bouton "Enregistrer" (demande utilisateur) : toute
               modification d'un champ est enregistrée automatiquement après

@@ -6361,6 +6361,19 @@ button.us-chip.chip-link:hover:not(:disabled) {
 .checklist-repair {
   margin-left: 0.4rem;
 }
+.check-level {
+  font-size: 0.7rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  opacity: 0.75;
+}
+.check-level-essential {
+  color: #b45309;
+}
+.check-level-advanced {
+  color: #64748b;
+}
 .ai-target-banner {
   margin: 0.5rem 0;
   padding: 0.6rem 0.8rem;
@@ -6370,6 +6383,43 @@ button.us-chip.chip-link:hover:not(:disabled) {
 }
 .ai-target-banner p {
   margin: 0 0 0.3rem;
+}
+/* Mode Express (audit « simplifier ») : Décrire → Vérifier → Exporter. */
+.express-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.4rem 0 0.8rem;
+}
+.express-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.express-step > .btn-primary,
+.express-missions > .ai-action {
+  align-self: flex-start;
+}
+.express-missions ul,
+.express-missing {
+  margin: 0.3rem 0 0.5rem;
+  padding-left: 1.1rem;
+}
+.express-missions li,
+.express-missing li {
+  margin-bottom: 0.25rem;
+}
+.express-missions li .conops-edit-link,
+.express-missing li .conops-edit-link {
+  margin-left: 0.5rem;
+}
+.express-count {
+  font-weight: 600;
+}
+.express-return {
+  display: flex;
+  justify-content: flex-end;
 }
 /* Lot G4 — barre de l'IA du parcours : tout préparer, file « À valider ». */
 .ai-brief {

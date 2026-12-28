@@ -80,8 +80,18 @@ export async function seedTourSeen(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('mmm-welcome-tour-seen', '1'))
 }
 
+// Mode Express par défaut (audit « simplifier ») : les tests du parcours
+// en 6 étapes l'ouvrent en mode Expert — sauf choix déjà fait par le test
+// (un test du mode Express pose « express » avant d'appeler gotoHome).
+export async function seedExpertMode(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('mmm-journey-mode')) localStorage.setItem('mmm-journey-mode', 'expert')
+  })
+}
+
 export async function gotoHome(page: Page): Promise<void> {
   await seedTourSeen(page)
+  await seedExpertMode(page)
   await page.goto('/')
   await page.waitForSelector('.project-list button, .new-project input', { timeout: 10000 })
 }

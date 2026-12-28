@@ -772,3 +772,35 @@ outil `read_brief`, 14e paire de prompts `conopsBrief`) :
   hypothèse déjà présente n'est pas dupliquée ; champs et hypothèses
   arrivent « à valider » (« hypothesis:<id> », modifiée = faite sienne,
   rejetée = supprimée).
+
+**Mode Express et simplification** (`ExpressJourney.tsx`) :
+
+- **Express par défaut** : trois écrans — *Décrire* (le brief, les
+  missions du produit, « Tout préparer par l'IA », l'avancement),
+  *Vérifier* (ce qui manque encore pour valider, avec « Régler — étape n » ;
+  la file « À valider » ; objections et remarques), *Exporter* (le
+  document : Word, PDF, relecture, validation). Ouverture sur « Vérifier »
+  pour un produit qui a déjà des missions.
+- **Mode Expert** : le parcours en 6 étapes, à un clic (« Mode expert
+  (6 étapes) », choix gardé dans le navigateur, `mmm-journey-mode`). Aller
+  voir une étape depuis l'Express l'ouvre pour la session, avec « ← Retour
+  au mode express ». La visite guidée et un lien vers un scénario précis
+  ouvrent le mode Expert. L'étape 6 (SSS, User Stories, tests, Robot
+  Framework) n'est que dans le mode Expert : hors du chemin du CONOPS.
+- **Bonnes pratiques en trois niveaux** (`checkLevel`) : *essentiel* (le
+  problème, la Cible et son périmètre, les rôles, des fiches de scénario
+  complètes, la revue tranchée, aucune hypothèse tombée, des mesures
+  d'efficacité, les propositions de l'IA et les commentaires relus, l'avis
+  des relecteurs), *recommandé*, *avancé* (SSS, références, modes, chiffres
+  de l'Actuel, mesures rattachées, longueur, systèmes voisins). « Prêt à
+  valider » ne demande que l'essentiel ; les autres restent affichés comme
+  améliorations (étiquette par contrôle, avancement par niveau).
+- **Paramètres** : les 28 textes de prompts et de skills sous un seul
+  onglet « Avancé ».
+- Arbitrage : un CONOPS peut être validé sans les sections recommandées
+  (justification, soutien, impacts, analyse…) — « Combler les manques »
+  les rédige en un clic ; l'exemple 112 n'attend plus que l'avis des
+  relecteurs.
+- e2e : les tests du parcours ouvrent le mode Expert (`seedExpertMode`,
+  sans écraser un choix posé par le test) ; `express-mode.spec.ts` couvre
+  l'Express.

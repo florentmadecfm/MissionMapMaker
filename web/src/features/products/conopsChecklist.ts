@@ -19,7 +19,22 @@ export interface ConopsCheck {
   // Lot B : ne peut se régler qu'une fois la Cible d'une mission créée —
   // affiché « à faire après la Cible » plutôt que comme un simple manque.
   after?: 'target'
+  // Mode Express (audit « simplifier ») : 30 bonnes pratiques en trois
+  // niveaux. « Prêt à valider » ne demande que les essentielles.
+  level?: CheckLevel
 }
+
+export type CheckLevel = 'essential' | 'recommended' | 'advanced'
+
+export const CHECK_LEVEL_LABEL: Record<CheckLevel, string> = { essential: 'Essentiel', recommended: 'Recommandé', advanced: 'Avancé' }
+
+// Essentiel : ce sans quoi l'exploitant ne peut pas valider en confiance —
+// le problème, la Cible et son périmètre, qui fait quoi, des scénarios
+// complets et éprouvés, des mesures d'efficacité, et tout ce que l'IA a
+// proposé relu. Avancé : l'ingénierie (SSS), la finition du document.
+const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'scenarioDetails', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'comments', 'reviewApproved', 'validation'])
+const ADVANCED = new Set(['needs', 'references', 'modes', 'figures', 'moeMeasured', 'length', 'systems'])
+export const checkLevel = (id: string): CheckLevel => (ESSENTIAL.has(id) ? 'essential' : ADVANCED.has(id) ? 'advanced' : 'recommended')
 
 // Bonnes pratiques qui portent sur la Cible des missions.
 const NEEDS_TARGET = new Set(['scope', 'coverage', 'moeMeasured'])
@@ -243,8 +258,9 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe C — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
-  if (targets.length > 0) return checks
-  return checks.map((check) => {
+  const leveled = checks.map((check) => ({ ...check, level: checkLevel(check.id) }))
+  if (targets.length > 0) return leveled
+  return leveled.map((check) => {
     if (check.id === 'missions' && missions.length > 0)
       return { ...check, hint: 'Créez la Cible d’une mission : étape 2, Cartographier, ou directement depuis Scénariser.' }
     return NEEDS_TARGET.has(check.id) && !check.ok ? { ...check, after: 'target' } : check

@@ -113,10 +113,14 @@ export interface Readiness {
   pending: { step: JourneyStep; labels: string[] }[]
 }
 
+// Mode Express : seules les bonnes pratiques essentielles retiennent le
+// document (un contrôle sans niveau compte comme essentiel) ; les autres
+// sont des améliorations.
 export function conopsReadiness(checks: ConopsCheck[]): Readiness {
+  const blocking = checks.filter((c) => (c.level ?? 'essential') === 'essential')
   const pending = JOURNEY_STEPS.map((s) => ({
     step: s.id,
-    labels: checks.filter((c) => !c.ok && c.id !== 'validation' && (CHECK_STEP[c.id] ?? 'rediger') === s.id).map((c) => c.label),
+    labels: blocking.filter((c) => !c.ok && c.id !== 'validation' && (CHECK_STEP[c.id] ?? 'rediger') === s.id).map((c) => c.label),
   })).filter((p) => p.labels.length > 0)
   return { ready: pending.length === 0, pending }
 }

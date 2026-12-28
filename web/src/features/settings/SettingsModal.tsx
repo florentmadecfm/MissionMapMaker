@@ -50,10 +50,14 @@ const IMAGE_PROVIDER_DEFAULT_BASE_URL: Partial<Record<Provider, string>> = {
   mistral: 'https://api.mistral.ai/v1/conversations',
 }
 
-type SettingsTab = 'connexion' | 'prompts' | 'skills'
+// Audit « simplifier » : les 28 textes de prompts et de skills sont des
+// réglages avancés — un seul onglet, les valeurs par défaut suffisent.
+type SettingsTab = 'connexion' | 'avance'
+type AdvancedTab = 'prompts' | 'skills'
 
 export function SettingsModal({ onClose, onSettingsChange }: Props) {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('connexion')
+  const [advancedTab, setAdvancedTab] = useState<AdvancedTab>('prompts')
   const [settings, setSettings] = useState<Settings | null>(null)
   const [provider, setProvider] = useState<Provider>('anthropic')
   const [apiKey, setApiKey] = useState('')
@@ -224,24 +228,29 @@ export function SettingsModal({ onClose, onSettingsChange }: Props) {
           </button>
           <button
             type="button"
-            className={settingsTab === 'prompts' ? 'active' : ''}
-            onClick={() => setSettingsTab('prompts')}
+            className={settingsTab === 'avance' ? 'active' : ''}
+            onClick={() => setSettingsTab('avance')}
           >
-            Prompts
-          </button>
-          <button
-            type="button"
-            className={settingsTab === 'skills' ? 'active' : ''}
-            onClick={() => setSettingsTab('skills')}
-          >
-            Skills
+            Avancé
           </button>
         </nav>
 
-        {settingsTab === 'prompts' ? (
-          <PromptsPanel />
-        ) : settingsTab === 'skills' ? (
-          <SkillsPanel />
+        {settingsTab === 'avance' ? (
+          <div className="settings-advanced">
+            <p className="conops-hint">
+              Réglages avancés : la façon dont l’IA travaille, tâche par tâche. Les textes par défaut conviennent dans la plupart des cas ;
+              « Réinitialiser » y revient.
+            </p>
+            <div className="journey-subnav" role="tablist" aria-label="Réglages avancés">
+              <button type="button" role="tab" aria-selected={advancedTab === 'prompts'} className={advancedTab === 'prompts' ? 'active' : ''} onClick={() => setAdvancedTab('prompts')}>
+                Prompts (contexte et objectif)
+              </button>
+              <button type="button" role="tab" aria-selected={advancedTab === 'skills'} className={advancedTab === 'skills' ? 'active' : ''} onClick={() => setAdvancedTab('skills')}>
+                Skills (méthode)
+              </button>
+            </div>
+            {advancedTab === 'prompts' ? <PromptsPanel /> : <SkillsPanel />}
+          </div>
         ) : loading ? (
           <p>Chargement…</p>
         ) : (
