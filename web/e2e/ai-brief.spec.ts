@@ -93,3 +93,30 @@ test('partir d’un brief : cadrage, mission cartographiée avec ses irritants, 
     await apiDeleteProduct(product.id)
   }
 })
+
+// Passe « code mort et tests » : l'import du brief lit vraiment le PDF
+// (couche texte via pdf.js, nl-input/pdfText.ts) et ajoute un fichier
+// texte à la suite de ce qui est déjà saisi.
+test('importer un brief : texte d’un PDF puis d’un fichier Markdown, à la suite', async ({ page, browser }) => {
+  const product = await apiCreateProduct(uniqueName('e2e-produit-brief-pdf'))
+  const printer = await browser.newPage()
+  await printer.setContent('<h1>Compte rendu</h1><p>Les commandes se perdent entre la salle et la cuisine.</p>')
+  const pdf = await printer.pdf({ format: 'A4' })
+  await printer.close()
+  try {
+    await gotoHome(page)
+    await openProduct(page, { id: product.id })
+    const bar = page.locator('.ai-bar')
+    await bar.getByRole('button', { name: '✨ Partir d’un brief' }).click()
+    const brief = bar.getByLabel('Brief', { exact: true })
+    const file = bar.locator('.ai-brief-file input[type=file]')
+    await file.setInputFiles({ name: 'atelier.pdf', mimeType: 'application/pdf', buffer: pdf })
+    await expect(brief).toHaveValue(/Les commandes se perdent entre la salle et la cuisine\./, { timeout: 30000 })
+    await expect(brief).toHaveValue(/Compte rendu/)
+    await file.setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('- Le gérant veut un QR code par table.') })
+    await expect(brief).toHaveValue(/cuisine\.\n\n- Le gérant veut un QR code par table\.$/)
+    await expect(bar.getByRole('button', { name: '✨ Préparer le CONOPS' })).toBeEnabled()
+  } finally {
+    await apiDeleteProduct(product.id)
+  }
+})

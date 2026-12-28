@@ -64,7 +64,7 @@ export const DECISION_LABEL: Record<ConopsDecisionShare, string> = {
 export const DECISIONS: ConopsDecisionShare[] = ['human', 'system', 'shared']
 export const KINDS: ConopsScenarioKind[] = ['nominal', 'load', 'exception', 'failure', 'maintenance']
 
-export interface ScenarioStepView {
+interface ScenarioStepView {
   activityId?: string
   activityName?: string
   actor: string
@@ -129,7 +129,7 @@ export function stepActionText(step: ConopsScenarioStep, mission: Project | unde
 }
 
 // document : les étapes posées sur une activité hors produit sont retirées.
-export function decisionPointText(dp: ConopsScenario['decisionPoint']): string {
+function decisionPointText(dp: ConopsScenario['decisionPoint']): string {
   const who = dp?.who?.trim()
   if (!who) return ''
   const when = dp?.when?.trim()
@@ -226,7 +226,7 @@ export function suggestedModes(scenarios: ConopsScenario[], existing: ConopsMode
 // Chemin principal de la Cible : les activités dans l'ordre des phases,
 // sans celles qu'on n'atteint QUE par une alternative conditionnelle
 // (elles relèvent d'un scénario dégradé, pas du nominal).
-export function mainPath(target: ProjectVariant): Activity[] {
+function mainPath(target: ProjectVariant): Activity[] {
   const incoming = new Map<string, { conditional: number; plain: number }>()
   for (const i of target.interactions) {
     const c = incoming.get(i.toActivityId) ?? { conditional: 0, plain: 0 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import type { Provider, Settings } from '../../api/types'
 import { PromptsPanel } from './PromptsPanel'
@@ -82,6 +82,13 @@ export function SettingsModal({ onClose, onSettingsChange }: Props) {
   const [imageError, setImageError] = useState<string | null>(null)
   const [imageInfo, setImageInfo] = useState<string | null>(null)
 
+  // Chargement une seule fois au montage de la modale (pas à chaque fois
+  // que le parent recrée onSettingsChange) : le rappel le plus récent est
+  // lu dans une référence, l'effet n'en dépend pas.
+  const onSettingsChangeRef = useRef(onSettingsChange)
+  useEffect(() => {
+    onSettingsChangeRef.current = onSettingsChange
+  }, [onSettingsChange])
   useEffect(() => {
     api
       .getSettings()
@@ -89,13 +96,10 @@ export function SettingsModal({ onClose, onSettingsChange }: Props) {
         setSettings(s)
         if (s.provider) setProvider(s.provider)
         if (s.imageGenerationProvider) setImageProvider(s.imageGenerationProvider)
-        onSettingsChange?.(s.configured)
+        onSettingsChangeRef.current?.(s.configured)
       })
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false))
-    // Chargement une seule fois au montage de la modale (pas à chaque
-    // fois que le parent recrée onSettingsChange) : tableau de
-    // dépendances volontairement vide.
   }, [])
 
   function handleProviderChange(next: Provider) {

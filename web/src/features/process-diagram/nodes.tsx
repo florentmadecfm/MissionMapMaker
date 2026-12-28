@@ -74,7 +74,7 @@ const HANDLE_OFFSETS = Array.from({ length: HANDLES_PER_SIDE }, (_, i) => `${((i
 // hauteur/largeur du diagramme. Non interactif (pointer-events: none,
 // voir .lane-grid, process-diagram.css) — un simple repère visuel, jamais
 // cliquable/glissable comme VisibilityLineNode ci-dessous.
-export function LaneGridNode({ data }: NodeProps) {
+function LaneGridNode({ data }: NodeProps) {
   const width = data.width as number
   const height = data.height as number
   const phaseLines = data.phaseLines as number[]
@@ -91,7 +91,7 @@ export function LaneGridNode({ data }: NodeProps) {
   )
 }
 
-export function PhaseHeaderNode({ data }: NodeProps) {
+function PhaseHeaderNode({ data }: NodeProps) {
   // La largeur vient de computeLayout (data.width) : une phase qui a
   // besoin de plusieurs sous-colonnes (plusieurs activités concurrentes
   // d'un même acteur, ou une réservation manuelle via le bouton "+"
@@ -141,7 +141,7 @@ export function PhaseHeaderNode({ data }: NodeProps) {
   )
 }
 
-export function ActorHeaderNode({ data }: NodeProps) {
+function ActorHeaderNode({ data }: NodeProps) {
   // La hauteur vient de computeLayout (data.height) : un acteur qui a
   // besoin de plusieurs sous-lignes (une activité positionnée sur
   // Activity.subRow > 0, ou une réservation manuelle via le bouton "+"
@@ -172,7 +172,7 @@ export function ActorHeaderNode({ data }: NodeProps) {
 // (en dessous) — service blueprint, ADR-064. Un simple trait pointillé
 // pleine largeur avec une étiquette, sans interaction : positionné par
 // computeLayout uniquement quand les deux groupes sont non vides.
-export function VisibilityLineNode({ data }: NodeProps) {
+function VisibilityLineNode({ data }: NodeProps) {
   return (
     <div className="visibility-line" style={{ width: data.width as number }}>
       <span className="visibility-line-label">Ligne de visibilité</span>
@@ -206,7 +206,7 @@ function satisfactionY(score: number): number {
 // sans score renseigné sont simplement absentes du tracé (le trait relie
 // les points existants, sans casser la courbe sur un simple "non
 // renseigné" — voir PhaseMetricEntry, layout.ts).
-export function SatisfactionRowNode({ data }: NodeProps) {
+function SatisfactionRowNode({ data }: NodeProps) {
   const width = data.width as number
   const phases = data.phases as PhaseMetricEntry[]
   const scored = phases.filter((p) => p.satisfactionScore > 0)
@@ -251,7 +251,7 @@ export function SatisfactionRowNode({ data }: NodeProps) {
 // ReactFlow (onNodeClick, voir ProcessDiagram.tsx), pas ici : ce
 // composant reste un simple rendu, cohérent avec les autres nœuds
 // d'en-tête (aucun n'a son propre gestionnaire de clic).
-export function AddPhaseNode({ data }: NodeProps) {
+function AddPhaseNode({ data }: NodeProps) {
   return (
     <div className="lane-node add-lane-button" style={{ width: ADD_LANE_WIDTH - 8, height: (data.height as number) - 8 }}>
       + Phase
@@ -264,7 +264,7 @@ export function AddPhaseNode({ data }: NodeProps) {
 // computeLayout). Positionné après la dernière phase plutôt que dans
 // une phase existante — l'utilisateur choisit la phase ensuite via
 // glisser-déposer ou l'onglet Édition, comme pour toute activité.
-export function AddActivityNode({ data }: NodeProps) {
+function AddActivityNode({ data }: NodeProps) {
   return (
     <div className="lane-node add-lane-button" style={{ width: ADD_LANE_WIDTH - 8, height: (data.height as number) - 8 }}>
       + Activité
@@ -279,7 +279,7 @@ const DECISION_ICONS: Record<ConopsDecisionShare, { Icon: typeof User; title: st
   shared: { Icon: Handshake, title: 'le système propose, une personne valide' },
 }
 
-export function ActivityNode({ data }: NodeProps) {
+function ActivityNode({ data }: NodeProps) {
   const storyCount = data.storyCount as number
   const specCount = data.specCount as number
   const gherkinStoryCount = (data.gherkinStoryCount as number | undefined) ?? 0
@@ -458,7 +458,7 @@ export function ActivityNode({ data }: NodeProps) {
 // mais sans acteur associé : couleur d'alerte (voir .activity-card-warning,
 // ADR-053) plutôt qu'une couleur d'acteur, pour signaler d'un coup d'œil
 // que cette ligne est différente des lignes d'acteur au-dessus (ADR-054).
-export function PainPointRowLabelNode({ data }: NodeProps) {
+function PainPointRowLabelNode({ data }: NodeProps) {
   return (
     <div className="lane-node pain-point-row-label" style={{ height: (data.height as number) - 8 }}>
       <TriangleAlert size={14} aria-hidden="true" /> Points de friction
@@ -474,7 +474,7 @@ export function PainPointRowLabelNode({ data }: NodeProps) {
 // niveau de ReactFlow, onNodeClick, via l'attribut data-activity-id —
 // même patron que les boutons "+" des en-têtes, distingués du reste du
 // nœud via event.target).
-export function PainPointCellNode({ data }: NodeProps) {
+function PainPointCellNode({ data }: NodeProps) {
   const entries = data.entries as PainPointRowEntry[]
   return (
     <div className="pain-point-cell" style={{ width: (data.width as number) - 8 }}>

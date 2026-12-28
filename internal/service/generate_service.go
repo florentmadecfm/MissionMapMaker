@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -720,3 +721,12 @@ var errTooManyUserStories = &validationError{fmt.Sprintf("trop de User Stories �
 type validationError struct{ msg string }
 
 func (e *validationError) Error() string { return e.msg }
+
+// IsValidation dit si l'erreur vient d'une demande invalide (texte vide,
+// rien à traiter, trop long…) plutôt que du fournisseur : l'API répond
+// alors 400, pas 502 — passe « code mort et couverture » (constaté au
+// lot F3 : une demande invalide passait pour une panne du fournisseur).
+func IsValidation(err error) bool {
+	var v *validationError
+	return errors.As(err, &v)
+}

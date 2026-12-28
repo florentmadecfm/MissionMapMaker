@@ -19,7 +19,7 @@ export interface MissionMapImage {
 }
 export const mapKey = (missionId: string, variant: 'current' | 'target') => `${missionId}:${variant}`
 // Parcours d'un scénario opérationnel sur la carte Cible de sa mission.
-export const scenarioMapKey = (scenarioId: string) => `scenario:${scenarioId}`
+const scenarioMapKey = (scenarioId: string) => `scenario:${scenarioId}`
 
 // Largeur utile d'une page A4 portrait (marges de 2,54 cm) en pixels à 96 ppp.
 const PAGE_WIDTH_PX = 600

@@ -344,7 +344,7 @@ export interface ProjectVersion {
 // donné apparaît (voir ActorSummary) — couleur/description propres à
 // cette mission, un même nom d'acteur pouvant être décrit différemment
 // d'une mission à l'autre.
-export interface ActorProjectRef {
+interface ActorProjectRef {
   projectId: string
   projectName: string
   actorId: string
@@ -499,7 +499,7 @@ export interface ConopsComment {
 
 export type ReviewRole = 'exploitant' | 'moa' | 'moe'
 export type ReviewDecision = 'pending' | 'approved' | 'changes'
-export type ReviewStatus = 'draft' | 'in_review' | 'validated'
+type ReviewStatus = 'draft' | 'in_review' | 'validated'
 
 export interface ConopsReviewer {
   role: ReviewRole
@@ -585,7 +585,7 @@ export interface ConopsSnapshot {
 // exception, panne (mode dégradé), maintenance. Les anciennes valeurs
 // degraded/exceptional sont relues en exception (client.ts).
 export type ConopsScenarioKind = 'nominal' | 'load' | 'exception' | 'failure' | 'maintenance'
-export type ConopsScenarioStatus = 'retained' | 'discarded'
+type ConopsScenarioStatus = 'retained' | 'discarded'
 
 export interface ConopsDecisionPoint {
   who?: string
@@ -835,25 +835,25 @@ export interface DraftKpiSuggestion {
   pillar?: string
 }
 
-export interface DraftActor {
+interface DraftActor {
   name: string
   description?: string
 }
 
-export interface DraftPhase {
+interface DraftPhase {
   name: string
   order: number
   icon?: string
 }
 
-export interface DraftActivity {
+interface DraftActivity {
   name: string
   actorName: string
   phaseName: string
   description?: string
 }
 
-export interface DraftInteraction {
+interface DraftInteraction {
   fromActivityName: string
   fromActorName: string
   toActivityName: string
@@ -980,7 +980,7 @@ export interface PromptSettingsResponse extends PromptSettings {
 // phase) plutôt que d'en créer une nouvelle — utilisé quand le texte envoyé
 // au LLM contenait le processus déjà existant en contexte (mise à jour
 // incrémentale, voir mergeDraft.ts).
-export interface DraftActivityChange {
+interface DraftActivityChange {
   activityName: string
   actorName: string
   newName?: string
@@ -1022,7 +1022,7 @@ export interface SpecRef {
   text: string
 }
 
-export interface DraftTestStep {
+interface DraftTestStep {
   action: string
   expectedResult: string
 }
@@ -1046,7 +1046,7 @@ export interface UserStorySpecRef {
   activities: ActivityRef[]
 }
 
-export interface DraftGherkinScenario {
+interface DraftGherkinScenario {
   title: string
   edgeCase: boolean
   given: string[]

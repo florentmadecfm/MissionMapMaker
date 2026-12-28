@@ -18,7 +18,7 @@ export const SUBCOLUMN_WIDTH = 300
 // — et son en-tête — s'étendre d'un multiple de SUBLANE_HEIGHT, symétrique
 // de SUBCOLUMN_WIDTH mais sur l'axe vertical.
 export const SUBLANE_HEIGHT = 160
-export const CARD_MARGIN = 16
+const CARD_MARGIN = 16
 // Largeur fixe (voir .activity-card en CSS) et hauteur approximative d'une
 // carte d'activité, utilisées uniquement pour estimer un point central par
 // carte (repère du dégradé des flèches, cf. LayoutEdge.gradient) : la
@@ -46,7 +46,7 @@ export const MAX_OFFSET_Y = SUBLANE_HEIGHT - CARD_HEIGHT_ESTIMATE - CARD_MARGIN
 // (overflow-y, voir process-diagram.css) au-delà — même compromis que
 // CARD_HEIGHT_ESTIMATE ailleurs dans ce fichier, simplicité du calcul de
 // disposition plutôt qu'une hauteur dynamique par cellule.
-export const PAIN_POINT_ROW_HEIGHT = 160
+const PAIN_POINT_ROW_HEIGHT = 160
 
 // Hauteur (en pixels internes du canevas) réservée au nœud de la ligne de
 // visibilité (VisibilityLineNode, service blueprint, ADR-064) — le trait
@@ -54,7 +54,7 @@ export const PAIN_POINT_ROW_HEIGHT = 160
 // qu'il tombe exactement sur la frontière entre le dernier acteur
 // front-stage et le premier back-stage plutôt que de déborder sur l'un
 // des deux.
-export const VISIBILITY_LINE_HEIGHT = 20
+const VISIBILITY_LINE_HEIGHT = 20
 
 // Hauteur (en pixels internes du canevas) du nœud combinant durée et
 // courbe de satisfaction par phase (SatisfactionRowNode, ADR-065) —
@@ -62,7 +62,7 @@ export const VISIBILITY_LINE_HEIGHT = 20
 // plutôt que de décaler tout le reste du diagramme vers le bas : aucun
 // autre calcul de position (acteurs, activités, ligne de visibilité...)
 // n'a donc besoin d'en tenir compte.
-export const SATISFACTION_ROW_HEIGHT = 92
+const SATISFACTION_ROW_HEIGHT = 92
 // Zone interne du nœud ci-dessus réservée au tracé de la courbe elle-même
 // (au-dessus de la ligne de texte "durée") : SatisfactionRowNode mappe un
 // score de 1 (bas) à 5 (haut) sur cette hauteur.

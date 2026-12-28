@@ -44,7 +44,7 @@ import type {
 // Si quelqu'un d'autre (un autre onglet, une autre personne) a enregistré
 // entre-temps, le serveur refuse (409) au lieu d'écraser en silence — voir
 // internal/api/concurrency.go.
-export const CLIENT_ID = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Math.random())
+const CLIENT_ID = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Math.random())
 
 // Enregistrement refusé : `current` est la version enregistrée par
 // l'autre, pour choisir entre la recharger et garder la sienne.

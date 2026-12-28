@@ -11,7 +11,7 @@ import type { JourneyStep } from './journey'
 // n'a encore relu — champs du document, Cibles, scénarios — plutôt que de
 // les chercher dans six étapes. Valider, aller voir, ou rejeter.
 
-export type QueueKind = 'field' | 'target' | 'scenario' | 'hypothesis'
+type QueueKind = 'field' | 'target' | 'scenario' | 'hypothesis'
 
 export interface QueueItem {
   key: string

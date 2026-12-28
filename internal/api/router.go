@@ -1044,6 +1044,8 @@ func writeError(w http.ResponseWriter, status int, err error) {
 // fournisseur ; toute autre erreur d'appel -> 502 (échec en amont).
 func writeGenerateError(w http.ResponseWriter, err error) {
 	switch {
+	case service.IsValidation(err):
+		writeError(w, http.StatusBadRequest, err)
 	case errors.Is(err, llm.ErrNotConfigured):
 		writeError(w, http.StatusServiceUnavailable, err)
 	case errors.Is(err, llm.ErrRateLimited):

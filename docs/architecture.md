@@ -818,3 +818,76 @@ outil `read_brief`, 14e paire de prompts `conopsBrief`) :
 - Prêt dès que la mission est racontée et deux autres réponses données ;
   le compte rendu (question, réponse ; questions vides omises) passe par
   le même chemin que le brief (G3) — rien de nouveau côté serveur.
+
+### Passe « code mort et tests » (après G5)
+
+Objectif : plus de code mort, et chaque fonction vérifiée par un test qui
+passe — unitaire quand la logique est pure, e2e quand elle dépend du
+navigateur.
+
+**Code mort** (détecté par `knip`, côté web) :
+
+- Retirés car jamais appelés : `selectProduct` (helpers e2e),
+  `pickVariantCollections`, `VARIANT_COLLECTIONS` et `VariantCollections`
+  (`activeVariant.ts`), `SpecVVFocus` (`traceability.ts`).
+- 70 exports utilisés seulement dans leur propre module ne sont plus
+  exportés (types `Draft*` de `api/types.ts`, aides de `conops*.ts`,
+  `pdfLayout.ts`, `layout.ts`, `client.ts`…). L'interface publique de
+  chaque module se lit désormais d'un coup d'œil.
+- `knip` ne signale plus que `public/tesseract/*`, chargés à l'exécution
+  par leur URL (`pdfText.ts`, OCR des PDF scannés) : gardés.
+- `SettingsModal` : le dernier avertissement de lint (dépendance d'effet)
+  est levé (`onSettingsChangeRef`) ; le lint ne signale plus rien.
+
+**Correction trouvée en route** : une demande invalide adressée à une
+route de génération répondait 502, comme une panne du fournisseur.
+`service.IsValidation` la distingue : 400 avec le message
+(`writeGenerateError`).
+
+**Tests ajoutés** :
+
+- Go :
+  - les 12 méthodes de génération des deux clients (Mistral et Anthropic)
+    sont testées contre un faux fournisseur HTTP. Chaque test vérifie
+    l'outil demandé, le prompt système, le contexte transmis, la lecture et
+    la normalisation de la réponse. Sont aussi couverts : réponse
+    illisible, outil non appelé, limite de débit (`ErrRateLimited`), clé
+    refusée ;
+  - la génération d'image Mistral (agent puis téléchargement, nouvelles
+    tentatives, erreurs, URL des fichiers) ;
+  - les routes des Paramètres (connexion texte et image enregistrée,
+    appliquée aussitôt, jamais renvoyée en clair, puis retirée), la
+    résolution d'un point de friction, le portrait et le sketch, les
+    prompts (chacune des 14 paires servie et personnalisable — garde-fou
+    contre l'oubli de câblage constaté au lot G3), les listes, suppressions
+    et versions de mission ;
+  - `config`, `domain.Validate` et les magasins (`storage`).
+  - Plus aucune fonction Go à 0 %. Couverture mesurée sur tous les
+    paquets : 86 % (`llm` : 22 → 88 %, `api` : 62 → 76 %).
+- Web (vitest) :
+  - fusion d'une ébauche de carte, mise en page du texte d'un PDF,
+    différences entre versions d'une mission, variante active, rendu des
+    flèches du diagramme ;
+  - résolution d'un point de friction (les 5 changements de la Cible, SSS
+    et test créés) ;
+  - texte envoyé à la génération d'une carte (contexte puis demande,
+    troncatures), retrait d'une version dans les missions, contexte de
+    vision.
+  - Fonctions couvertes : 78 → 82 %.
+- e2e :
+  - `ai-fullstack.spec.ts` : « Partir d'un brief » à travers le vrai
+    serveur, branché sur le faux fournisseur (`fakeLlm.ts`). Les 7 outils
+    du parcours sont appelés dans l'ordre (brief, carte, Cible, scénarios,
+    revue, champs, relecture) et leurs propositions sont enregistrées, « à
+    valider » ;
+  - import d'un brief : texte d'un vrai PDF (pdf.js), puis d'un fichier
+    Markdown ajouté à la suite ;
+  - Paramètres › Avancé : prompts et skills des 14 tâches, textes par
+    défaut servis.
+- Arbitrages :
+  - ce qui dépend du navigateur reste vérifié par l'e2e plutôt que par
+    des tests unitaires à coups de simulations : client HTTP, lecture et
+    OCR des PDF, export PNG, hooks d'enregistrement automatique, Word et
+    Excel ;
+  - l'e2e des Paramètres consulte sans enregistrer : la configuration du
+    serveur est partagée par toute la suite e2e.

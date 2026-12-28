@@ -39,7 +39,7 @@ export function draftableFields(doc: ConopsDocument): DraftableField[] {
 const valueOf = (c: ProductConops, f: DraftableField) =>
   f.list ? ((c[f.key as ConopsListField] ?? []) as string[]).filter((x) => x.trim()).join('\n') : ((c[f.key as ConopsTextField] as string | undefined) ?? '').trim()
 
-export const isEmptyField = (c: ProductConops, f: DraftableField) => valueOf(c, f) === ''
+const isEmptyField = (c: ProductConops, f: DraftableField) => valueOf(c, f) === ''
 
 // Champs vides : ce que « Combler les manques » fait rédiger.
 export const missingFields = (doc: ConopsDocument, c: ProductConops) => draftableFields(doc).filter((f) => isEmptyField(c, f))
@@ -47,7 +47,7 @@ export const missingFields = (doc: ConopsDocument, c: ProductConops) => draftabl
 // Champs derrière chaque bonne pratique qu'un premier jet peut régler
 // (« Réparer (IA) »). Les autres se règlent dans leur étape (scénarios,
 // revue, SSS…) ou par une personne (validation).
-export const CHECK_FIELDS: Record<string, string[]> = {
+const CHECK_FIELDS: Record<string, string[]> = {
   problem: ['problem'],
   justification: ['changeReasons', 'changePriorities'],
   exclusions: ['exclusions'],

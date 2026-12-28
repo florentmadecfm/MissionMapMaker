@@ -8,10 +8,6 @@ import type { Project, ProjectVariant } from '../../api/types'
 // la même mission, jamais une entrée à part dans le panneau de gauche.
 export type ActiveVariant = 'current' | 'target'
 
-const VARIANT_COLLECTIONS = ['actors', 'phases', 'activities', 'interactions'] as const
-
-type VariantCollections = Pick<Project, (typeof VARIANT_COLLECTIONS)[number]>
-
 // Projette le projet réel vers l'objet Project "de travail" que
 // consomment tous les onglets d'édition (Édition, Diagramme, Vue par
 // acteur, Générer) — inchangés : ils continuent à lire/écrire
@@ -79,12 +75,4 @@ export function createTargetFromCurrent(project: Project): Project {
 // celle-ci comprise, garde une copie horodatée de l'état précédent).
 export function removeTargetFromProject(project: Project): Project {
   return { ...project, target: undefined }
-}
-
-export function pickVariantCollections(project: VariantCollections): VariantCollections {
-  const result = {} as VariantCollections
-  for (const key of VARIANT_COLLECTIONS) {
-    ;(result as Record<string, unknown>)[key] = project[key]
-  }
-  return result
 }

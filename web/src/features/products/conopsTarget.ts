@@ -7,7 +7,7 @@ import { OUT_OF_PRODUCT, versionLabel } from './productVersions'
 // propose ; elle reste marquée (« target:<mission> ») jusqu'à ce qu'on la
 // valide, après l'avoir relue sur la carte (comparaison Actuel → Cible).
 
-export const AI_TARGET = (missionId: string) => `target:${missionId}`
+const AI_TARGET = (missionId: string) => `target:${missionId}`
 
 const norm = (s: string) => s.trim().toLocaleLowerCase('fr').replace(/\s+/g, ' ')
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`

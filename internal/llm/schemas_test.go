@@ -183,3 +183,20 @@ func TestReadBriefToolSpec_RequiresMissionNameAndDescription(t *testing.T) {
 		t.Fatalf("normalizeDraftBrief(nil) = %+v", d)
 	}
 }
+
+// Passe « code mort et couverture » : une réponse partielle du modèle ne
+// laisse jamais de liste nil (le frontend les parcourt sans garde).
+func TestNormalize_ProcessAndTestScenariosNeverNil(t *testing.T) {
+	var d DraftProcess
+	d.normalize()
+	if d.Actors == nil || d.Phases == nil || d.Activities == nil || d.Interactions == nil {
+		t.Fatalf("DraftProcess normalisé = %+v", d)
+	}
+	if got := normalizeTestScenarios(nil); got == nil {
+		t.Fatal("normalizeTestScenarios(nil) = nil")
+	}
+	got := normalizeTestScenarios([]DraftTestScenario{{Title: "x"}})
+	if got[0].Steps == nil || got[0].AcceptanceCriteria == nil {
+		t.Fatalf("scénario normalisé = %+v", got[0])
+	}
+}

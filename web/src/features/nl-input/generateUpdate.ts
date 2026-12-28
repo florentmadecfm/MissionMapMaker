@@ -18,7 +18,7 @@ const MAX_CONTEXT_LENGTH = 12000
 // pour un projet encore sans acteur/phase/activité : la génération se
 // comporte alors exactement comme une génération initiale (onglet
 // Générer sur un projet vide), sans bloc de contexte superflu.
-export function buildProjectContext(project: Project): string {
+function buildProjectContext(project: Project): string {
   if (project.actors.length === 0 && project.phases.length === 0 && project.activities.length === 0) {
     return ''
   }

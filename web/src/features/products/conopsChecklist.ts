@@ -49,11 +49,11 @@ const words = (s: string | undefined) => (s ?? '').split(/\s+/).filter((w) => /[
 // Au moins une phrase complète (sujet, verbe, complément ≈ 6 mots) : un
 // mot-clé ne décrit rien. 8 mots refusaient « Le client attend 10 minutes
 // pour commander. », un énoncé de problème correct.
-export const MIN_SENTENCE_WORDS = 6
+const MIN_SENTENCE_WORDS = 6
 export const isSentence = (s: string | undefined) => words(s) >= MIN_SENTENCE_WORDS
 // Critère vérifiable : un seuil chiffré, ou un quantificateur absolu
 // (« aucun appel bloqué », « chaque commande », « jamais »).
-export const isMeasurable = (s: string | undefined) =>
+const isMeasurable = (s: string | undefined) =>
   /\d/.test(s ?? '') || /(^|[^\p{L}])(aucune?|zéro|tou(te)?s|chaque|jamais)(?=[^\p{L}]|$)/iu.test(s ?? '')
 // Valeur de KPI chiffrée (« 25 », « 4,5 », « 30 % », « 3/5 »).
 const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
@@ -61,7 +61,7 @@ const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
 
 // Nombre de pages estimé du document exporté (≈ 300 mots par page) :
 // « 15 à 30 pages lues valent mieux que 150 ignorées ».
-export function estimatePages(doc: ConopsDocument, conops: ProductConops): number {
+function estimatePages(doc: ConopsDocument, conops: ProductConops): number {
   let words = 0
   const count = (s: string) => (words += s.split(/\s+/).filter(Boolean).length)
   for (const section of doc.sections) {

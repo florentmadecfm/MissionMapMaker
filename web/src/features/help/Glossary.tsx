@@ -9,7 +9,7 @@ export function GlossaryProvider({ open, children }: { open: (term?: string) => 
   return <GlossaryContext.Provider value={open}>{children}</GlossaryContext.Provider>
 }
 
-export const useOpenGlossary = () => useContext(GlossaryContext)
+const useOpenGlossary = () => useContext(GlossaryContext)
 
 // Terme du vocabulaire CONOPS dans un texte : souligné en pointillé, sa
 // définition au survol ; un clic ouvre le glossaire sur lui. `name` quand

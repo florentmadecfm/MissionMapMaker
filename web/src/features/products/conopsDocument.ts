@@ -74,7 +74,7 @@ export interface ConopsDocument {
   sections: ConopsSection[]
 }
 
-export const CONOPS_LEVEL =
+const CONOPS_LEVEL =
   "OpsCon au sens de l'ISO/IEC/IEEE 29148 : comment ce produit sera utilisé, vu par ses utilisateurs, dans les missions qu'il sert — et non le ConOps de l'organisation. Un socle commun, puis la variante de chaque mission."
 
 const SATISFACTION = ['', 'très insatisfait', 'insatisfait', 'neutre', 'satisfait', 'très satisfait']
@@ -365,7 +365,7 @@ export function actorRows(product: Product, missions: Project[]): ActorRow[] {
 
 // Acteur de l'opération qui n'utilise pas le produit : toutes ses
 // activités sont hors produit (l'appelant, les moyens de secours…).
-export const operationOnly = (r: ActorRow) => r.total > 0 && r.outOfProduct === r.total
+const operationOnly = (r: ActorRow) => r.total > 0 && r.outOfProduct === r.total
 
 function actorsSection(product: Product, missions: Project[], document = false): ConopsSection {
   const all = actorRows(product, missions)

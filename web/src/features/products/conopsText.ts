@@ -9,7 +9,7 @@ import { newCommentId } from './conopsReview'
 // document par l'IA. Cartes et tableaux de bord de relecture (circuit,
 // versions figées) n'y figurent pas : ce sont des notes de travail.
 
-export function blockLines(b: ConopsBlock, c: ProductConops): string[] {
+function blockLines(b: ConopsBlock, c: ProductConops): string[] {
   switch (b.kind) {
     case 'heading':
       return [`## ${b.text}`]
@@ -123,7 +123,7 @@ export function conopsProofreadContext(product: Product, missions: Project[]): C
 
 export const AI_REVIEWER = 'Relecteur IA'
 
-export const REMARK_CATEGORY_LABEL: Record<RemarkCategory, string> = {
+const REMARK_CATEGORY_LABEL: Record<RemarkCategory, string> = {
   clarity: 'Clarté',
   jargon: 'Jargon',
   consistency: 'Cohérence',

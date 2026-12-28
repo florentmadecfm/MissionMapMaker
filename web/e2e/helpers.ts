@@ -76,14 +76,14 @@ export async function apiDeleteProduct(id: string): Promise<void> {
 // clic sur la vraie liste de missions (piège déjà rencontré pendant le
 // développement de ce projet — voir ADR sur la visite guidée). À
 // appeler avant page.goto.
-export async function seedTourSeen(page: Page): Promise<void> {
+async function seedTourSeen(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('mmm-welcome-tour-seen', '1'))
 }
 
 // Mode Express par défaut (audit « simplifier ») : les tests du parcours
 // en 6 étapes l'ouvrent en mode Expert — sauf choix déjà fait par le test
 // (un test du mode Express pose « express » avant d'appeler gotoHome).
-export async function seedExpertMode(page: Page): Promise<void> {
+async function seedExpertMode(page: Page): Promise<void> {
   await page.addInitScript(() => {
     if (!localStorage.getItem('mmm-journey-mode')) localStorage.setItem('mmm-journey-mode', 'expert')
   })
@@ -123,15 +123,6 @@ export function nameInput(page: Page, section: 'Personas' | 'Phases' | 'Activit�
     .last()
     .locator('input:not([class]):not([type])')
     .first()
-}
-
-// Choisit un produit dans le menu burger de l'en-tête de l'écran Produits
-// (« Changer de produit »), par nom exact ou par id.
-export async function selectProduct(page: Page, product: { name?: string; id?: string }): Promise<void> {
-  await page.locator('.products-menu-trigger').click()
-  const list = page.locator('.products-menu-list')
-  if (product.id) await list.locator(`button[data-product-id="${product.id}"]`).click()
-  else await list.getByRole('button', { name: product.name, exact: true }).click()
 }
 
 // Ouvre le parcours d'un produit depuis la barre latérale (en-tête du
