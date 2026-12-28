@@ -485,3 +485,21 @@ func (c *mistralClient) DraftConopsFields(ctx context.Context, draftContext Cono
 	}
 	return normalizeConopsFields(result.Fields), nil
 }
+
+func (c *mistralClient) ProposeTarget(ctx context.Context, targetContext TargetProposalContext, systemPrompt string) (*DraftTarget, error) {
+	input, err := json.Marshal(targetContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation de la mission : %w", err)
+	}
+
+	spec := proposeTargetToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result DraftTarget
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeDraftTarget(&result), nil
+}

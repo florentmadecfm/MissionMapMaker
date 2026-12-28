@@ -7,6 +7,7 @@ import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
 import { discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
 import { openChallenges } from './conopsChallenges'
+import { pendingProposals } from './conopsTarget'
 
 // --- Liste de vérification (bonnes pratiques) ---
 
@@ -230,7 +231,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     {
       id: 'aiReviewed',
       label: 'Aucune proposition de l’IA en attente de relecture',
-      ok: (c.aiPending ?? []).length === 0,
+      ok: pendingProposals(c, missions).length === 0,
       hint: 'Chaque texte marqué ✨ se relit : le modifier ou « Valider » le fait sien.',
     },
     {

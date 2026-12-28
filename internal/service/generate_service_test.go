@@ -61,6 +61,10 @@ func (stubGenerator) DraftConopsFields(ctx context.Context, draftContext llm.Con
 	return nil, nil
 }
 
+func (stubGenerator) ProposeTarget(ctx context.Context, targetContext llm.TargetProposalContext, systemPrompt string) (*llm.DraftTarget, error) {
+	return nil, nil
+}
+
 func TestGenerate_RejectsTextTooLong(t *testing.T) {
 	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
 	_, err := s.Generate(context.Background(), strings.Repeat("a", maxTextLength+1))
@@ -169,6 +173,7 @@ type recordingGenerator struct {
 	lastUserStorySpecs         []llm.UserStorySpecRef
 	remarks                    []llm.DraftConopsRemark
 	fields                     []llm.DraftConopsField
+	target                     *llm.DraftTarget
 }
 
 func (g *recordingGenerator) GenerateProcess(ctx context.Context, text, systemPrompt string) (*llm.DraftProcess, error) {
@@ -228,6 +233,11 @@ func (g *recordingGenerator) ProofreadConops(ctx context.Context, proofreadConte
 func (g *recordingGenerator) DraftConopsFields(ctx context.Context, draftContext llm.ConopsDraftContext, systemPrompt string) ([]llm.DraftConopsField, error) {
 	g.systemPrompt = systemPrompt
 	return g.fields, nil
+}
+
+func (g *recordingGenerator) ProposeTarget(ctx context.Context, targetContext llm.TargetProposalContext, systemPrompt string) (*llm.DraftTarget, error) {
+	g.systemPrompt = systemPrompt
+	return g.target, nil
 }
 
 // Le système envoyé au LLM doit être le prompt (contexte/objectif) suivi du
@@ -517,5 +527,44 @@ func TestDraftConopsFields_KeepsOnlyAskedNonEmptyFields(t *testing.T) {
 	}
 	if !s.Prompts().ConopsDraft.Customized || s.Prompts().ConopsProofread.Customized {
 		t.Fatal("seule la 12e paire doit être personnalisée")
+	}
+}
+
+// Lot G2 : Cible proposée — refusée sans Actuel ; activités, échanges et
+// acteurs incomplets écartés ; 13e paire transmise.
+func TestProposeTarget_RejectsEmptyMission(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
+	if _, err := s.ProposeTarget(context.Background(), llm.TargetProposalContext{ProductName: "P"}); err != errEmptyTargetContext {
+		t.Fatalf("expected errEmptyTargetContext, got %v", err)
+	}
+}
+
+func TestProposeTarget_DropsIncompleteItems(t *testing.T) {
+	g := &recordingGenerator{target: &llm.DraftTarget{
+		Activities: []llm.DraftTargetActivity{
+			{Name: "Décrocher", Actor: "Opérateur", Phase: "Décroché", From: "a1", Version: "V1"},
+			{Name: "Sans phase", Actor: "Opérateur"},
+		},
+		Interactions: []llm.DraftTargetInteraction{{From: "Décrocher", To: "Qualifier"}, {From: "Décrocher"}},
+		NewActors:    []llm.TargetActor{{Name: "Service de localisation", Kind: "system"}, {Name: " "}},
+		Summary:      "  L'opérateur ne transfère plus.  ",
+	}}
+	s := NewGenerateService(g, llm.ProviderMistral, "m", "")
+	s.SetPrompts(PromptOverrides{ConopsTarget: "CIBLE", ConopsTargetContext: "CONTEXTE CIBLE"})
+	draft, err := s.ProposeTarget(context.Background(), llm.TargetProposalContext{
+		ProductName: "P",
+		Mission:     llm.TargetMission{Name: "M", Activities: []llm.TargetCurrentActivity{{Ref: "a1", Name: "Décrocher", Actor: "Opérateur", Phase: "Décroché"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(draft.Activities) != 1 || len(draft.Interactions) != 1 || len(draft.NewActors) != 1 || draft.Summary != "L'opérateur ne transfère plus." {
+		t.Fatalf("draft = %+v", draft)
+	}
+	if !strings.Contains(g.systemPrompt, "CONTEXTE CIBLE") || !strings.Contains(g.systemPrompt, "CIBLE") {
+		t.Fatalf("system prompt = %q", g.systemPrompt)
+	}
+	if !s.Prompts().ConopsTarget.Customized || s.Prompts().ConopsDraft.Customized {
+		t.Fatal("seule la 13e paire doit être personnalisée")
 	}
 }

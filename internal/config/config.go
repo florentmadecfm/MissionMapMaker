@@ -89,6 +89,9 @@ type PromptSettings struct {
 	// ConopsDraft* : 12e paire — premier jet des champs rédigés (lot G1).
 	ConopsDraft        string `json:"conopsDraft,omitempty"`
 	ConopsDraftContext string `json:"conopsDraftContext,omitempty"`
+	// ConopsTarget* : 13e paire — Cible d'une mission proposée (lot G2).
+	ConopsTarget        string `json:"conopsTarget,omitempty"`
+	ConopsTargetContext string `json:"conopsTargetContext,omitempty"`
 }
 
 type Config struct {

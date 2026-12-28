@@ -59,6 +59,9 @@ type Generator interface {
 	// DraftConopsFields rédige un premier jet des champs du CONOPS encore
 	// vides ou trop sommaires (lot G1), à partir du document existant.
 	DraftConopsFields(ctx context.Context, draftContext ConopsDraftContext, systemPrompt string) ([]DraftConopsField, error)
+	// ProposeTarget propose la Cible d'une mission (la mission avec le
+	// produit) à partir de son état Actuel et du cadrage (lot G2).
+	ProposeTarget(ctx context.Context, targetContext TargetProposalContext, systemPrompt string) (*DraftTarget, error)
 }
 
 // Provider identifie un fournisseur LLM supporté. Ajouter un fournisseur

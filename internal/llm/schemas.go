@@ -436,3 +436,41 @@ func draftConopsFieldsToolSpec() ToolSpec {
 		Required: []string{"fields"},
 	}
 }
+
+func proposeTargetToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	activity := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"name": stringProp, "actor": stringProp, "phase": stringProp,
+			"from": stringProp, "version": stringProp, "description": stringProp,
+		},
+		"required": []string{"name", "actor", "phase"},
+	}
+	interaction := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"from": stringProp, "fromActor": stringProp, "to": stringProp, "toActor": stringProp,
+			"information": stringProp, "condition": stringProp,
+		},
+		"required": []string{"from", "to"},
+	}
+	actor := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"name": stringProp, "kind": map[string]any{"type": "string", "enum": []string{"person", "system"}}, "about": stringProp,
+		},
+		"required": []string{"name"},
+	}
+	return ToolSpec{
+		Name:        "propose_target",
+		Description: "Enregistre la Cible proposée pour la mission.",
+		Properties: map[string]any{
+			"activities":   map[string]any{"type": "array", "items": activity},
+			"interactions": map[string]any{"type": "array", "items": interaction},
+			"newActors":    map[string]any{"type": "array", "items": actor},
+			"summary":      stringProp,
+		},
+		Required: []string{"activities", "interactions"},
+	}
+}

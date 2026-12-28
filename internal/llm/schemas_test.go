@@ -149,3 +149,20 @@ func TestDraftConopsFieldsToolSpec_RequiresKey(t *testing.T) {
 		t.Fatal("normalizeConopsFields(nil) doit renvoyer une liste vide")
 	}
 }
+
+// Lot G2 : Cible proposée — nom, acteur et phase exigés pour une activité ;
+// une réponse vide n'a jamais de liste nil.
+func TestProposeTargetToolSpec_RequiresActivityAnchors(t *testing.T) {
+	spec := proposeTargetToolSpec()
+	if spec.Name != "propose_target" || strings.Join(spec.Required, ",") != "activities,interactions" {
+		t.Fatalf("spec = %+v", spec)
+	}
+	items := spec.Properties["activities"].(map[string]any)["items"].(map[string]any)
+	if strings.Join(items["required"].([]string), ",") != "name,actor,phase" {
+		t.Fatalf("required = %v", items["required"])
+	}
+	d := normalizeDraftTarget(nil)
+	if d.Activities == nil || d.Interactions == nil || d.NewActors == nil {
+		t.Fatalf("normalizeDraftTarget(nil) = %+v", d)
+	}
+}

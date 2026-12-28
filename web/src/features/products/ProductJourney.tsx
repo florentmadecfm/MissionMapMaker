@@ -1,3 +1,4 @@
+import { TargetPrerequisite } from './TargetPrerequisite'
 import { useState, type ReactNode } from 'react'
 import type { Product, Project } from '../../api/types'
 import type { OpenProductItem } from './traceability'
@@ -202,6 +203,7 @@ export function CartographierStep({
   workspace,
   admin,
   onCreateMission,
+  proposeTarget,
 }: {
   product: Product
   // Missions complètes (lecture : carte, tableau, résumé) ; null au chargement.
@@ -220,6 +222,8 @@ export function CartographierStep({
   // « + Nouvelle mission » : crée une mission (son diagramme) rattachée au
   // produit — absent pendant la visite guidée.
   onCreateMission?: (name: string) => Promise<void>
+  // Lot G2 : Cible proposée par l'IA (absent pendant la visite guidée).
+  proposeTarget?: (missionId: string) => Promise<void>
 }) {
   const mission = missions?.find((m) => m.id === selectedId) ?? null
   // Panneau « Missions du produit » (demande utilisateur : la création et
@@ -291,6 +295,13 @@ export function CartographierStep({
               ))}
             </div>
           </div>
+          {proposeTarget && mission && !mission.target && (
+            <TargetPrerequisite
+              missions={[mission]}
+              why="La Cible décrit la mission avec le produit : ce que chacun fera autrement, ce qui disparaît, ce qui apparaît."
+              proposeTarget={proposeTarget}
+            />
+          )}
           {workspace === undefined ? (
             mission ? (
               <MissionMapView key={mission.id} product={product} mission={mission} doc={doc} />

@@ -596,6 +596,94 @@ type DraftConopsField struct {
 	Items []string `json:"items,omitempty"`
 }
 
+// TargetProposalContext : ce que l'IA reçoit pour proposer la Cible d'une
+// mission (lot G2) — le cadrage du produit, ses versions, et la mission
+// dans son état Actuel (activités avec leur ref et leurs irritants).
+type TargetProposalContext struct {
+	ProductName     string        `json:"productName"`
+	Problem         string        `json:"problem,omitempty"`
+	Vision          string        `json:"vision,omitempty"`
+	Differentiators []string      `json:"differentiators,omitempty"`
+	Exclusions      string        `json:"exclusions,omitempty"`
+	Limitations     string        `json:"limitations,omitempty"`
+	Versions        []string      `json:"versions"`
+	Mission         TargetMission `json:"mission"`
+}
+
+type TargetMission struct {
+	Name         string                  `json:"name"`
+	Actors       []TargetActor           `json:"actors"`
+	Phases       []string                `json:"phases"`
+	Activities   []TargetCurrentActivity `json:"activities"`
+	Interactions []TargetInteraction     `json:"interactions,omitempty"`
+}
+
+type TargetActor struct {
+	Name  string `json:"name"`
+	Kind  string `json:"kind,omitempty"`
+	About string `json:"about,omitempty"`
+}
+
+type TargetCurrentActivity struct {
+	Ref        string   `json:"ref"`
+	Name       string   `json:"name"`
+	Actor      string   `json:"actor"`
+	Phase      string   `json:"phase"`
+	PainPoints []string `json:"painPoints,omitempty"`
+}
+
+type TargetInteraction struct {
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Information string `json:"information,omitempty"`
+	Condition   string `json:"condition,omitempty"`
+}
+
+// DraftTarget : la Cible proposée. Une activité reprend (From = ref) ou
+// transforme une activité de l'Actuel, ou est nouvelle (From vide) ; une
+// activité de l'Actuel absente est retirée. Version : nom d'une version
+// du produit, ou « hors produit ».
+type DraftTarget struct {
+	Activities   []DraftTargetActivity    `json:"activities"`
+	Interactions []DraftTargetInteraction `json:"interactions"`
+	NewActors    []TargetActor            `json:"newActors,omitempty"`
+	Summary      string                   `json:"summary,omitempty"`
+}
+
+type DraftTargetActivity struct {
+	Name        string `json:"name"`
+	Actor       string `json:"actor"`
+	Phase       string `json:"phase"`
+	From        string `json:"from,omitempty"`
+	Version     string `json:"version,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+type DraftTargetInteraction struct {
+	From        string `json:"from"`
+	FromActor   string `json:"fromActor,omitempty"`
+	To          string `json:"to"`
+	ToActor     string `json:"toActor,omitempty"`
+	Information string `json:"information,omitempty"`
+	Condition   string `json:"condition,omitempty"`
+}
+
+func normalizeDraftTarget(d *DraftTarget) *DraftTarget {
+	if d == nil {
+		d = &DraftTarget{}
+	}
+	if d.Activities == nil {
+		d.Activities = []DraftTargetActivity{}
+	}
+	if d.Interactions == nil {
+		d.Interactions = []DraftTargetInteraction{}
+	}
+	if d.NewActors == nil {
+		d.NewActors = []TargetActor{}
+	}
+	return d
+}
+
 func normalizeConopsFields(list []DraftConopsField) []DraftConopsField {
 	if list == nil {
 		return []DraftConopsField{}

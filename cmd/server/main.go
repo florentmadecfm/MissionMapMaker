@@ -82,6 +82,8 @@ func setupGenerateService() *service.GenerateService {
 		ConopsProofreadContext:    cfg.Prompts.ConopsProofreadContext,
 		ConopsDraft:               cfg.Prompts.ConopsDraft,
 		ConopsDraftContext:        cfg.Prompts.ConopsDraftContext,
+		ConopsTarget:              cfg.Prompts.ConopsTarget,
+		ConopsTargetContext:       cfg.Prompts.ConopsTargetContext,
 	})
 	return gs
 }

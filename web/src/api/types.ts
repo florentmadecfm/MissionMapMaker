@@ -691,6 +691,31 @@ export interface DraftConopsField {
   items?: string[]
 }
 
+// Lot G2 : Cible d'une mission proposée par l'IA (llm.TargetProposalContext).
+export interface TargetProposalContext {
+  productName: string
+  problem?: string
+  vision?: string
+  differentiators?: string[]
+  exclusions?: string
+  limitations?: string
+  versions: string[]
+  mission: {
+    name: string
+    actors: { name: string; kind?: string; about?: string }[]
+    phases: string[]
+    activities: { ref: string; name: string; actor: string; phase: string; painPoints?: string[] }[]
+    interactions?: { from: string; to: string; information?: string; condition?: string }[]
+  }
+}
+
+export interface DraftTarget {
+  activities: { name: string; actor: string; phase: string; from?: string; version?: string; description?: string }[]
+  interactions: { from: string; fromActor?: string; to: string; toActor?: string; information?: string; condition?: string }[]
+  newActors?: { name: string; kind?: string; about?: string }[]
+  summary?: string
+}
+
 export type RemarkCategory = 'clarity' | 'jargon' | 'consistency' | 'vague' | 'missing'
 
 export interface DraftConopsRemark {
@@ -890,6 +915,9 @@ export interface PromptSettings {
   // conopsDraft : 12e paire — premier jet des champs rédigés (lot G1).
   conopsDraft: string
   conopsDraftContext: string
+  // conopsTarget : 13e paire — Cible d'une mission proposée (lot G2).
+  conopsTarget: string
+  conopsTargetContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -918,6 +946,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     conopsProofreadContext: boolean
     conopsDraft: boolean
     conopsDraftContext: boolean
+    conopsTarget: boolean
+    conopsTargetContext: boolean
   }
   defaults: PromptSettings
 }

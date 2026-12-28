@@ -55,6 +55,12 @@ const SKILL_FIELDS: PromptFieldDef[] = [
       'Propose un premier jet des champs vides ou trop sommaires (« Combler les manques », « Réparer ») à partir du document, sans inventer de chiffre (« [à chiffrer] ») ni de référence ; chaque proposition reste marquée jusqu’à sa relecture.',
   },
   {
+    key: 'conopsTarget',
+    title: 'Proposer la Cible d’une mission (CONOPS)',
+    description:
+      'À partir de l’Actuel, des irritants et du cadrage : activités gardées, transformées, retirées ou nouvelles, version du produit qui prend en charge chacune (ou « hors produit »), enchaînement de bout en bout.',
+  },
+  {
     key: 'testScenario',
     title: 'Construire les scénarios de test',
     description:

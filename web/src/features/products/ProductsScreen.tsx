@@ -22,6 +22,7 @@ import { CadragePanel } from './CadragePanel'
 import { clearVersionFromProject, versionUsage } from './productVersions'
 import { loadMissions } from './versionMissions'
 import { useLinkedMissions } from './useLinkedMissions'
+import { acceptTarget, isTargetPending, markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 
 const ALERT_STEPS: JourneyStep[] = ['cadrer', 'eprouver', 'rediger']
@@ -489,6 +490,29 @@ export function ProductsScreen({
     setDraft(next)
   }
 
+  // Lot G2 : la Cible d'une mission proposée par l'IA — enregistrée sur la
+  // mission, marquée « à relire » sur le produit (avec les versions qu'elle
+  // introduit) jusqu'à ce qu'on la valide. Une mission qui a déjà sa Cible
+  // n'est jamais écrasée.
+  const [targetSummaries, setTargetSummaries] = useState<Record<string, string>>({})
+  async function proposeTarget(missionId: string) {
+    const base = draftRef.current
+    const mission = missionList?.find((m) => m.id === missionId)
+    if (!base || !mission) return
+    if (mission.target) throw new Error(`« ${mission.name} » a déjà sa Cible.`)
+    const proposal = await api.proposeTarget(targetProposalContext(base, mission))
+    const { target, newVersions } = targetFromProposal(base, mission, proposal)
+    if (target.activities.length === 0) throw new Error('L’IA n’a proposé aucune activité : complétez l’état Actuel de la mission, puis réessayez.')
+    await writeMission(missionId, (p) => (p.target ? p : { ...p, target }))
+    const latest = draftRef.current ?? base
+    setDraftDirty({
+      ...latest,
+      versions: [...latest.versions, ...newVersions.filter((v) => !latest.versions.some((x) => x.id === v.id))],
+      conops: markTargetPending(latest.conops, missionId),
+    })
+    if (proposal.summary?.trim()) setTargetSummaries((prev) => ({ ...prev, [missionId]: proposal.summary!.trim() }))
+  }
+
   async function handleDelete(id: string, name: string) {
     if (!window.confirm(`Supprimer définitivement le produit « ${name} » ? Cette action est irréversible.`)) return
     try {
@@ -861,6 +885,30 @@ export function ProductsScreen({
             </p>
           )}
           {missionsError && <p className="error">Missions liées illisibles : {missionsError}</p>}
+          {/* Lot G2 : Cible proposée par l'IA, à relire puis valider. */}
+          {(missionList ?? [])
+            .filter((m) => m.target && isTargetPending(draft.conops, m.id))
+            .map((m) => (
+              <div key={m.id} className="ai-target-banner" role="status" data-ai-target={m.id}>
+                <p>
+                  ✨ <strong>La Cible de « {m.name} » a été proposée par l’IA</strong> — relisez-la sur la carte (étape 2, Cartographier : état actuel / avec le
+                  produit), modifiez ce qui ne convient pas, puis validez-la.
+                </p>
+                {targetSummaries[m.id] && <p className="conops-hint">{targetSummaries[m.id]}</p>}
+                <div className="ai-target-actions">
+                  {productTab !== 'cartographier' && (
+                    <button type="button" className="conops-edit-link" onClick={() => setProductTab('cartographier')}>
+                      Voir la carte
+                    </button>
+                  )}
+                  {demoMissionProjects === undefined && (
+                    <button type="button" className="btn-primary" onClick={() => setDraftDirty({ ...draft, conops: acceptTarget(draft.conops, m.id) })}>
+                      Valider la Cible
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
 
           {productTab === 'cartographier' && (
             <CartographierStep
@@ -890,6 +938,7 @@ export function ProductsScreen({
               }
               admin={missionsAdmin}
               onCreateMission={demoMissionProjects ? undefined : handleCreateMission}
+              proposeTarget={demoMissionProjects ? undefined : proposeTarget}
             />
           )}
 
@@ -904,6 +953,7 @@ export function ProductsScreen({
                   focusScenarioId={localScenarioFocus ?? initialConopsScenarioId}
                   onGoToCartographier={() => setProductTab('cartographier')}
                   createTarget={missionWorkspace?.createTarget}
+                  proposeTarget={demoMissionProjects ? undefined : proposeTarget}
                 />
               ) : (
                 <p className="placeholder">Chargement des missions liées…</p>
@@ -922,6 +972,7 @@ export function ProductsScreen({
                 setProductTab('scenariser')
               }}
               createTarget={missionWorkspace?.createTarget}
+              proposeTarget={demoMissionProjects ? undefined : proposeTarget}
               onGoToStep={setProductTab}
             />
           )}

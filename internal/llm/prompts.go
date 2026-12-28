@@ -319,3 +319,25 @@ Règles :
 - omets un champ si le document ne permet rien d'utile, plutôt que d'écrire une généralité.
 
 Rédige tout en français. Réponds uniquement en appelant l'outil draft_conops_fields.`
+
+// DefaultConopsTargetContextPrompt/DefaultConopsTargetPrompt : 13e paire
+// personnalisable — Cible d'une mission proposée par l'IA (lot G2 : la
+// Cible se faisait en copiant l'Actuel puis en le modifiant activité par
+// activité, la partie la plus manuelle du parcours).
+const DefaultConopsTargetContextPrompt = `Contexte : une équipe rédige le concept d'opérations (CONOPS) d'un produit. Une mission est décrite dans son état actuel (Actuel) : acteurs, phases, activités avec leurs irritants, échanges. Le produit est cadré : problème à résoudre, vision, différenciateurs, exclusions, limitations, versions prévues.
+
+Objectif : proposer la Cible de la mission — la façon dont elle se déroulera avec le produit, de bout en bout — pour que l'équipe la relise sur la carte et la compare à l'Actuel. La Cible dit ce que chacun fera autrement, ce qui disparaît, ce qui apparaît, et quelle version du produit prend en charge chaque activité.`
+
+const DefaultConopsTargetPrompt = `Tu proposes la Cible de la mission fournie en entrée (mission : acteurs, phases, activités de l'Actuel avec leur ref et leurs irritants, échanges ; produit : problème, vision, différenciateurs, exclusions, limitations, versions).
+
+Méthode :
+- garde les acteurs et les phases de l'Actuel, avec leurs noms EXACTS ; n'ajoute un acteur (newActors) que si le produit introduit un rôle ou un système nouveau — kind « system » pour un système ;
+- pour chaque activité de l'Actuel : la garder (même nom, from = sa ref), la transformer quand le produit change la façon de faire (nouveau nom, from = sa ref), ou la retirer quand le produit la rend inutile (une ressaisie, un transfert, une demande orale) en ne la reprenant pas ;
+- ajoute les activités nouvelles que le produit permet (from vide) ;
+- version : pour chaque activité, le nom EXACT d'une version du produit qui la prend en charge, ou « hors produit » pour ce que le produit ne fait pas (gestes des usagers, intervention sur le terrain, décisions qui restent humaines hors de l'outil). Sans version fournie, utilise « V1 » pour l'essentiel et « V2 » pour ce qui peut attendre ;
+- chaque irritant de l'Actuel est traité par la Cible ou reste assumé : dis-le dans summary ;
+- interactions : l'enchaînement de bout en bout, comme dans l'Actuel, en nommant les activités de la Cible (from/to = noms, fromActor/toActor = acteurs) ; une condition pour une alternative ou un mode dégradé (ex. « localisation en panne ») ;
+- respecte les exclusions et les limitations ; reste au niveau de ce que les personnes font et décident, sans détail technique (ni écran, ni technologie) ;
+- summary : 2 à 3 phrases sur ce qui change pour chacun.
+
+Rédige tout en français. Réponds uniquement en appelant l'outil propose_target.`

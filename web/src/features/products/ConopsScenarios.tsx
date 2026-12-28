@@ -49,6 +49,7 @@ interface Props {
   // Crée la Cible d'une mission sur place (copie de son Actuel) — lot B :
   // l'étape propose de le faire plutôt que de renvoyer ailleurs.
   createTarget?: (missionId: string) => Promise<void>
+  proposeTarget?: (missionId: string) => Promise<void>
 }
 
 const DECISIONS = Object.keys(DECISION_LABEL) as ConopsDecisionShare[]
@@ -78,6 +79,7 @@ export function ConopsScenarios({
   missionId,
   onGoToCartographier,
   createTarget,
+  proposeTarget,
 }: Props) {
   const [openId, setOpenId] = useState<string | null>(focusScenarioId ?? null)
   const [panel, setPanel] = useState<Panel>(null)
@@ -199,6 +201,7 @@ export function ConopsScenarios({
           setConsultOpen={setConsultOpen}
           onShowOnMap={onShowOnMap}
           createTarget={readOnly ? undefined : createTarget}
+          proposeTarget={readOnly ? undefined : proposeTarget}
           onGoToCartographier={onGoToCartographier}
           updateScenario={updateScenario}
           updateStep={updateStep}
@@ -281,6 +284,7 @@ export function ConopsScenarios({
           missions={missions}
           why="Les scénarios se déroulent sur la carte Cible d’une mission (avec le produit), et aucune mission n’en a encore. Vous pouvez déjà écrire un scénario : ses étapes se relieront aux activités de la Cible."
           createTarget={readOnly ? undefined : createTarget}
+          proposeTarget={readOnly ? undefined : proposeTarget}
           onGoToCartographier={onGoToCartographier}
         />
       )}
@@ -523,6 +527,7 @@ function ScenarioPage({
   setConsultOpen,
   onShowOnMap,
   createTarget,
+  proposeTarget,
   onGoToCartographier,
   updateScenario,
   updateStep,
@@ -545,6 +550,7 @@ function ScenarioPage({
   setConsultOpen: (open: boolean) => void
   onShowOnMap?: (missionId: string, scenarioId: string) => void
   createTarget?: (missionId: string) => Promise<void>
+  proposeTarget?: (missionId: string) => Promise<void>
   onGoToCartographier?: () => void
   updateScenario: (id: string, patch: Partial<ConopsScenario>) => void
   updateStep: (sc: ConopsScenario, stepId: string, patch: Partial<ConopsScenarioStep>) => void
@@ -639,6 +645,7 @@ function ScenarioPage({
           missions={[mission]}
           why={`Ce scénario n’est pas encore relié à une carte : la mission « ${mission.name} » n’a pas de Cible. Ses étapes se relieront à ses activités une fois la Cible créée.`}
           createTarget={createTarget}
+          proposeTarget={proposeTarget}
           onGoToCartographier={onGoToCartographier}
         />
       )}

@@ -42,6 +42,11 @@ const PROMPT_FIELDS: PromptFieldDef[] = [
     description: 'Situe la rédaction d’un premier jet des champs vides du document, à partir de ce qu’il établit déjà.',
   },
   {
+    key: 'conopsTargetContext',
+    title: 'Cible d’une mission (CONOPS) — contexte & objectif',
+    description: 'Situe la proposition de la Cible d’une mission : comment elle se déroulera avec le produit.',
+  },
+  {
     key: 'testScenarioContext',
     title: 'Scénarios de test — contexte & objectif',
     description: 'Situe la tâche de rédaction des scénarios de test V&V.',

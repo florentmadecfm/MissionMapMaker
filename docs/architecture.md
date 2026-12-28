@@ -707,3 +707,26 @@ prompts `conopsDraft` / `conopsDraftContext`) :
   aucune.
 - Jamais rédigés par l'IA : la validation (Validé par / Le) et les
   anciennes hypothèses en texte libre.
+
+**G2 — Cible proposée par l'IA** (`conopsTarget.ts`, `POST /api/propose-target`,
+outil `propose_target`, 13e paire de prompts `conopsTarget`) :
+
+- « ✨ Proposer la Cible de « … » (IA) » dans Cartographier (mission sans
+  Cible), Scénariser et Éprouver (à côté de « Créer la Cible », la copie de
+  l'Actuel). L'IA reçoit l'Actuel (activités avec leur `ref` et leurs
+  irritants, échanges), le cadrage (problème, vision, différenciateurs,
+  exclusions, limitations) et les versions ; elle garde, transforme
+  (`from` = ref), retire ou ajoute des activités, donne à chacune sa
+  version ou « hors produit », et l'enchaînement.
+- `targetFromProposal` : une activité reprise garde son identifiant (liens
+  KPI, traçabilité, comparaison Actuel → Cible), ses irritants seulement si
+  elle est inchangée ; « V1 » se rapproche de « V1 — … » ; une version
+  inconnue est créée sur le produit ; un acteur nouveau (`kind` système)
+  est ajouté ; un échange non résolu est écarté. Une mission qui a déjà sa
+  Cible n'est jamais écrasée.
+- Marquage `target:<mission>` dans `aiPending` : bandeau « La Cible de … a
+  été proposée par l'IA » (avec le résumé de l'IA) sur le parcours, « Voir
+  la carte », « Valider la Cible ». Une Cible proposée puis supprimée ne
+  bloque plus (`pendingProposals`).
+- Arbitrage : la chaîne SSS → User Stories → tests que lance « Créer la
+  cible » n'est pas déclenchée ici (la Cible doit d'abord être relue).

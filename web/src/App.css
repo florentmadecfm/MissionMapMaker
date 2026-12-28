@@ -6361,6 +6361,21 @@ button.us-chip.chip-link:hover:not(:disabled) {
 .checklist-repair {
   margin-left: 0.4rem;
 }
+.ai-target-banner {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #c4b5fd;
+  border-radius: 6px;
+  background: #faf5ff;
+}
+.ai-target-banner p {
+  margin: 0 0 0.3rem;
+}
+.ai-target-actions {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
 
 /* Lot E1 — circuit de relecture (annexe C). */
 .review-circuit {

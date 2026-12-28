@@ -91,6 +91,8 @@ type GenerateService struct {
 	promptConopsProofreadContext string
 	promptConopsDraft            string
 	promptConopsDraftContext     string
+	promptConopsTarget           string
+	promptConopsTargetContext    string
 }
 
 // PromptInfo est le texte actuellement utilisé pour un skill ou un prompt
@@ -143,6 +145,8 @@ type PromptOverrides struct {
 	ConopsProofreadContext string
 	ConopsDraft            string
 	ConopsDraftContext     string
+	ConopsTarget           string
+	ConopsTargetContext    string
 }
 
 // PromptSet est l'état actuel (texte effectif + personnalisé ou non) des 4
@@ -170,6 +174,8 @@ type PromptSet struct {
 	ConopsProofreadContext    PromptInfo
 	ConopsDraft               PromptInfo
 	ConopsDraftContext        PromptInfo
+	ConopsTarget              PromptInfo
+	ConopsTargetContext       PromptInfo
 }
 
 // effectiveSystemPrompt concatène la couche "Prompt" (contexte + objectif)
@@ -273,6 +279,8 @@ func (s *GenerateService) SetPrompts(overrides PromptOverrides) {
 	s.promptConopsProofreadContext = overrides.ConopsProofreadContext
 	s.promptConopsDraft = overrides.ConopsDraft
 	s.promptConopsDraftContext = overrides.ConopsDraftContext
+	s.promptConopsTarget = overrides.ConopsTarget
+	s.promptConopsTargetContext = overrides.ConopsTargetContext
 }
 
 // Prompts renvoie l'état actuel (texte effectif + personnalisé ou non) des
@@ -303,6 +311,8 @@ func (s *GenerateService) Prompts() PromptSet {
 		ConopsProofreadContext:    resolvePrompt(s.promptConopsProofreadContext, llm.DefaultConopsProofreadContextPrompt),
 		ConopsDraft:               resolvePrompt(s.promptConopsDraft, llm.DefaultConopsDraftPrompt),
 		ConopsDraftContext:        resolvePrompt(s.promptConopsDraftContext, llm.DefaultConopsDraftContextPrompt),
+		ConopsTarget:              resolvePrompt(s.promptConopsTarget, llm.DefaultConopsTargetPrompt),
+		ConopsTargetContext:       resolvePrompt(s.promptConopsTargetContext, llm.DefaultConopsTargetContextPrompt),
 	}
 }
 
@@ -578,6 +588,50 @@ func (s *GenerateService) DraftConopsFields(ctx context.Context, draftContext ll
 	}
 	return kept, nil
 }
+
+// ProposeTarget propose la Cible d'une mission (lot G2) : il faut au moins
+// une activité dans son Actuel. Une activité sans nom, acteur ou phase, et
+// un échange sans extrémités, sont écartés.
+func (s *GenerateService) ProposeTarget(ctx context.Context, targetContext llm.TargetProposalContext) (*llm.DraftTarget, error) {
+	if len(targetContext.Mission.Activities) == 0 {
+		return nil, errEmptyTargetContext
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	defer cancel()
+	draft, err := generator.ProposeTarget(ctx, targetContext, effectiveSystemPrompt(prompts.ConopsTargetContext, prompts.ConopsTarget))
+	if err != nil {
+		return nil, err
+	}
+	if draft == nil {
+		draft = &llm.DraftTarget{}
+	}
+	activities := make([]llm.DraftTargetActivity, 0, len(draft.Activities))
+	for _, a := range draft.Activities {
+		if strings.TrimSpace(a.Name) != "" && strings.TrimSpace(a.Actor) != "" && strings.TrimSpace(a.Phase) != "" {
+			activities = append(activities, a)
+		}
+	}
+	interactions := make([]llm.DraftTargetInteraction, 0, len(draft.Interactions))
+	for _, i := range draft.Interactions {
+		if strings.TrimSpace(i.From) != "" && strings.TrimSpace(i.To) != "" {
+			interactions = append(interactions, i)
+		}
+	}
+	newActors := make([]llm.TargetActor, 0, len(draft.NewActors))
+	for _, a := range draft.NewActors {
+		if strings.TrimSpace(a.Name) != "" {
+			newActors = append(newActors, a)
+		}
+	}
+	return &llm.DraftTarget{Activities: activities, Interactions: interactions, NewActors: newActors, Summary: strings.TrimSpace(draft.Summary)}, nil
+}
+
+var errEmptyTargetContext = &validationError{"mission sans activité : décrivez d'abord son état Actuel (étape 2, Cartographier)"}
 
 var errEmptyDraftRequest = &validationError{"aucun champ à rédiger"}
 

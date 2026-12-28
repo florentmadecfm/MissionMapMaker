@@ -48,6 +48,7 @@ export function EprouverStep({
   readOnly,
   onOpenScenario,
   createTarget,
+  proposeTarget,
   onGoToStep,
 }: {
   product: Product
@@ -59,6 +60,7 @@ export function EprouverStep({
   // Lot B : ce qui manque se fait d'ici (Cible d'une mission) ou s'atteint
   // d'un clic (étape où le faire).
   createTarget?: (missionId: string) => Promise<void>
+  proposeTarget?: (missionId: string) => Promise<void>
   onGoToStep?: (step: JourneyStep) => void
 }) {
   const scenarios = retainedScenarios(product.conops)
@@ -91,6 +93,7 @@ export function EprouverStep({
           missions={withoutTarget}
           why="On éprouve des scénarios, et ils se déroulent sur la carte Cible des missions : aucune n’en a encore."
           createTarget={readOnly ? undefined : createTarget}
+          proposeTarget={readOnly ? undefined : proposeTarget}
           onGoToCartographier={onGoToStep ? () => onGoToStep('cartographier') : undefined}
         />
       )}
