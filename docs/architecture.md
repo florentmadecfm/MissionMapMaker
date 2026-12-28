@@ -940,3 +940,42 @@ se fait après les lots.
   missions existantes complétées, doublons du brief, carte vide),
   `aiErrorMessage` ; e2e `ai-resilience.spec.ts` (panne, aucune mission
   orpheline ni en double, « Réessayer » rattrape la mission).
+
+**H2 — relecture honnête** (`aiQueue.queueGroups`, `conopsText.aiHoles`,
+`aiPendingInDocument`, `exportConops`) :
+
+- Plus de « Tout valider » : c'était le bouton principal de la file. Il
+  soldait 29 propositions en un clic et cochait le contrôle essentiel de
+  relecture. La file se relit maintenant groupe par groupe, dans l'ordre
+  du document : section, hypothèses, Cibles, scénarios. Un groupe est
+  fermé par défaut ; une fois ouvert, ses propositions sont sous les yeux,
+  en entier (jusqu'à 600 caractères), et il se valide d'un coup
+  (« Valider ces n propositions relues »).
+- Nouveau contrôle essentiel « Aucun trou laissé dans le texte ». Les
+  prompts font écrire « [à chiffrer] », « [à préciser] » et « (à
+  vérifier) » quand une information manque ; aucun contrôle ne les
+  voyait, et un document « prêt à valider » pouvait en contenir. L'indice
+  cite les sections concernées. « [À compléter] » n'en est pas un : c'est
+  la marque d'un champ vide, mesurée par les autres contrôles.
+- Le Word signale le texte de l'IA que personne n'a relu :
+  - en tête du document, un avis compte les propositions à relire (champs,
+    hypothèses, Cibles, scénarios) ;
+  - dans le texte, « ✨ Proposition de l’IA, à relire » est surligné à côté
+    de chaque champ, scénario ou Cible concerné.
+
+  Les hypothèses, rendues en tableau, ne sont comptées que dans l'avis.
+  Une clé obsolète (élément supprimé, champ vidé) ne compte pas.
+- Arbitrages :
+  - Pas de case « J'ai relu » par proposition : ouvrir un groupe et voir
+    le texte entier suffit, sans multiplier les clics.
+  - Le Word n'est pas bloqué : il sert justement à faire relire, et il dit
+    ce qui ne l'a pas encore été.
+- Tests : `conopsHonesty.test.ts`, qui couvre :
+  - la détection des trous et le contrôle essentiel ;
+  - le décompte des propositions présentes ;
+  - l'ordre des groupes ;
+  - le Word lu dans l'archive (avis en tête, marques dans le texte, rien
+    quand tout est relu).
+
+  E2e : la file se relit et se valide groupe par groupe (autopilot, brief,
+  Express).

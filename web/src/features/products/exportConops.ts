@@ -4,6 +4,8 @@ import { DECISION_LABEL, scenarioKindLabel, snapshotLabel, type ConopsBlock, typ
 import { versionState } from './productVersions'
 import { charterColor, charterHeaderText, DEFAULT_FONT, DEFAULT_TITLE_COLOR, loadCharter, type ExportCharter } from './exportCharter'
 import { DECISION_LABEL_REVIEW, reviewOf, ROLE_LABEL, STATUS_LABEL } from './conopsReview'
+import { AI_PENDING_MARK, aiPendingInDocument } from './conopsText'
+import { nb } from './conopsShared'
 
 type Docx = typeof import('docx')
 
@@ -78,6 +80,35 @@ function imageWithCaption(docx: Docx, image: MissionMapImage, caption: string): 
   ]
 }
 
+function aiPendingNotice(docx: Docx, doc: ConopsDocument, conops: ProductConops) {
+  const p = aiPendingInDocument(doc, conops)
+  if (p.total === 0) return []
+  const parts = [
+    p.fields > 0 ? nb(p.fields, 'champ') : '',
+    p.hypotheses > 0 ? nb(p.hypotheses, 'hypothèse') : '',
+    p.targets > 0 ? nb(p.targets, 'Cible de mission', 'Cibles de missions') : '',
+    p.scenarios > 0 ? nb(p.scenarios, 'scénario') : '',
+  ].filter(Boolean)
+  return [
+    new docx.Paragraph({
+      spacing: { before: 120, after: 120 },
+      children: [
+        new docx.TextRun({
+          text: `À relire : ${nb(p.total, 'proposition de l’IA n’a', 'propositions de l’IA n’ont')} pas encore été relue${p.total > 1 ? 's' : ''} (${parts.join(', ')}). Elles sont signalées dans le texte par « ${AI_PENDING_MARK} ».`,
+          bold: true,
+          color: '6D28D9',
+        }),
+      ],
+    }),
+  ]
+}
+
+// Lot H2 : le texte proposé par l'IA et pas encore relu est signalé dans
+// le Word, là où il apparaît — l'exploitant sait ce que personne n'a relu.
+function aiMark(docx: Docx, conops: ProductConops, key: string) {
+  return (conops.aiPending ?? []).includes(key) ? [new docx.TextRun({ text: `  ${AI_PENDING_MARK}`, italics: true, color: '6D28D9', highlight: 'yellow' })] : []
+}
+
 function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<string, MissionMapImage>, mapsNote: string): (DocxParagraph | DocxTable)[] {
   switch (b.kind) {
     case 'heading':
@@ -95,6 +126,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       // Dans le Word, la carte puis le tableau : le lecteur a les deux.
       const image = images.get(mapKey(b.missionId, b.variant))
       return [
+        ...(b.variant === 'target' && (conops.aiPending ?? []).includes(`target:${b.missionId}`) ? [new docx.Paragraph({ children: aiMark(docx, conops, `target:${b.missionId}`) })] : []),
         ...(image ? imageWithCaption(docx, image, b.caption) : []),
         ...(b.rows.length > 0 ? [table(docx, b.headers, b.rows), new docx.Paragraph({ text: '', spacing: { after: 120 } })] : []),
       ]
@@ -112,7 +144,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       const value = conops[b.field]?.trim()
       if (!value) return missing(docx, b.label)
       return [
-        new docx.Paragraph({ children: [new docx.TextRun({ text: `${b.label} : `, bold: true })] }),
+        new docx.Paragraph({ children: [new docx.TextRun({ text: `${b.label} : `, bold: true }), ...aiMark(docx, conops, `field:${b.field}`)] }),
         ...lines(docx, b.inputType === 'date' ? new Date(value).toLocaleDateString('fr-FR') : value),
       ]
     }
@@ -122,7 +154,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       // Numérotées (H1, H2… / R1, R2… / Réf. 1…) plutôt qu'à puces : on
       // peut s'y référer en revue. Glossaire : « Terme : définition », le
       // terme en gras.
-      const title = new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true })], spacing: { before: 160 } })
+      const title = new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true }), ...aiMark(docx, conops, `field:${b.field}`)], spacing: { before: 160 } })
       if (b.field === 'glossary')
         return [
           title,
@@ -193,6 +225,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
             text: `${v.code} — ${v.title} (${scenarioKindLabel(v.kind)}${v.missionName ? `, mission ${v.missionName}` : ''})`,
             heading: docx.HeadingLevel.HEADING_2,
           }),
+          ...((conops.aiPending ?? []).includes(`scenario:${v.id}`) ? [new docx.Paragraph({ children: aiMark(docx, conops, `scenario:${v.id}`) })] : []),
           // Champs ajoutés au lot 3 : absents des versions figées avant lui.
           ...(v.rationale ? [label('Pourquoi ce scénario', v.rationale)] : []),
           ...((v.hypotheses ?? []).length > 0 ? [label('Scénario de rechange de', v.hypotheses.join(', '))] : []),
@@ -292,6 +325,7 @@ export function buildConopsDocx(
           ? `Validé par ${conops.validatedBy.trim()} le ${new Date(conops.validatedAt).toLocaleDateString('fr-FR')}`
           : 'Statut : brouillon, non validé par l’exploitant',
     }),
+    ...aiPendingNotice(docx, doc, conops),
     ...(charter.classification?.trim() ? [new docx.Paragraph({ children: [new docx.TextRun({ text: charter.classification.trim(), bold: true })] })] : []),
     new docx.Paragraph({ text: `Généré par Pulse.ConOps le ${today.toLocaleDateString('fr-FR')}` }),
   ]

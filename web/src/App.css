@@ -6509,6 +6509,28 @@ button.us-chip.chip-link:hover:not(:disabled) {
   align-items: flex-start;
   flex-shrink: 0;
 }
+/* Lot H2 — la file se relit groupe par groupe. */
+.ai-queue-group {
+  border-top: 1px solid #e9d5ff;
+  padding: 0.3rem 0;
+}
+.ai-queue-group-toggle {
+  background: none;
+  border: none;
+  padding: 0.2rem 0;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.ai-queue-group li p {
+  white-space: pre-line;
+}
+.ai-queue-group-accept {
+  margin: 0.3rem 0 0.2rem;
+}
+.ai-stage-retry {
+  margin-left: 0.5rem;
+}
 .ai-target-actions {
   display: flex;
   gap: 0.6rem;

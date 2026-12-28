@@ -84,6 +84,7 @@ test('partir d’un brief : cadrage, mission cartographiée avec ses irritants, 
         }, { timeout: 5000 })
         .toEqual(['Aux heures de pointe, le client attend plus de 10 minutes pour commander.', 'HYP-001', 2])
       await bar.getByRole('button', { name: /✨ À valider/ }).click()
+      for (const group of ['Hypothèses', 'Cibles des missions']) await bar.locator('.ai-queue-group-toggle', { hasText: group }).click()
       await expect(bar.locator('.ai-queue [data-queue^="hypothesis:"]')).toContainText('HYP-001 — hypothèse')
       await expect(bar.locator(`.ai-queue [data-queue="target:${created.id}"]`)).toBeVisible()
     } finally {

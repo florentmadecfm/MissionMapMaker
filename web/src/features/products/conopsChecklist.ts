@@ -8,6 +8,7 @@ import { discardedScenarios, retainedScenarios, scenarioCoverage } from './conop
 import { revealedNeeds } from './conopsNeeds'
 import { openChallenges } from './conopsChallenges'
 import { pendingProposals } from './conopsTarget'
+import { aiHoles } from './conopsText'
 
 // --- Liste de vérification (bonnes pratiques) ---
 
@@ -32,7 +33,7 @@ export const CHECK_LEVEL_LABEL: Record<CheckLevel, string> = { essential: 'Essen
 // le problème, la Cible et son périmètre, qui fait quoi, des scénarios
 // complets et éprouvés, des mesures d'efficacité, et tout ce que l'IA a
 // proposé relu. Avancé : l'ingénierie (SSS), la finition du document.
-const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'scenarioDetails', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'comments', 'reviewApproved', 'validation'])
+const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'scenarioDetails', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
 const ADVANCED = new Set(['needs', 'references', 'modes', 'figures', 'moeMeasured', 'length', 'systems'])
 export const checkLevel = (id: string): CheckLevel => (ESSENTIAL.has(id) ? 'essential' : ADVANCED.has(id) ? 'advanced' : 'recommended')
 
@@ -97,6 +98,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const needs = revealedNeeds(product)
   const modes = (c.modes ?? []).filter((m) => filled(m.name))
   const scenarioIds = new Set(retained.map((sc) => sc.id))
+  const holes = aiHoles(doc, c)
   const checks: ConopsCheck[] = [
     {
       id: 'problem',
@@ -248,6 +250,15 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       label: 'Aucune proposition de l’IA en attente de relecture',
       ok: pendingProposals(c, missions).length === 0,
       hint: 'Chaque texte marqué ✨ se relit : le modifier ou « Valider » le fait sien.',
+    },
+    {
+      id: 'aiHoles',
+      label: 'Aucun trou laissé dans le texte ([à chiffrer], [à préciser], (à vérifier))',
+      ok: holes.length === 0,
+      hint:
+        holes.length === 0
+          ? 'Ce que l’IA écrit quand une information manque : à remplacer par la vraie valeur, ou à retirer.'
+          : `À remplacer par la vraie valeur, ou à retirer : ${holes.map((h) => `§${h.number} (${h.count})`).join(', ')}.`,
     },
     {
       id: 'comments',

@@ -4,7 +4,7 @@ import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject,
 // Lot G4 de l'audit « simplifier, automatiser, favoriser l'IA » : « Tout
 // préparer par l'IA » enchaîne Cible → scénarios → revue → champs →
 // relecture (IA simulée) ; tout arrive dans la file « À valider ».
-test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter, tout valider', async ({ page }) => {
+test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter, valider groupe par groupe', async ({ page }) => {
   const product = await apiCreateProduct(uniqueName('e2e-produit-autopilote'))
   const missionName = uniqueName('e2e-mission-autopilote')
   const mission = await apiCreateProject(missionName)
@@ -66,6 +66,9 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     // File « À valider » : la Cible, le scénario, les champs.
     await bar.getByRole('button', { name: /✨ À valider \(\d+\)/ }).click()
     const queue = bar.locator('.ai-queue')
+    // Lot H2 : la file se relit groupe par groupe, sans « Tout valider ».
+    await expect(queue.getByRole('button', { name: /Tout valider/ })).toHaveCount(0)
+    for (const group of ['Cibles des missions', 'Scénarios opérationnels', '§7 Soutien']) await queue.locator('.ai-queue-group-toggle', { hasText: group }).click()
     await expect(queue.locator(`[data-queue="target:${mission.id}"]`)).toContainText(`Cible de « ${missionName} »`)
     await expect(queue.locator('[data-queue^="scenario:"]')).toContainText('Commande à l’heure de pointe')
     // « Voir » mène à l'étape où la proposition se relit.
@@ -74,7 +77,15 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     // Rejeter un champ le vide.
     await queue.locator('[data-queue="field:retirement"]').getByRole('button', { name: 'Rejeter' }).click()
     await expect(queue.locator('[data-queue="field:retirement"]')).toHaveCount(0)
-    await queue.getByRole('button', { name: /Tout valider/ }).click()
+    // Chaque groupe, ouvert et relu, se valide d'un coup.
+    while ((await queue.locator('.ai-queue-group').count()) > 0) {
+      const group = queue.locator('.ai-queue-group').first()
+      const toggle = group.locator('.ai-queue-group-toggle')
+      if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+      const all = group.locator('.ai-queue-group-accept')
+      if ((await all.count()) > 0) await all.click()
+      else await group.getByRole('button', { name: 'Valider', exact: true }).click()
+    }
     await expect(bar.getByRole('button', { name: '✨ À valider (0)' })).toBeVisible()
     await expect
       .poll(async () => {

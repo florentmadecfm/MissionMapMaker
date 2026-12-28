@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Product, Project } from '../../api/types'
 import { STAGES, type AutopilotStage, type StageResult } from './conopsAutopilot'
-import { type QueueItem, acceptProposals, rejectProposal, reviewCounts, reviewQueue } from './aiQueue'
+import { type QueueItem, acceptProposals, queueGroups, rejectProposal, reviewCounts, reviewQueue } from './aiQueue'
+import { nb } from './conopsShared'
 import type { JourneyStep } from './journey'
 import { InterviewPanel } from './InterviewPanel'
 
@@ -152,42 +153,69 @@ export function AiQueuePanel({
     }
     onChange({ ...product, conops: rejectProposal(product.conops, item) })
   }
+  const groups = queueGroups(queue)
+  const [open, setOpen] = useState<Set<string>>(() => new Set())
+  const toggle = (id: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   return (
     <div className="ai-queue" role="region" aria-label="Propositions de l’IA à valider">
       {queue.length === 0 ? (
         <p className="conops-hint">Rien à valider : chaque proposition de l’IA a été relue.</p>
       ) : (
         <>
-          {!readOnly && (
-            <button type="button" className="btn-primary" onClick={() => accept(queue.map((q) => q.key))}>
-              Tout valider ({queue.length})
-            </button>
-          )}
-          <ul>
-            {queue.map((item) => (
-              <li key={item.key} data-queue={item.key}>
-                <div>
-                  <strong>{item.title}</strong>
-                  {item.preview && <p className="conops-hint">{item.preview}</p>}
-                </div>
-                <span className="ai-queue-actions">
-                  <button type="button" className="conops-edit-link" onClick={() => onGoTo(item)}>
-                    Voir
-                  </button>
-                  {!readOnly && (
-                    <>
-                      <button type="button" onClick={() => accept([item.key])}>
-                        Valider
+          <p className="conops-hint">
+            Ouvrez un groupe pour relire ses propositions : chacune se valide, se rejette ou se corrige (« Voir ») ; un groupe ouvert se valide d’un
+            coup une fois relu.
+          </p>
+          {groups.map((g) => {
+            const isOpen = open.has(g.id)
+            return (
+              <section key={g.id} className="ai-queue-group" data-group={g.id}>
+                <button type="button" className="ai-queue-group-toggle" aria-expanded={isOpen} onClick={() => toggle(g.id)}>
+                  <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {g.label} — {nb(g.items.length, 'proposition')} à relire
+                </button>
+                {isOpen && (
+                  <>
+                    <ul>
+                      {g.items.map((item) => (
+                        <li key={item.key} data-queue={item.key}>
+                          <div>
+                            <strong>{item.title}</strong>
+                            {item.preview && <p className="conops-hint">{item.preview}</p>}
+                          </div>
+                          <span className="ai-queue-actions">
+                            <button type="button" className="conops-edit-link" onClick={() => onGoTo(item)}>
+                              Voir
+                            </button>
+                            {!readOnly && (
+                              <>
+                                <button type="button" onClick={() => accept([item.key])}>
+                                  Valider
+                                </button>
+                                <button type="button" className="danger" onClick={() => void reject(item)}>
+                                  Rejeter
+                                </button>
+                              </>
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {!readOnly && g.items.length > 1 && (
+                      <button type="button" className="ai-queue-group-accept" onClick={() => accept(g.items.map((i) => i.key))}>
+                        Valider ces {g.items.length} propositions relues
                       </button>
-                      <button type="button" className="danger" onClick={() => void reject(item)}>
-                        Rejeter
-                      </button>
-                    </>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+                    )}
+                  </>
+                )}
+              </section>
+            )
+          })}
         </>
       )}
       {error && <p className="error">{error}</p>}

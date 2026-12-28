@@ -53,6 +53,21 @@ function blockLines(b: ConopsBlock, c: ProductConops): string[] {
 
 export const sectionPlainText = (s: ConopsSection, c: ProductConops) => s.blocks.flatMap((b) => blockLines(b, c)).join('\n')
 
+// Lot H2 de l'audit « mission CONOPS » : les trous que l'IA laisse quand
+// une information manque (consigne des prompts : « [à chiffrer] »,
+// « [à préciser] », référence « (à vérifier) »). Un document qui en
+// contient n'est pas prêt à valider, même relu.
+// « [À compléter] » n'en est pas un : c'est la marque d'un champ vide dans
+// le texte du document, mesurée par les autres contrôles.
+const AI_HOLE = /\[\s*à\s+(?:chiffrer|préciser)\s*\]|\(\s*à\s+vérifier\s*\)/gi
+export const countAiHoles = (text: string) => (text.match(AI_HOLE) ?? []).length
+export function aiHoles(doc: ConopsDocument, c: ProductConops): { number: string; title: string; count: number }[] {
+  return doc.sections.flatMap((s) => {
+    const count = countAiHoles(sectionPlainText(s, c))
+    return count > 0 ? [{ number: s.number, title: s.title, count }] : []
+  })
+}
+
 export const conopsPlainText = (d: ConopsDocument, c: ProductConops) =>
   d.sections.map((s) => [`# ${s.number}. ${s.title}`, sectionPlainText(s, c), ''].join('\n')).join('\n')
 
@@ -120,6 +135,27 @@ export function conopsProofreadContext(product: Product, missions: Project[]): C
     sections: doc.sections.map((s) => ({ id: s.id, number: s.number, title: s.title, text: sectionPlainText(s, product.conops) })),
   }
 }
+
+// Lot H2 : ce que le Word doit signaler — les propositions de l'IA encore
+// à relire, présentes dans ce document (une clé obsolète ne compte pas).
+// Le lecteur du Word (l'exploitant) voit ainsi ce que personne n'a relu.
+export function aiPendingInDocument(doc: ConopsDocument, c: ProductConops): { fields: number; scenarios: number; hypotheses: number; targets: number; total: number } {
+  const pending = new Set(c.aiPending ?? [])
+  const blocks = doc.sections.flatMap((s) => s.blocks)
+  const fieldKeys = new Set(blocks.flatMap((b) => (b.kind === 'field' || b.kind === 'listField' ? [b.field as string] : [])))
+  const targetIds = new Set(blocks.flatMap((b) => ((b.kind === 'mapOrTable' || b.kind === 'missionMap') && b.variant === 'target' ? [b.missionId] : [])))
+  const filledField = (key: string) => {
+    const v = c[key as keyof ProductConops]
+    return Array.isArray(v) ? v.some((x) => typeof x === 'string' && x.trim()) : typeof v === 'string' && v.trim() !== ''
+  }
+  const fields = [...fieldKeys].filter((k) => pending.has(`field:${k}`) && filledField(k)).length
+  const scenarios = c.scenarios.filter((sc) => pending.has(`scenario:${sc.id}`)).length
+  const hypotheses = (c.hypotheses ?? []).filter((h) => pending.has(`hypothesis:${h.id}`)).length
+  const targets = [...targetIds].filter((id) => pending.has(`target:${id}`)).length
+  return { fields, scenarios, hypotheses, targets, total: fields + scenarios + hypotheses + targets }
+}
+
+export const AI_PENDING_MARK = '✨ Proposition de l’IA, à relire'
 
 export const AI_REVIEWER = 'Relecteur IA'
 
