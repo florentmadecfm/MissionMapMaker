@@ -804,3 +804,17 @@ outil `read_brief`, 14e paire de prompts `conopsBrief`) :
 - e2e : les tests du parcours ouvrent le mode Expert (`seedExpertMode`,
   sans écraser un choix posé par le test) ; `express-mode.spec.ts` couvre
   l'Express.
+
+**G5 — entretien avec l'exploitant** (`interview.ts`, `InterviewPanel.tsx`) :
+
+- Dans « Partir d'un brief » (Express : Décrire ; Expert : barre de l'IA),
+  « Mener un entretien » à côté de « Coller un brief » : dix questions dans
+  l'ordre d'un entretien (rôle, mission racontée de bout en bout, qui fait
+  quoi, irritants, cas dégradés, ce qui doit changer ou pas, contraintes,
+  mesures de réussite, priorités, ce qu'on tient pour acquis), chacune
+  avec sa consigne pour l'animateur.
+- Réponses gardées dans le navigateur, produit par produit
+  (`mmm-interview-<produit>`) : l'entretien se mène en plusieurs fois.
+- Prêt dès que la mission est racontée et deux autres réponses données ;
+  le compte rendu (question, réponse ; questions vides omises) passe par
+  le même chemin que le brief (G3) — rien de nouveau côté serveur.

@@ -3,6 +3,7 @@ import type { Product, Project } from '../../api/types'
 import { STAGES, type StageResult } from './conopsAutopilot'
 import { type QueueItem, acceptProposals, rejectProposal, reviewCounts, reviewQueue } from './aiQueue'
 import type { JourneyStep } from './journey'
+import { InterviewPanel } from './InterviewPanel'
 
 // Lot G4 : la barre de l'IA du parcours — « Tout préparer par l'IA »
 // (enchaînement en tâche de fond) et la file « À valider » (tout ce que
@@ -60,6 +61,7 @@ export function AiAssistantBar({
       </div>
       {briefOpen && !readOnly && (
         <BriefPanel
+          productId={product.id}
           onSubmit={(text) => {
             setBriefOpen(false)
             onStartFromBrief(text)
@@ -188,7 +190,9 @@ export function AiQueuePanel({
 // Lot G3 : le brief, collé ou importé (texte, Markdown, PDF — texte natif
 // ou reconnu par OCR, voir nl-input/pdfText.ts).
 const MAX_BRIEF = 20000
-export function BriefPanel({ onSubmit }: { onSubmit: (text: string) => void }) {
+export function BriefPanel({ onSubmit, productId }: { onSubmit: (text: string) => void; productId?: string }) {
+  // Lot G5 : un brief déjà écrit, ou l'entretien à mener avec l'exploitant.
+  const [source, setSource] = useState<'brief' | 'interview'>('brief')
   const [text, setText] = useState('')
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -204,8 +208,26 @@ export function BriefPanel({ onSubmit }: { onSubmit: (text: string) => void }) {
       setReading(false)
     }
   }
+  const sourceTabs = productId && (
+    <div className="journey-subnav" role="tablist" aria-label="Point de départ">
+      <button type="button" role="tab" aria-selected={source === 'brief'} className={source === 'brief' ? 'active' : ''} onClick={() => setSource('brief')}>
+        Coller un brief
+      </button>
+      <button type="button" role="tab" aria-selected={source === 'interview'} className={source === 'interview' ? 'active' : ''} onClick={() => setSource('interview')}>
+        Mener un entretien
+      </button>
+    </div>
+  )
+  if (productId && source === 'interview')
+    return (
+      <div className="ai-brief">
+        {sourceTabs}
+        <InterviewPanel productId={productId} onSubmit={onSubmit} />
+      </div>
+    )
   return (
     <div className="ai-brief" role="region" aria-label="Partir d’un brief">
+      {sourceTabs}
       <p className="conops-hint">
         Collez une note, un compte rendu d’entretien avec l’exploitant ou un cahier des charges. L’IA en tire le cadrage et les missions, dessine
         leur état actuel, puis prépare la Cible, les scénarios, la revue et le document — tout arrive « à valider ».

@@ -89,7 +89,7 @@ export function ExpressJourney({
             Décrivez le besoin : l’IA prépare le CONOPS (cadrage, cartes, Cible, scénarios, revue, document) et vous vérifiez à l’étape 2. Rien
             n’est validé sans vous.
           </p>
-          {!readOnly && <BriefPanel onSubmit={onStartFromBrief} />}
+          {!readOnly && <BriefPanel productId={product.id} onSubmit={onStartFromBrief} />}
           {missions && missions.length > 0 && (
             <div className="express-missions">
               <h4>Missions du produit</h4>
