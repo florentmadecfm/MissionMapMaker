@@ -503,3 +503,21 @@ func (c *mistralClient) ProposeTarget(ctx context.Context, targetContext TargetP
 	}
 	return normalizeDraftTarget(&result), nil
 }
+
+func (c *mistralClient) ReadBrief(ctx context.Context, briefContext ConopsBriefContext, systemPrompt string) (*DraftBrief, error) {
+	input, err := json.Marshal(briefContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation du brief : %w", err)
+	}
+
+	spec := readBriefToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result DraftBrief
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeDraftBrief(&result), nil
+}

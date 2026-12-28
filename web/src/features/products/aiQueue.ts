@@ -11,7 +11,7 @@ import type { JourneyStep } from './journey'
 // n'a encore relu — champs du document, Cibles, scénarios — plutôt que de
 // les chercher dans six étapes. Valider, aller voir, ou rejeter.
 
-export type QueueKind = 'field' | 'target' | 'scenario'
+export type QueueKind = 'field' | 'target' | 'scenario' | 'hypothesis'
 
 export interface QueueItem {
   key: string
@@ -48,6 +48,10 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
       const sc = c.scenarios.find((x) => x.id === ref)
       if (!sc) continue
       items.push({ key, kind: 'scenario', ref, title: `${sc.code} — ${sc.title?.trim() || 'sans titre'}`, preview: cut(sc.trigger?.trim() || sc.outcome?.trim() || ''), step: 'scenariser' })
+    } else if (kind === 'hypothesis') {
+      const h = (c.hypotheses ?? []).find((x) => x.id === ref)
+      if (!h) continue
+      items.push({ key, kind: 'hypothesis', ref, title: `${h.code} — hypothèse`, preview: cut(h.text?.trim() ?? ''), step: 'cadrer' })
     }
   }
   return items
@@ -64,7 +68,7 @@ export function reviewCounts(product: Product): { objections: number; remarks: n
 
 export const acceptProposals = (c: ProductConops, keys: string[]): ProductConops => ({ ...c, aiPending: (c.aiPending ?? []).filter((k) => !keys.includes(k)) })
 
-// Rejeter un champ le vide, un scénario le supprime ; une Cible se rejette
+// Rejeter un champ le vide, un scénario ou une hypothèse le supprime ; une Cible se rejette
 // côté mission (suppression de la Cible), voir ProductsScreen.
 export function rejectProposal(c: ProductConops, item: QueueItem): ProductConops {
   const left = acceptProposals(c, [item.key])
@@ -73,5 +77,6 @@ export function rejectProposal(c: ProductConops, item: QueueItem): ProductConops
     return { ...left, [item.ref]: Array.isArray(value) ? [] : '' }
   }
   if (item.kind === 'scenario') return { ...left, scenarios: c.scenarios.filter((sc) => sc.id !== item.ref) }
+  if (item.kind === 'hypothesis') return { ...left, hypotheses: (c.hypotheses ?? []).filter((h) => h.id !== item.ref) }
   return left
 }

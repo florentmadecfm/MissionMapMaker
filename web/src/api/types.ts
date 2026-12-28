@@ -716,6 +716,23 @@ export interface DraftTarget {
   summary?: string
 }
 
+// Lot G3 : du brief au CONOPS (llm.ConopsBriefContext / llm.DraftBrief).
+export interface ConopsBriefContext {
+  productName: string
+  brief: string
+  existingMissions?: string[]
+}
+
+export interface DraftBrief {
+  problem?: string
+  exclusions?: string
+  limitations?: string
+  changeReasons?: string
+  changePriorities?: string
+  hypotheses: { text: string; risk?: string; verification?: string }[]
+  missions: { name: string; description: string; painPoints?: { activity: string; text: string }[] }[]
+}
+
 export type RemarkCategory = 'clarity' | 'jargon' | 'consistency' | 'vague' | 'missing'
 
 export interface DraftConopsRemark {
@@ -918,6 +935,9 @@ export interface PromptSettings {
   // conopsTarget : 13e paire — Cible d'une mission proposée (lot G2).
   conopsTarget: string
   conopsTargetContext: string
+  // conopsBrief : 14e paire — du brief au CONOPS (lot G3).
+  conopsBrief: string
+  conopsBriefContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -948,6 +968,8 @@ export interface PromptSettingsResponse extends PromptSettings {
     conopsDraftContext: boolean
     conopsTarget: boolean
     conopsTargetContext: boolean
+    conopsBrief: boolean
+    conopsBriefContext: boolean
   }
   defaults: PromptSettings
 }

@@ -166,3 +166,20 @@ func TestProposeTargetToolSpec_RequiresActivityAnchors(t *testing.T) {
 		t.Fatalf("normalizeDraftTarget(nil) = %+v", d)
 	}
 }
+
+// Lot G3 : du brief au CONOPS — une mission exige nom et description ;
+// une réponse vide n'a jamais de liste nil.
+func TestReadBriefToolSpec_RequiresMissionNameAndDescription(t *testing.T) {
+	spec := readBriefToolSpec()
+	if spec.Name != "read_brief" || strings.Join(spec.Required, ",") != "missions" {
+		t.Fatalf("spec = %+v", spec)
+	}
+	items := spec.Properties["missions"].(map[string]any)["items"].(map[string]any)
+	if strings.Join(items["required"].([]string), ",") != "name,description" {
+		t.Fatalf("required = %v", items["required"])
+	}
+	d := normalizeDraftBrief(nil)
+	if d.Hypotheses == nil || d.Missions == nil {
+		t.Fatalf("normalizeDraftBrief(nil) = %+v", d)
+	}
+}

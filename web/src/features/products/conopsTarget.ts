@@ -164,6 +164,8 @@ export function pendingProposals(c: ProductConops, missions?: Project[]): string
   return (c.aiPending ?? []).filter((k) => {
     // Lot G4 : un scénario proposé puis supprimé ne compte plus.
     if (k.startsWith('scenario:')) return c.scenarios.some((sc) => `scenario:${sc.id}` === k)
+    // Lot G3 : une hypothèse proposée puis supprimée non plus.
+    if (k.startsWith('hypothesis:')) return (c.hypotheses ?? []).some((h) => `hypothesis:${h.id}` === k)
     if (!k.startsWith('target:')) return true
     if (!missions) return true
     const m = missions.find((x) => AI_TARGET(x.id) === k)

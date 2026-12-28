@@ -751,3 +751,24 @@ outil `propose_target`, 13e paire de prompts `conopsTarget`) :
   lien. Modifier un scénario proposé le fait sien.
 - Le bandeau de la Cible proposée (G2) ne s'affiche plus qu'à l'étape
   Cartographier : la file le remplace ailleurs.
+
+**G3 — du brief au CONOPS** (`conopsBrief.ts`, `POST /api/read-brief`,
+outil `read_brief`, 14e paire de prompts `conopsBrief`) :
+
+- « ✨ Partir d'un brief » (barre de l'IA) : un texte collé ou importé
+  (.txt, .md, .pdf — texte natif ou OCR, `nl-input/pdfText.ts`), 20 000
+  caractères au plus. L'IA en tire le cadrage (problème, exclusions,
+  limitations, pourquoi changer, priorités), 0 à 5 hypothèses (risque,
+  vérification) et 1 à 3 missions décrites dans leur état ACTUEL avec
+  leurs irritants ; elle n'invente rien (« [à chiffrer] »).
+- Chaque mission est créée, rattachée, cartographiée par la génération
+  existante (`generateAndMerge`) ; ses irritants se rattachent aux
+  activités par nom puis par racine de mot (`attachPainPoints`) — un
+  irritant sans activité reconnue est perdu plutôt que mal placé.
+- Puis l'enchaînement de G4 (Cible, scénarios, revue, champs, relecture) ;
+  l'avancement montre aussi « Lecture du brief » et « Cartes des
+  missions ».
+- Le cadrage tiré du brief ne remplace jamais un champ déjà saisi ; une
+  hypothèse déjà présente n'est pas dupliquée ; champs et hypothèses
+  arrivent « à valider » (« hypothesis:<id> », modifiée = faite sienne,
+  rejetée = supprimée).

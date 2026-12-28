@@ -61,6 +61,12 @@ const SKILL_FIELDS: PromptFieldDef[] = [
       'À partir de l’Actuel, des irritants et du cadrage : activités gardées, transformées, retirées ou nouvelles, version du produit qui prend en charge chacune (ou « hors produit »), enchaînement de bout en bout.',
   },
   {
+    key: 'conopsBrief',
+    title: 'Lire un brief (CONOPS)',
+    description:
+      'Tire d’un brief le problème, les exclusions, les limitations, la justification du changement, les hypothèses, et 1 à 3 missions décrites dans leur état actuel avec leurs irritants — sans rien inventer.',
+  },
+  {
     key: 'testScenario',
     title: 'Construire les scénarios de test',
     description:

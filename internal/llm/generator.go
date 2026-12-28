@@ -62,6 +62,9 @@ type Generator interface {
 	// ProposeTarget propose la Cible d'une mission (la mission avec le
 	// produit) à partir de son état Actuel et du cadrage (lot G2).
 	ProposeTarget(ctx context.Context, targetContext TargetProposalContext, systemPrompt string) (*DraftTarget, error)
+	// ReadBrief tire d'un brief (note, compte rendu, cahier des charges) le
+	// cadrage du CONOPS et ses missions décrites (lot G3).
+	ReadBrief(ctx context.Context, briefContext ConopsBriefContext, systemPrompt string) (*DraftBrief, error)
 }
 
 // Provider identifie un fournisseur LLM supporté. Ajouter un fournisseur

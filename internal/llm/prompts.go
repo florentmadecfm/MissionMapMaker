@@ -341,3 +341,28 @@ Méthode :
 - summary : 2 à 3 phrases sur ce qui change pour chacun.
 
 Rédige tout en français. Réponds uniquement en appelant l'outil propose_target.`
+
+// DefaultConopsBriefContextPrompt/DefaultConopsBriefPrompt : 14e paire
+// personnalisable — du brief au CONOPS (lot G3 : un document existant —
+// note, compte rendu d'entretien, cahier des charges — donne en une passe
+// le cadrage et les missions, au lieu de tout ressaisir).
+const DefaultConopsBriefContextPrompt = `Contexte : une équipe commence le concept d'opérations (CONOPS) d'un produit. Elle dispose d'un brief : une note, un compte rendu d'entretien avec l'exploitant, un cahier des charges ou un document existant. Elle veut en tirer d'un coup le cadrage du CONOPS et les missions à cartographier, plutôt que de tout ressaisir.
+
+Objectif : extraire du brief ce qu'il établit — le problème, ce qui est exclu, les contraintes, pourquoi changer, les hypothèses — et décrire chaque mission dans son état ACTUEL (sans le produit), assez précisément pour en dessiner la carte : qui fait quoi, dans quel ordre, avec quels échanges et quels irritants. L'équipe relira tout.`
+
+const DefaultConopsBriefPrompt = `Tu lis le brief fourni en entrée (brief ; existingMissions : missions déjà décrites, à ne pas répéter).
+
+Cadrage (champs facultatifs : omets-les si le brief n'en dit rien) :
+- problem : le problème à résoudre, du point de vue de l'exploitant (qui est gêné, dans quelle situation, avec quelle conséquence), 2 à 4 phrases, sans solution technique ;
+- exclusions : ce que le produit ne fera pas ;
+- limitations : ce que le concept subit ou s'interdit (réglementation, budget, délais, compétences) ;
+- changeReasons : pourquoi changer — les manques de la situation actuelle et ce qu'ils coûtent ;
+- changePriorities : ce qui doit changer d'abord, et pourquoi ;
+- hypotheses : 0 à 5 hypothèses que le concept tient pour vraies sans preuve (text), chacune avec le risque si elle est fausse (risk) et le moyen de la vérifier (verification).
+
+Missions (1 à 3) : les façons d'employer le produit de bout en bout que le brief décrit ou laisse clairement deviner (ex. « Traiter un appel d'urgence »). Pour chacune :
+- name : court, à l'infinitif ;
+- description : l'état ACTUEL de la mission, raconté en un paragraphe de 5 à 12 phrases — les acteurs (rôles, pas des personnes), les étapes dans l'ordre, ce que chacun fait et transmet à qui, les cas où cela se passe autrement ;
+- painPoints : les irritants actuels que le brief mentionne, chacun rattaché à l'activité qu'il gêne (activity : quelques mots qui la nomment) avec son texte (text), chiffré quand le brief chiffre.
+
+Règles : appuie-toi UNIQUEMENT sur le brief ; n'invente ni chiffre, ni acteur, ni contrainte ; quand une valeur manque, écris « [à chiffrer] ». Rédige tout en français. Réponds uniquement en appelant l'outil read_brief.`

@@ -93,6 +93,8 @@ type GenerateService struct {
 	promptConopsDraftContext     string
 	promptConopsTarget           string
 	promptConopsTargetContext    string
+	promptConopsBrief            string
+	promptConopsBriefContext     string
 }
 
 // PromptInfo est le texte actuellement utilisé pour un skill ou un prompt
@@ -147,6 +149,8 @@ type PromptOverrides struct {
 	ConopsDraftContext     string
 	ConopsTarget           string
 	ConopsTargetContext    string
+	ConopsBrief            string
+	ConopsBriefContext     string
 }
 
 // PromptSet est l'état actuel (texte effectif + personnalisé ou non) des 4
@@ -176,6 +180,8 @@ type PromptSet struct {
 	ConopsDraftContext        PromptInfo
 	ConopsTarget              PromptInfo
 	ConopsTargetContext       PromptInfo
+	ConopsBrief               PromptInfo
+	ConopsBriefContext        PromptInfo
 }
 
 // effectiveSystemPrompt concatène la couche "Prompt" (contexte + objectif)
@@ -281,6 +287,8 @@ func (s *GenerateService) SetPrompts(overrides PromptOverrides) {
 	s.promptConopsDraftContext = overrides.ConopsDraftContext
 	s.promptConopsTarget = overrides.ConopsTarget
 	s.promptConopsTargetContext = overrides.ConopsTargetContext
+	s.promptConopsBrief = overrides.ConopsBrief
+	s.promptConopsBriefContext = overrides.ConopsBriefContext
 }
 
 // Prompts renvoie l'état actuel (texte effectif + personnalisé ou non) des
@@ -313,6 +321,8 @@ func (s *GenerateService) Prompts() PromptSet {
 		ConopsDraftContext:        resolvePrompt(s.promptConopsDraftContext, llm.DefaultConopsDraftContextPrompt),
 		ConopsTarget:              resolvePrompt(s.promptConopsTarget, llm.DefaultConopsTargetPrompt),
 		ConopsTargetContext:       resolvePrompt(s.promptConopsTargetContext, llm.DefaultConopsTargetContextPrompt),
+		ConopsBrief:               resolvePrompt(s.promptConopsBrief, llm.DefaultConopsBriefPrompt),
+		ConopsBriefContext:        resolvePrompt(s.promptConopsBriefContext, llm.DefaultConopsBriefContextPrompt),
 	}
 }
 
@@ -630,6 +640,61 @@ func (s *GenerateService) ProposeTarget(ctx context.Context, targetContext llm.T
 	}
 	return &llm.DraftTarget{Activities: activities, Interactions: interactions, NewActors: newActors, Summary: strings.TrimSpace(draft.Summary)}, nil
 }
+
+// ReadBrief tire du brief le cadrage et les missions (lot G3). Brief vide
+// ou trop long refusé ; missions sans nom ou sans description, hypothèses
+// sans texte et irritants incomplets écartés ; champs nettoyés.
+func (s *GenerateService) ReadBrief(ctx context.Context, briefContext llm.ConopsBriefContext) (*llm.DraftBrief, error) {
+	if strings.TrimSpace(briefContext.Brief) == "" {
+		return nil, errEmptyBrief
+	}
+	if len(briefContext.Brief) > maxTextLength {
+		return nil, errTextTooLong
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	defer cancel()
+	d, err := generator.ReadBrief(ctx, briefContext, effectiveSystemPrompt(prompts.ConopsBriefContext, prompts.ConopsBrief))
+	if err != nil {
+		return nil, err
+	}
+	if d == nil {
+		d = &llm.DraftBrief{}
+	}
+	out := &llm.DraftBrief{
+		Problem:          strings.TrimSpace(d.Problem),
+		Exclusions:       strings.TrimSpace(d.Exclusions),
+		Limitations:      strings.TrimSpace(d.Limitations),
+		ChangeReasons:    strings.TrimSpace(d.ChangeReasons),
+		ChangePriorities: strings.TrimSpace(d.ChangePriorities),
+		Hypotheses:       []llm.DraftBriefHypothesis{},
+		Missions:         []llm.DraftBriefMission{},
+	}
+	for _, h := range d.Hypotheses {
+		if strings.TrimSpace(h.Text) != "" {
+			out.Hypotheses = append(out.Hypotheses, h)
+		}
+	}
+	for _, m := range d.Missions {
+		if strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.Description) == "" {
+			continue
+		}
+		pains := []llm.DraftBriefPainPoint{}
+		for _, p := range m.PainPoints {
+			if strings.TrimSpace(p.Activity) != "" && strings.TrimSpace(p.Text) != "" {
+				pains = append(pains, p)
+			}
+		}
+		out.Missions = append(out.Missions, llm.DraftBriefMission{Name: strings.TrimSpace(m.Name), Description: strings.TrimSpace(m.Description), PainPoints: pains})
+	}
+	return out, nil
+}
+
+var errEmptyBrief = &validationError{"brief vide : collez ou importez un texte (note, compte rendu, cahier des charges)"}
 
 var errEmptyTargetContext = &validationError{"mission sans activité : décrivez d'abord son état Actuel (étape 2, Cartographier)"}
 

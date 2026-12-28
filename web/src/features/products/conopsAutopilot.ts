@@ -31,9 +31,12 @@ import { nb } from './conopsShared'
 
 export const AI_SCENARIO = (scenarioId: string) => `scenario:${scenarioId}`
 
-export type AutopilotStage = 'target' | 'scenarios' | 'review' | 'fields' | 'proofread'
+// brief et maps : étapes de « Partir d'un brief » (G3), avant les autres.
+export type AutopilotStage = 'brief' | 'maps' | 'target' | 'scenarios' | 'review' | 'fields' | 'proofread'
 
 export const STAGES: { id: AutopilotStage; label: string }[] = [
+  { id: 'brief', label: 'Lecture du brief (cadrage, hypothèses, missions)' },
+  { id: 'maps', label: 'Cartes des missions (état actuel)' },
   { id: 'target', label: 'Cible des missions' },
   { id: 'scenarios', label: 'Scénarios opérationnels' },
   { id: 'review', label: 'Revue contradictoire' },

@@ -4,6 +4,7 @@ import type {
   ConopsHypothesis,
   ConopsDraftContext,
   TargetProposalContext,
+  ConopsBriefContext,
   ConopsProofreadContext,
   ConopsReviewContext,
   ConopsScenarioContext,
@@ -11,6 +12,7 @@ import type {
   DraftConopsChallenge,
   DraftConopsField,
   DraftTarget,
+  DraftBrief,
   DraftConopsRemark,
   DraftConopsScenario,
   DraftKpiSuggestion,
@@ -291,6 +293,8 @@ export const api = {
     request<DraftConopsField[]>('/draft-conops-fields', { method: 'POST', body: JSON.stringify(context) }),
   // Lot G2 : Cible d'une mission proposée par l'IA.
   proposeTarget: (context: TargetProposalContext) => request<DraftTarget>('/propose-target', { method: 'POST', body: JSON.stringify(context) }),
+  // Lot G3 : cadrage et missions tirés d'un brief.
+  readBrief: (context: ConopsBriefContext) => request<DraftBrief>('/read-brief', { method: 'POST', body: JSON.stringify(context) }),
   getSettings: () => request<Settings>('/settings'),
   saveApiKey: (provider: Provider, apiKey: string, model?: string, baseUrl?: string) =>
     request<Settings>('/settings', { method: 'PUT', body: JSON.stringify({ provider, apiKey, model, baseUrl }) }),

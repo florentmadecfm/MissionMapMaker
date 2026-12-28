@@ -24,6 +24,9 @@ import { loadMissions } from './versionMissions'
 import { useLinkedMissions } from './useLinkedMissions'
 import { acceptTarget, isTargetPending, markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
 import { runAutopilot, type StageResult } from './conopsAutopilot'
+import { applyBrief, attachPainPoints } from './conopsBrief'
+import { nb } from './conopsShared'
+import { generateAndMerge } from '../nl-input/generateUpdate'
 import { AiAssistantBar } from './AiAssistantBar'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 
@@ -519,28 +522,82 @@ export function ProductsScreen({
   // relecture, enchaînés en tâche de fond sur le produit le plus récent.
   // Changer de produit arrête d'appliquer les résultats.
   const [autopilot, setAutopilot] = useState<{ running: boolean; results: StageResult[] } | null>(null)
+  function autopilotIo(productId: string, missions: Project[], before: StageResult[] = []) {
+    return {
+      api,
+      getProduct: () => {
+        const p = draftRef.current
+        if (!p || p.id !== productId) throw new Error('Produit changé : préparation interrompue.')
+        return p
+      },
+      setProduct: (p: Product) => {
+        if (draftRef.current?.id !== productId) return
+        draftRef.current = p
+        setDraftDirty(p)
+      },
+      missions,
+      saveTarget: (missionId: string, target: NonNullable<Project['target']>) => writeMission(missionId, (p) => (p.target ? p : { ...p, target })),
+      onProgress: (results: StageResult[]) => setAutopilot({ running: true, results: [...before, ...results] }),
+    }
+  }
+
   async function prepareAll() {
     const base = draftRef.current
     if (!base || !missionList || autopilot?.running) return
-    const productId = base.id
     setAutopilot({ running: true, results: [] })
     try {
-      await runAutopilot({
-        api,
-        getProduct: () => {
-          const p = draftRef.current
-          if (!p || p.id !== productId) throw new Error('Produit changé : préparation interrompue.')
-          return p
-        },
-        setProduct: (p) => {
-          if (draftRef.current?.id !== productId) return
-          draftRef.current = p
-          setDraftDirty(p)
-        },
-        missions: missionList,
-        saveTarget: (missionId, target) => writeMission(missionId, (p) => (p.target ? p : { ...p, target })),
-        onProgress: (results) => setAutopilot({ running: true, results }),
-      })
+      await runAutopilot(autopilotIo(base.id, missionList))
+    } finally {
+      setAutopilot((a) => (a ? { ...a, running: false } : a))
+    }
+  }
+
+  // Lot G3 : « Partir d'un brief » — l'IA en tire le cadrage et les
+  // missions ; chaque mission est cartographiée (état Actuel, irritants),
+  // puis la préparation par l'IA (G4) enchaîne le reste.
+  async function startFromBrief(text: string) {
+    const base = draftRef.current
+    if (!base || !missionList || autopilot?.running) return
+    const productId = base.id
+    const done: StageResult[] = []
+    const show = (r: StageResult) => setAutopilot({ running: true, results: [...done, r] })
+    setAutopilot({ running: true, results: [] })
+    try {
+      show({ stage: 'brief', status: 'running', detail: '' })
+      let brief
+      try {
+        brief = await api.readBrief({ productName: base.name, brief: text, existingMissions: missionList.map((m) => m.name) })
+      } catch (e) {
+        done.push({ stage: 'brief', status: 'error', detail: String(e) })
+        setAutopilot({ running: true, results: [...done] })
+        return
+      }
+      const latest = draftRef.current
+      if (!latest || latest.id !== productId) return
+      const applied = applyBrief(latest, brief)
+      draftRef.current = applied
+      setDraftDirty(applied)
+      done.push({ stage: 'brief', status: 'done', detail: `${nb(brief.missions.length, 'mission décrite', 'missions décrites')}, ${nb(brief.hypotheses.length, 'hypothèse')}` })
+
+      show({ stage: 'maps', status: 'running', detail: '' })
+      const created: Project[] = []
+      try {
+        for (const m of brief.missions) {
+          const project = await api.createProject(m.name)
+          const { project: mapped } = await generateAndMerge(project, m.description)
+          created.push(await api.saveProject({ ...attachPainPoints(mapped, m.painPoints ?? []), productId }))
+        }
+        done.push(
+          created.length > 0
+            ? { stage: 'maps', status: 'done', detail: nb(created.length, 'carte dessinée', 'cartes dessinées') }
+            : { stage: 'maps', status: 'skipped', detail: 'le brief ne décrit aucune mission' },
+        )
+      } catch (e) {
+        done.push({ stage: 'maps', status: 'error', detail: String(e) })
+      }
+      if (created.length > 0) onMissionsChanged()
+      setAutopilot({ running: true, results: [...done] })
+      await runAutopilot(autopilotIo(productId, [...missionList, ...created], done))
     } finally {
       setAutopilot((a) => (a ? { ...a, running: false } : a))
     }
@@ -917,6 +974,7 @@ export function ProductsScreen({
             readOnly={demoMissionProjects !== undefined}
             autopilot={autopilot}
             onPrepareAll={() => void prepareAll()}
+            onStartFromBrief={(text) => void startFromBrief(text)}
             onRejectTarget={rejectTarget}
             onGoTo={(item) => {
               if ('kind' in item && item.kind === 'scenario') setLocalScenarioFocus(item.ref)

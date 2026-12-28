@@ -668,6 +668,59 @@ type DraftTargetInteraction struct {
 	Condition   string `json:"condition,omitempty"`
 }
 
+// ConopsBriefContext : un brief collé ou importé (note, compte rendu
+// d'entretien, cahier des charges), dont on tire le cadrage et les
+// missions du CONOPS (lot G3).
+type ConopsBriefContext struct {
+	ProductName      string   `json:"productName"`
+	Brief            string   `json:"brief"`
+	ExistingMissions []string `json:"existingMissions,omitempty"`
+}
+
+// DraftBrief : le cadrage tiré du brief et les missions à cartographier —
+// Description raconte l'état ACTUEL de la mission (qui fait quoi, dans
+// quel ordre), assez pour en générer la carte ; PainPoints rattache les
+// irritants aux activités qu'elle nomme.
+type DraftBrief struct {
+	Problem          string                 `json:"problem,omitempty"`
+	Exclusions       string                 `json:"exclusions,omitempty"`
+	Limitations      string                 `json:"limitations,omitempty"`
+	ChangeReasons    string                 `json:"changeReasons,omitempty"`
+	ChangePriorities string                 `json:"changePriorities,omitempty"`
+	Hypotheses       []DraftBriefHypothesis `json:"hypotheses"`
+	Missions         []DraftBriefMission    `json:"missions"`
+}
+
+type DraftBriefHypothesis struct {
+	Text         string `json:"text"`
+	Risk         string `json:"risk,omitempty"`
+	Verification string `json:"verification,omitempty"`
+}
+
+type DraftBriefMission struct {
+	Name        string                `json:"name"`
+	Description string                `json:"description"`
+	PainPoints  []DraftBriefPainPoint `json:"painPoints,omitempty"`
+}
+
+type DraftBriefPainPoint struct {
+	Activity string `json:"activity"`
+	Text     string `json:"text"`
+}
+
+func normalizeDraftBrief(d *DraftBrief) *DraftBrief {
+	if d == nil {
+		d = &DraftBrief{}
+	}
+	if d.Hypotheses == nil {
+		d.Hypotheses = []DraftBriefHypothesis{}
+	}
+	if d.Missions == nil {
+		d.Missions = []DraftBriefMission{}
+	}
+	return d
+}
+
 func normalizeDraftTarget(d *DraftTarget) *DraftTarget {
 	if d == nil {
 		d = &DraftTarget{}

@@ -6372,6 +6372,28 @@ button.us-chip.chip-link:hover:not(:disabled) {
   margin: 0 0 0.3rem;
 }
 /* Lot G4 — barre de l'IA du parcours : tout préparer, file « À valider ». */
+.ai-brief {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #c4b5fd;
+  border-radius: 6px;
+  background: #faf5ff;
+}
+.ai-brief textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.ai-brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 0.4rem;
+}
+.ai-brief-file {
+  cursor: pointer;
+  text-decoration: underline;
+}
 .ai-bar {
   margin: 0.4rem 0 0.6rem;
 }

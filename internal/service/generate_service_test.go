@@ -65,6 +65,10 @@ func (stubGenerator) ProposeTarget(ctx context.Context, targetContext llm.Target
 	return nil, nil
 }
 
+func (stubGenerator) ReadBrief(ctx context.Context, briefContext llm.ConopsBriefContext, systemPrompt string) (*llm.DraftBrief, error) {
+	return nil, nil
+}
+
 func TestGenerate_RejectsTextTooLong(t *testing.T) {
 	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
 	_, err := s.Generate(context.Background(), strings.Repeat("a", maxTextLength+1))
@@ -174,6 +178,7 @@ type recordingGenerator struct {
 	remarks                    []llm.DraftConopsRemark
 	fields                     []llm.DraftConopsField
 	target                     *llm.DraftTarget
+	brief                      *llm.DraftBrief
 }
 
 func (g *recordingGenerator) GenerateProcess(ctx context.Context, text, systemPrompt string) (*llm.DraftProcess, error) {
@@ -238,6 +243,11 @@ func (g *recordingGenerator) DraftConopsFields(ctx context.Context, draftContext
 func (g *recordingGenerator) ProposeTarget(ctx context.Context, targetContext llm.TargetProposalContext, systemPrompt string) (*llm.DraftTarget, error) {
 	g.systemPrompt = systemPrompt
 	return g.target, nil
+}
+
+func (g *recordingGenerator) ReadBrief(ctx context.Context, briefContext llm.ConopsBriefContext, systemPrompt string) (*llm.DraftBrief, error) {
+	g.systemPrompt = systemPrompt
+	return g.brief, nil
 }
 
 // Le système envoyé au LLM doit être le prompt (contexte/objectif) suivi du
@@ -566,5 +576,43 @@ func TestProposeTarget_DropsIncompleteItems(t *testing.T) {
 	}
 	if !s.Prompts().ConopsTarget.Customized || s.Prompts().ConopsDraft.Customized {
 		t.Fatal("seule la 13e paire doit être personnalisée")
+	}
+}
+
+// Lot G3 : du brief au CONOPS — brief vide ou trop long refusé ; éléments
+// incomplets écartés, champs nettoyés ; 14e paire transmise.
+func TestReadBrief_RejectsEmptyOrTooLong(t *testing.T) {
+	s := NewGenerateService(stubGenerator{}, llm.ProviderMistral, "m", "")
+	if _, err := s.ReadBrief(context.Background(), llm.ConopsBriefContext{Brief: "  "}); err != errEmptyBrief {
+		t.Fatalf("expected errEmptyBrief, got %v", err)
+	}
+	if _, err := s.ReadBrief(context.Background(), llm.ConopsBriefContext{Brief: strings.Repeat("a", maxTextLength+1)}); err != errTextTooLong {
+		t.Fatalf("expected errTextTooLong, got %v", err)
+	}
+}
+
+func TestReadBrief_KeepsCompleteItems(t *testing.T) {
+	g := &recordingGenerator{brief: &llm.DraftBrief{
+		Problem:    "  L'appelant se répète.  ",
+		Hypotheses: []llm.DraftBriefHypothesis{{Text: "Les opérateurs acceptent un questionnaire commun."}, {Text: " "}},
+		Missions: []llm.DraftBriefMission{
+			{Name: " Traiter un appel ", Description: "L'opérateur décroche puis transfère.", PainPoints: []llm.DraftBriefPainPoint{{Activity: "transférer", Text: "3 transferts"}, {Activity: "", Text: "x"}}},
+			{Name: "Sans description"},
+		},
+	}}
+	s := NewGenerateService(g, llm.ProviderMistral, "m", "")
+	s.SetPrompts(PromptOverrides{ConopsBrief: "LECTEUR", ConopsBriefContext: "CONTEXTE BRIEF"})
+	d, err := s.ReadBrief(context.Background(), llm.ConopsBriefContext{ProductName: "P", Brief: "Compte rendu d'entretien."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Problem != "L'appelant se répète." || len(d.Hypotheses) != 1 || len(d.Missions) != 1 || d.Missions[0].Name != "Traiter un appel" || len(d.Missions[0].PainPoints) != 1 {
+		t.Fatalf("brief = %+v", d)
+	}
+	if !strings.Contains(g.systemPrompt, "CONTEXTE BRIEF") || !strings.Contains(g.systemPrompt, "LECTEUR") {
+		t.Fatalf("system prompt = %q", g.systemPrompt)
+	}
+	if !s.Prompts().ConopsBrief.Customized || s.Prompts().ConopsTarget.Customized {
+		t.Fatal("seule la 14e paire doit être personnalisée")
 	}
 }

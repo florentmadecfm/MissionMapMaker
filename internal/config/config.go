@@ -92,6 +92,9 @@ type PromptSettings struct {
 	// ConopsTarget* : 13e paire — Cible d'une mission proposée (lot G2).
 	ConopsTarget        string `json:"conopsTarget,omitempty"`
 	ConopsTargetContext string `json:"conopsTargetContext,omitempty"`
+	// ConopsBrief* : 14e paire — du brief au CONOPS (lot G3).
+	ConopsBrief        string `json:"conopsBrief,omitempty"`
+	ConopsBriefContext string `json:"conopsBriefContext,omitempty"`
 }
 
 type Config struct {

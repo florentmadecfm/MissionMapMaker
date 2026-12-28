@@ -26,8 +26,16 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
   // Lot G1 : une saisie fait sienne une proposition de l'IA.
   const update = (patch: Partial<ProductConops>) => onChange({ ...product, conops: withEdit(conops, patch) })
   const badge = (field: string) => <AiPendingBadge product={product} field={field} onChange={onChange} readOnly={readOnly} />
+  // Lot G3 : modifier une hypothèse proposée par l'IA la fait sienne.
   const updateHypothesis = (id: string, patch: Partial<ConopsHypothesis>) =>
-    update({ hypotheses: conops.hypotheses.map((h) => (h.id === id ? { ...h, ...patch } : h)) })
+    onChange({
+      ...product,
+      conops: {
+        ...conops,
+        hypotheses: conops.hypotheses.map((h) => (h.id === id ? { ...h, ...patch } : h)),
+        ...(conops.aiPending?.includes(`hypothesis:${id}`) ? { aiPending: conops.aiPending.filter((k) => k !== `hypothesis:${id}`) } : {}),
+      },
+    })
   const scenarioCode = (id?: string) => conops.scenarios.find((sc) => sc.id === id)?.code
 
   const open = openId ? conops.hypotheses.find((h) => h.id === openId) : undefined

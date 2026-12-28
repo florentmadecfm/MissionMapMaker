@@ -474,3 +474,36 @@ func proposeTargetToolSpec() ToolSpec {
 		Required: []string{"activities", "interactions"},
 	}
 }
+
+func readBriefToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	hypothesis := map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"text": stringProp, "risk": stringProp, "verification": stringProp},
+		"required":   []string{"text"},
+	}
+	painPoint := map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"activity": stringProp, "text": stringProp},
+		"required":   []string{"activity", "text"},
+	}
+	mission := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"name": stringProp, "description": stringProp,
+			"painPoints": map[string]any{"type": "array", "items": painPoint},
+		},
+		"required": []string{"name", "description"},
+	}
+	return ToolSpec{
+		Name:        "read_brief",
+		Description: "Enregistre le cadrage et les missions tirés du brief.",
+		Properties: map[string]any{
+			"problem": stringProp, "exclusions": stringProp, "limitations": stringProp,
+			"changeReasons": stringProp, "changePriorities": stringProp,
+			"hypotheses": map[string]any{"type": "array", "items": hypothesis},
+			"missions":   map[string]any{"type": "array", "items": mission},
+		},
+		Required: []string{"missions"},
+	}
+}
