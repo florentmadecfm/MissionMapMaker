@@ -203,7 +203,8 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 		`"modes":[{"id":"m1","name":"Dégradé","description":"Sans localisation","scenarioIds":["scn3"]}],` +
 		`"advantages":"Plus rapide","disadvantages":"Dépend du réseau","alternatives":"Un numéro par service",` +
 		`"glossary":["AML : localisation mobile avancée"],"references":["Directive 2018/1972"],` +
-		`"organizationalImpacts":"Un seul plateau","transitionImpacts":"Double numérotation pendant 3 mois","aiPending":["field:training"]}}`)
+		`"organizationalImpacts":"Un seul plateau","transitionImpacts":"Double numérotation pendant 3 mois","aiPending":["field:training"],` +
+		`"conceptOverview":"Un seul plateau reçoit tous les appels"}}`)
 	var p Product
 	if err := json.Unmarshal(raw, &p); err != nil {
 		t.Fatal(err)
@@ -225,6 +226,9 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 	}
 	if c.Advantages != "Plus rapide" || c.Disadvantages != "Dépend du réseau" || c.Alternatives != "Un numéro par service" {
 		t.Fatalf("analyse perdue : %+v", c)
+	}
+	if c.ConceptOverview != "Un seul plateau reçoit tous les appels" {
+		t.Fatalf("vue d'ensemble du concept perdue : %q", c.ConceptOverview)
 	}
 	if c.OrganizationalImpacts != "Un seul plateau" || c.TransitionImpacts != "Double numérotation pendant 3 mois" {
 		t.Fatalf("impacts perdus : %+v", c)

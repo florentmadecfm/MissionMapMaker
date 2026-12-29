@@ -16,6 +16,7 @@ import type { ConopsDocument } from './conopsDocument'
 // réglementation, le retrait… peuvent légitimement ne citer aucun acteur.
 const SUBSTANCE_FIELDS = [
   'problem',
+  'conceptOverview',
   'changeReasons',
   'changePriorities',
   'advantages',

@@ -50,6 +50,7 @@ export const missingFields = (doc: ConopsDocument, c: ProductConops) => draftabl
 // revue, SSS…) ou par une personne (validation).
 const CHECK_FIELDS: Record<string, string[]> = {
   problem: ['problem'],
+  concept: ['conceptOverview'],
   justification: ['changeReasons', 'changePriorities'],
   exclusions: ['exclusions'],
   environment: ['places', 'regulations', 'safety'],
@@ -62,7 +63,7 @@ const CHECK_FIELDS: Record<string, string[]> = {
 
 // Champs qu'un contrôle en échec fait rédiger : vides, ou trop sommaires
 // pour un contrôle qui exige une phrase.
-const SENTENCE_FIELDS = new Set(['problem', 'changeReasons', 'advantages', 'disadvantages', 'organizationalImpacts'])
+const SENTENCE_FIELDS = new Set(['problem', 'conceptOverview', 'changeReasons', 'advantages', 'disadvantages', 'organizationalImpacts'])
 // generic : champs jugés génériques (lot I1, contrôle « substance ») — à
 // réécrire en citant le document, ce que leur consigne dit à l'IA.
 export function fieldsToRepair(checkId: string, doc: ConopsDocument, c: ProductConops, generic: string[] = []): DraftableField[] {

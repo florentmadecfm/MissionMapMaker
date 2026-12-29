@@ -484,6 +484,8 @@ export interface ProductConops {
   changesNotRetained?: string
   // Modes de fonctionnement, illustrés par des scénarios (§5).
   modes?: ConopsMode[]
+  // Lot I3 : vue d'ensemble du concept proposé (§5).
+  conceptOverview?: string
   // Analyse du système proposé (§8 de l'IEEE 1362, §10 du document).
   advantages?: string
   disadvantages?: string

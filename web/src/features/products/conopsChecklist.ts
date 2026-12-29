@@ -2,7 +2,7 @@ import type { Product, ProductConops, Project, ProjectVariant } from '../../api/
 import { OUT_OF_PRODUCT, versionState } from './productVersions'
 import { filled, targetOf } from './conopsShared'
 import { allApproved, openComments, reviewOf } from './conopsReview'
-import { type ConopsDocument, actorRows } from './conopsDocument'
+import { type ConopsDocument, actorRows, effectiveModes } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
 import { coverageGaps, discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
@@ -104,7 +104,8 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const coverage = scenarioCoverage(product, missions)
   const gaps = coverageGaps(product, missions)
   const needs = revealedNeeds(product)
-  const modes = (c.modes ?? []).filter((m) => filled(m.name))
+  // Lot I3 : les modes saisis, sinon ceux que les familles des scénarios établissent.
+  const modes = effectiveModes(product).modes
   const scenarioIds = new Set(retained.map((sc) => sc.id))
   const holes = aiHoles(doc, c)
   const misplaced = misplacedDecisions(product, missions)
@@ -165,6 +166,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       label: 'Soutien décrit (formation, maintenance, retrait)',
       ok: filled(c.training) && filled(c.maintenance) && filled(c.retirement),
       hint: '§7.',
+    },
+    {
+      id: 'concept',
+      label: 'Concept proposé présenté dans son ensemble (une phrase au moins)',
+      ok: isSentence(c.conceptOverview),
+      hint: '§5 — comment les missions se déroulent avec le produit, qui fait quoi, ce qui change par rapport à aujourd’hui.',
     },
     {
       id: 'scenarios',

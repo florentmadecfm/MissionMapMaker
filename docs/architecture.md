@@ -1335,3 +1335,41 @@ panneau « Cas à couvrir ») :
   manquantes, objection traitée) ; e2e `express-degraded.spec.ts` (cas
   proposés par l'IA, objection traitée par un scénario de panne) ; e2e
   des préparations mis à jour (appels ciblés en plus).
+
+**I3 — un vrai concept proposé** (champ `conceptOverview`,
+`conopsDocument.effectiveModes`, `withoutEmptyColumns`) :
+
+- Le §5 s'ouvre sur une *vue d'ensemble* : en quelques phrases, comment
+  les missions se déroulent avec le produit, qui fait quoi, ce qui change
+  par rapport à aujourd'hui. Champ du produit (Go et TypeScript),
+  rédigé par l'IA avec les autres champs vides (« Tout préparer »,
+  « Combler les manques »), relu dans la file.
+  - Contrôle recommandé « Concept proposé présenté dans son ensemble » :
+    une phrase au moins ; « Réparer (IA) » le rédige.
+  - Le champ fait partie des textes dont on vérifie qu'ils citent le
+    CONOPS (lot I1).
+- Modes de fonctionnement : sans mode saisi, le document présente ceux
+  que les familles des scénarios retenus établissent déjà (normal :
+  nominal, charge, exception ; dégradé : panne ; maintenance), avec leurs
+  scénarios. Avant, il écrivait « À compléter » alors que la réponse
+  était sous ses yeux. Les modes saisis restent prioritaires ; le
+  contrôle (avancé) voit les modes déduits.
+- Dans le Word, une colonne vide sur toutes ses lignes (« — ») disparaît :
+  Description et Exigences de la carte Cible, Définition des mesures,
+  Objectifs des acteurs, Criticité… Un tableau réduit à sa seule première
+  colonne disparaît aussi (la traçabilité sans aucune exigence se dit en
+  une phrase). L'onglet garde toutes les colonnes : c'est là qu'on les
+  remplit.
+- Arbitrages :
+  - La vue d'ensemble est recommandée, pas essentielle : la préparation
+    par l'IA la rédige toujours ; un produit plus ancien ne se trouve pas
+    bloqué.
+  - Les modes déduits ne sont pas enregistrés : ils suivent les scénarios.
+    Les saisir (étape 3, « Proposer depuis les familles des scénarios »)
+    permet de les nommer et de les décrire autrement.
+  - « ? » (valeur de départ ou cible inconnue) n'est pas une cellule vide :
+    la colonne reste, le manque se voit.
+- Tests : `conopsQuality.test.ts` (vue d'ensemble, contrôle, réparation,
+  texte générique ; modes saisis ou déduits ; colonnes vides) ;
+  `internal/domain` (aller-retour JSON du champ) ; texte de référence 112
+  relu (modes déduits, colonnes vides retirées).

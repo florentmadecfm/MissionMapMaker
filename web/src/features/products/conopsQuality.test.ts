@@ -3,7 +3,7 @@ import * as docx from 'docx'
 import type { Product, Project } from '../../api/types'
 import { normalizeProduct } from '../../api/client'
 import { emergencyMission, emergencyProduct } from '../help/emergencyExample'
-import { buildConops } from './conopsDocument'
+import { buildConops, effectiveModes } from './conopsDocument'
 import { condensedBlocks, conopsPlainText } from './conopsText'
 import { buildConopsDocx } from './exportConops'
 import { withoutLabel } from './conopsShared'
@@ -173,5 +173,39 @@ describe('I2 — modes dégradés obligatoires', () => {
     expect(next.conops.scenarios.at(-1)?.id).toBe(scenario!.id)
     expect(next.conops.challenges?.[0]).toMatchObject({ status: 'retained', reason: `Traitée par le scénario ${scenario!.code}.` })
     expect(treatByScenario(open, 'inconnue', [mission])).toEqual({ product: open })
+  })
+})
+
+describe('I3 — un vrai concept proposé', () => {
+  it('le §5 s’ouvre sur la vue d’ensemble ; contrôle recommandé, réparable par l’IA, et ancré', () => {
+    const doc = buildConops(example, [mission], { document: true })
+    const concept = doc.sections.find((s) => s.id === 'concept')!
+    expect(concept.blocks[0]).toMatchObject({ kind: 'field', field: 'conceptOverview', label: 'Vue d’ensemble' })
+    const check = (p: typeof example) => conopsChecklist(p, [mission], buildConops(p, [mission], { document: true })).find((c) => c.id === 'concept')!
+    expect([check(example).ok, check(example).level]).toEqual([false, 'recommended'])
+    expect(fieldsToRepair('concept', doc, example.conops).map((f) => f.key)).toEqual(['conceptOverview'])
+    const described = { ...example, conops: { ...example.conops, conceptOverview: 'Un seul plateau : l’opérateur de prise d’appel qualifie, le chef de salle engage les moyens.' } }
+    expect(check(described).ok).toBe(true)
+    const hollow = { ...example, conops: { ...example.conops, conceptOverview: 'Un concept moderne, simple et efficace pour tous les usagers.' } }
+    expect(genericFields(hollow, [mission], buildConops(hollow, [mission], { document: true })).map((f) => f.key)).toEqual(['conceptOverview'])
+  })
+
+  it('modes : ceux saisis, sinon déduits des familles des scénarios retenus — le contrôle les voit', () => {
+    expect(effectiveModes(example)).toMatchObject({ derived: true, modes: [{ name: 'Normal' }, { name: 'Dégradé' }] })
+    const saved = { ...example, conops: { ...example.conops, modes: [{ id: 'md', name: 'Secours', scenarioIds: [example.conops.scenarios[2].id] }] } }
+    expect(effectiveModes(saved)).toMatchObject({ derived: false, modes: [{ name: 'Secours' }] })
+    expect(conopsChecklist(example, [mission], buildConops(example, [mission], { document: true })).find((c) => c.id === 'modes')!.ok).toBe(true)
+    expect(effectiveModes({ ...example, conops: { ...example.conops, scenarios: [] } }).modes).toEqual([])
+  })
+
+  it('le Word perd les colonnes vides et les tableaux réduits à une colonne ; l’onglet les garde', () => {
+    const table = (doc: ReturnType<typeof buildConops>, id: string) => doc.sections.find((s) => s.id === id)!.blocks.find((b) => b.kind === 'mapOrTable' || b.kind === 'table')
+    const word = buildConops(example, [mission], { document: true })
+    const screen = buildConops(example, [mission])
+    expect(table(word, 'concept')).toMatchObject({ headers: ['Phase', 'Activité', 'Acteur', 'Version'] })
+    expect(table(screen, 'concept')).toMatchObject({ headers: ['Phase', 'Activité', 'Description', 'Acteur', 'Version', 'Exigences'] })
+    // Traçabilité sans aucune exigence : la phrase suffit, le tableau part.
+    expect(word.sections.find((s) => s.id === 'traceability')!.blocks.map((b) => b.kind)).toEqual(['missing'])
+    expect(table(word, 'moe')).toMatchObject({ headers: ['Indicateur', 'Départ', 'Cible', 'Mesuré sur'] })
   })
 })

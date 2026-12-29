@@ -1,9 +1,9 @@
-import type { Activity, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
+import type { Activity, ConopsMode, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import type { JourneyStep } from './journey'
 import { ALL_VERSIONS, computeCoverage, versionLabel, versionState, versionTagOf } from './productVersions'
 import { actorName, bare, deName, isOut, joinFr, mid, nb, sortedActivities, targetOf } from './conopsShared'
 import { HYPOTHESIS_STATUS_LABEL, fallenAlert, hypothesisStatus, statedHypotheses } from './conopsHypotheses'
-import { type ScenarioView, decisionShares, discardedScenarios, retainedScenarios, scenarioKindLabel, scenarioViews } from './conopsScenarios'
+import { type ScenarioView, decisionShares, discardedScenarios, retainedScenarios, scenarioKindLabel, scenarioViews, suggestedModes } from './conopsScenarios'
 import { challengeStatus } from './conopsChallenges'
 import { roleImpacts, unchangedRoles } from './conopsImpacts'
 import { GLOSSARY } from '../help/glossary'
@@ -592,7 +592,16 @@ function environmentSection(product: Product, missions: Project[], document = fa
 }
 
 function conceptSection(product: Product, missions: Project[], document = false): ConopsSection {
-  const blocks: ConopsBlock[] = []
+  // Lot I3 (audit qualité : le §5 n'était qu'une suite de tableaux) : la
+  // vue d'ensemble du concept, en quelques phrases, avant les missions.
+  const blocks: ConopsBlock[] = [
+    {
+      kind: 'field',
+      field: 'conceptOverview',
+      label: 'Vue d’ensemble',
+      placeholder: 'En quelques phrases : comment les missions se déroulent avec le produit, qui fait quoi, ce qui change par rapport à aujourd’hui.',
+    },
+  ]
   for (const m of missions) {
     blocks.push({ kind: 'heading', text: `Mission « ${m.name} » — avec le produit` })
     const t = targetOf(m)
@@ -870,13 +879,29 @@ function moeSection(product: Product, missions: Project[], document = false): Co
   }
 }
 
+// Lot I3 : les modes saisis ; à défaut, ceux que les familles des
+// scénarios retenus établissent déjà (normal, dégradé, maintenance) — le
+// document n'écrit plus « À compléter » quand la réponse est sous ses yeux.
+export function effectiveModes(product: Product): { modes: ConopsMode[]; derived: boolean } {
+  const saved = (product.conops.modes ?? []).filter((m) => m.name?.trim())
+  if (saved.length > 0) return { modes: saved, derived: false }
+  return { modes: suggestedModes(product.conops.scenarios), derived: true }
+}
+
 // Lot D — modes de fonctionnement (IEEE 1362 §5.4), chacun illustré par
 // des scénarios ; édités à l'étape 3 (Scénariser).
 function modesBlocks(product: Product, document: boolean): ConopsBlock[] {
-  const modes = (product.conops.modes ?? []).filter((m) => m.name?.trim())
+  const { modes, derived } = effectiveModes(product)
   const codeOf = new Map(product.conops.scenarios.map((sc) => [sc.id, sc.code]))
   const codes = (ids: string[]) => ids.map((id) => codeOf.get(id)).filter((c): c is string => Boolean(c))
   const blocks: ConopsBlock[] = [{ kind: 'heading', text: 'Modes de fonctionnement' }]
+  if (derived && modes.length > 0)
+    blocks.push({
+      kind: 'paragraph',
+      text: document
+        ? 'Les familles des scénarios retenus établissent les modes suivants.'
+        : 'Déduits des familles des scénarios retenus — à confirmer ou préciser à l’étape 3 (« Proposer depuis les familles des scénarios »).',
+    })
   if (modes.length === 0) {
     blocks.push({
       kind: 'missing',
@@ -891,7 +916,7 @@ function modesBlocks(product: Product, document: boolean): ConopsBlock[] {
       const illustrated = codes(m.scenarioIds)
       blocks.push({
         kind: 'paragraph',
-        text: `Mode « ${m.name!.trim()} »${m.description?.trim() ? ` : ${bare(m.description)}` : ''}.${illustrated.length > 0 ? ` Scénarios : ${joinFr(illustrated)}.` : ''}`,
+        text: `Mode « ${m.name!.trim()} »${m.description?.trim() ? ` : ${mid(m.description)}` : ''}.${illustrated.length > 0 ? ` Scénarios : ${joinFr(illustrated)}.` : ''}`,
       })
     }
     return blocks
@@ -1051,6 +1076,19 @@ const referencesAnnex = (product: Product): ConopsSection => {
   }
 }
 
+// Lot I3 (audit qualité : colonnes « Description », « Exigences »,
+// « Définition » remplies de « — » dans le Word) : en mode document, une
+// colonne vide sur toutes ses lignes disparaît ; un tableau réduit à sa
+// première colonne aussi (le texte qui l'accompagne dit déjà ce qui manque).
+const EMPTY_CELL = new Set(['', '—'])
+function withoutEmptyColumns(block: ConopsBlock): ConopsBlock | null {
+  if ((block.kind !== 'table' && block.kind !== 'mapOrTable') || block.rows.length === 0) return block
+  const keep = block.headers.map((_, i) => i === 0 || block.rows.some((r) => !EMPTY_CELL.has((r[i] ?? '').trim())))
+  if (keep.every(Boolean)) return block
+  if (block.kind === 'table' && keep.filter(Boolean).length === 1) return null
+  return { ...block, headers: block.headers.filter((_, i) => keep[i]), rows: block.rows.map((r) => r.filter((_, i) => keep[i])) }
+}
+
 export function buildConops(product: Product, missions: Project[], options: ConopsBuildOptions = {}): ConopsDocument {
   const d = Boolean(options.document)
   const sections: ConopsSection[] = [
@@ -1092,6 +1130,8 @@ export function buildConops(product: Product, missions: Project[], options: Cono
     level: CONOPS_LEVEL,
     productName: product.name,
     missionNames: missions.map((m) => m.name),
-    sections,
+    sections: d
+      ? sections.map((s) => ({ ...s, blocks: s.blocks.map(withoutEmptyColumns).filter((b): b is ConopsBlock => b !== null) }))
+      : sections,
   }
 }

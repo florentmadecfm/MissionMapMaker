@@ -32,21 +32,21 @@ Localisation | Demander l’adresse oralement | Opérateur de prise d’appel | 
 Engagement des moyens | Engager les moyens | Chef de salle | —
 Engagement des moyens | Partir en intervention | Moyens de secours | —
 ## Situation chiffrée
-Phase | Durée | Satisfaction | Criticité
-Décroché | 25 s | insatisfait | —
-Qualification | 90 s | — | —
-Localisation | 60 s | très insatisfait | —
-Engagement des moyens | 2 min | — | —
+Phase | Durée | Satisfaction
+Décroché | 25 s | insatisfait
+Qualification | 90 s | —
+Localisation | 60 s | très insatisfait
+Engagement des moyens | 2 min | —
 ## Irritants
 Irritants relevés : lors de « Décrocher » (Opérateur de prise d’appel), attente de 25 s en moyenne avant décroché aux heures de pointe ; lors de « Transférer au service compétent » (Opérateur de prise d’appel), 3 appels sur 10 transférés plus d’une fois ; l’appelant se répète ; lors de « Demander l’adresse oralement » (Opérateur de prise d’appel), adresse imprécise ou inconnue de l’appelant.
 ## Justification du changement
 [À compléter] Pourquoi changer, priorités entre les changements, changements envisagés mais non retenus
 
 # 3. Acteurs
-Acteur | Type | Rôle | Objectifs | Frustrations | Missions
-Opérateur de prise d’appel | Personne | Décroche, qualifie l’urgence et crée la fiche d’intervention. | — | Ressaisir les mêmes informations à chaque transfert | Traiter un appel d’urgence
-Chef de salle | Personne | Arbitre l’engagement des moyens et les priorités en période de pic. | — | — | Traiter un appel d’urgence
-Service de localisation | Système | Fournit la position du téléphone de l’appelant (AML). | — | — | Traiter un appel d’urgence
+Acteur | Type | Rôle | Frustrations | Missions
+Opérateur de prise d’appel | Personne | Décroche, qualifie l’urgence et crée la fiche d’intervention. | Ressaisir les mêmes informations à chaque transfert | Traiter un appel d’urgence
+Chef de salle | Personne | Arbitre l’engagement des moyens et les priorités en période de pic. | — | Traiter un appel d’urgence
+Service de localisation | Système | Fournit la position du téléphone de l’appelant (AML). | — | Traiter un appel d’urgence
 ## Autres acteurs de l’opération
 Ils n’utilisent pas le produit mais prennent part à l’opération ; leurs échanges avec le produit sont au §4.
 Acteur | Type | Rôle | Objectifs | Missions
@@ -76,20 +76,23 @@ Réglementation et normes : Directive européenne 2018/1972 (localisation AML), 
 Contraintes de sécurité et de sûreté : Tout appel doit être décroché, même en cas de panne d’un composant : mode dégradé sans localisation.
 
 # 5. Concept proposé
+Vue d’ensemble : [À compléter]
 ## Mission « Traiter un appel d’urgence » — avec le produit
 Avec le produit, la mission compte 6 activités ; toutes sont situées dans une version du produit.
 [Carte] Carte de la mission « Traiter un appel d’urgence » — Cible, avec le produit
-Phase | Activité | Description | Acteur | Version | Exigences
-Décroché | Décrocher (file d’appels unique) | — | Opérateur de prise d’appel | V1 — Prise d’appel unifiée | —
-Qualification | Qualifier avec le questionnaire commun | — | Opérateur de prise d’appel | V1 — Prise d’appel unifiée | —
-Localisation | Localiser le téléphone automatiquement | — | Service de localisation | V2 — Localisation automatique | —
-Localisation | Confirmer la position avec l’appelant | — | Opérateur de prise d’appel | V2 — Localisation automatique | —
-Engagement des moyens | Partager la fiche sans ressaisie | — | Opérateur de prise d’appel | V1 — Prise d’appel unifiée | —
-Engagement des moyens | Engager les moyens depuis la fiche | — | Chef de salle | V1 — Prise d’appel unifiée | —
+Phase | Activité | Acteur | Version
+Décroché | Décrocher (file d’appels unique) | Opérateur de prise d’appel | V1 — Prise d’appel unifiée
+Qualification | Qualifier avec le questionnaire commun | Opérateur de prise d’appel | V1 — Prise d’appel unifiée
+Localisation | Localiser le téléphone automatiquement | Service de localisation | V2 — Localisation automatique
+Localisation | Confirmer la position avec l’appelant | Opérateur de prise d’appel | V2 — Localisation automatique
+Engagement des moyens | Partager la fiche sans ressaisie | Opérateur de prise d’appel | V1 — Prise d’appel unifiée
+Engagement des moyens | Engager les moyens depuis la fiche | Chef de salle | V1 — Prise d’appel unifiée
 ## Alternatives et modes dégradés repérés
 Si localisation en panne, on passe de « Localiser le téléphone automatiquement » à « Confirmer la position avec l’appelant ».
 ## Modes de fonctionnement
-[À compléter] modes de fonctionnement (normal, dégradé, maintenance…), chacun illustré par ses scénarios.
+Les familles des scénarios retenus établissent les modes suivants.
+Mode « Normal » : fonctionnement courant, y compris en pic d’activité et dans les cas hors norme. Scénarios : SCN-001 et SCN-002.
+Mode « Dégradé » : une partie du système est indisponible : la mission continue sans elle. Scénarios : SCN-003.
 
 # 6. Scénarios opérationnels
 ### SCN-001 — Un témoin signale un accident sur une route départementale (Nominal, mission Traiter un appel d’urgence)
@@ -140,10 +143,10 @@ Risques :
 - Résistance au changement des services habitués à leur propre numéro
 
 # 9. Mesures d’efficacité
-Indicateur | Définition | Départ | Cible | Mesuré sur
-Délai de décroché (s) | — | 25 | 10 | Décroché (Traiter un appel d’urgence)
-Délai de mise en alerte des moyens (min) | — | 4 | 2 | Engagement des moyens (Traiter un appel d’urgence)
-Appels transférés plus d’une fois (%) | — | 30 | 5 | Qualification (Traiter un appel d’urgence)
+Indicateur | Départ | Cible | Mesuré sur
+Délai de décroché (s) | 25 | 10 | Décroché (Traiter un appel d’urgence)
+Délai de mise en alerte des moyens (min) | 4 | 2 | Engagement des moyens (Traiter un appel d’urgence)
+Appels transférés plus d’une fois (%) | 30 | 5 | Qualification (Traiter un appel d’urgence)
 
 # 10. Analyse du système proposé
 Avantages : [À compléter]
@@ -197,7 +200,3 @@ Documents de référence :
 
 # F. Traçabilité des scénarios
 [À compléter] 3 scénarios sans exigence liée.
-Scénario | Exigences | Tests
-SCN-001 — Un témoin signale un accident sur une route départementale | — | —
-SCN-002 — Afflux d’appels pour un incendie visible de loin | — | —
-SCN-003 — Le service de localisation ne répond plus | — | —

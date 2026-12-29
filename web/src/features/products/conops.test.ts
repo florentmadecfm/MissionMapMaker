@@ -119,7 +119,7 @@ describe('buildConops', () => {
     const table = buildConops(withModes, [mission]).sections.find((s) => s.id === 'concept')!.blocks.find((b) => b.kind === 'table' && b.headers[0] === 'Mode')
     expect(table).toMatchObject({ rows: [['Dégradé', 'Sans caisse', 'SCN-001']], edit: 'scenariser' })
     const word = texts(buildConops(withModes, [mission], { document: true }).sections.find((s) => s.id === 'concept')!.blocks)
-    expect(word).toContain('Mode « Dégradé » : Sans caisse. Scénarios : SCN-001.')
+    expect(word).toContain('Mode « Dégradé » : sans caisse. Scénarios : SCN-001.')
   })
 
   it('§10 : analyse — gains visés (KPI), limitations du cadrage, issue de la revue', () => {
