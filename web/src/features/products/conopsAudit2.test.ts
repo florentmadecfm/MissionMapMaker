@@ -8,6 +8,7 @@ import { conopsChecklist } from './conopsChecklist'
 import { absentDeciders } from './conopsSubstance'
 import { degradedLikeNominal, duplicateScenarios, orphanSteps, withoutOrphanSteps } from './conopsScenarios'
 import { kpiProblem } from './conopsChecklist'
+import { applyScenarioDetails, scenarioDetailContext } from './conopsEssentials'
 import { goneRoles, roleImpacts } from './conopsImpacts'
 
 // Lots K du 2e audit qualité du CONOPS produit.
@@ -110,5 +111,28 @@ describe('lot K2 : les contrôles qui laissaient passer', () => {
     const lazy = withScenario(example, 'SCN-003', { steps: scenario(example, 'SCN-001').steps })
     expect(degradedLikeNominal(lazy.conops).map((d) => [d.scenario.code, d.nominal.code])).toEqual([['SCN-003', 'SCN-001']])
     expect(check(lazy, 'degradedDiffers').ok).toBe(false)
+  })
+})
+
+describe('lot K4 : ce qui est décidé au point de décision', () => {
+  it('le document dit qui décide quoi', () => {
+    expect(text(example)).toContain('Point de décision : Chef de salle décide de regrouper les appels sur l’événement, au 5e appel pour un même lieu')
+  })
+
+  it('une fiche sans « quoi » est incomplète ; l’IA ne remplit que ce qui manque', () => {
+    const vague = withScenario(example, 'SCN-002', { decisionPoint: { who: 'Chef de salle', when: 'au 5e appel' } })
+    expect(check(vague, 'scenarioDetails').ok).toBe(false)
+    const sc = scenario(vague, 'SCN-002')
+    expect(scenarioDetailContext(vague, [mission])!.fields.map((f) => f.key)).toEqual([`scn:${sc.id}:decisionWhat`])
+    const { conops } = applyScenarioDetails(vague.conops, [
+      { key: `scn:${sc.id}:decisionWhat`, text: 'Ce qui est décidé : de regrouper les appels' },
+      { key: `scn:${sc.id}:decisionWho`, text: 'Opérateur' },
+    ])
+    const dp = conops.scenarios.find((s) => s.id === sc.id)!.decisionPoint
+    // Le libellé répété par l'IA est retiré (majuscule rendue en minuscule
+    // au milieu de la phrase du document) ; le décideur écrit reste.
+    expect(dp).toMatchObject({ who: 'Chef de salle', what: 'De regrouper les appels', when: 'au 5e appel' })
+    const filledIn = { ...vague, conops }
+    expect(text(filledIn)).toContain('Chef de salle décide de regrouper les appels, au 5e appel')
   })
 })

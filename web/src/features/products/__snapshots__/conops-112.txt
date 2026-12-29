@@ -106,7 +106,7 @@ Déclencheur : Un témoin appelle le 112 depuis le bord de la route.
 3. Opérateur de prise d’appel : Confirmer la position avec l’appelant — le système propose, une personne valide
 4. Opérateur de prise d’appel : Partager la fiche sans ressaisie
 5. Chef de salle : Engager les moyens depuis la fiche — une personne décide
-Point de décision : Chef de salle décide, à la réception de la fiche, sur la base de : gravité, position confirmée, moyens disponibles.
+Point de décision : Chef de salle décide des moyens à engager et de leur priorité, à la réception de la fiche, sur la base de : gravité, position confirmée, moyens disponibles.
 Résultat attendu : Les moyens partent avec la position exacte, sans que le témoin ait répété son récit.
 Critère de succès : Mise en alerte des moyens en moins de 2 minutes après le décroché.
 Besoins révélés : Obtenir la position du téléphone sans la demander à l’appelant
@@ -116,7 +116,7 @@ Déclencheur : 100 appels en 10 minutes pour le même incendie.
 1. Opérateur de prise d’appel : Décrocher (file d’appels unique)
 2. Opérateur de prise d’appel : Reconnaît un appel déjà traité et le rattache à la fiche existante
 3. Chef de salle : Regroupe les appels sur l’événement et garde des opérateurs pour les autres urgences — une personne décide
-Point de décision : Chef de salle décide, au 5e appel pour un même lieu, sur la base de : appels regroupés par position.
+Point de décision : Chef de salle décide de regrouper les appels sur l’événement, au 5e appel pour un même lieu, sur la base de : appels regroupés par position.
 Résultat attendu : Les appels redondants sont rattachés ; les autres urgences restent décrochées à temps.
 Critère de succès : Délai de décroché des autres appels inférieur à 15 s pendant le pic.
 Besoins révélés : Regrouper les appels qui portent sur le même événement
@@ -125,7 +125,7 @@ Pourquoi ce scénario : Mode dégradé : la V2 ne doit pas rendre l’opérateur
 Déclencheur : La position n’arrive pas dans les 5 secondes.
 1. Opérateur de prise d’appel : Qualifier avec le questionnaire commun
 2. Opérateur de prise d’appel : Demande l’adresse oralement, comme aujourd’hui
-Point de décision : Opérateur de prise d’appel décide, après 5 s sans position, sur la base de : alerte « localisation indisponible ».
+Point de décision : Opérateur de prise d’appel décide de demander l’adresse oralement, après 5 s sans position, sur la base de : alerte « localisation indisponible ».
 Résultat attendu : L’appel est traité comme avant la V2, sans délai supplémentaire.
 Critère de succès : Aucun appel bloqué en attente de position.
 ### SCN-005 — Un appel silencieux : l’appelant ne peut pas parler (Exception, mission Traiter un appel d’urgence)
@@ -133,7 +133,7 @@ Pourquoi ce scénario : Une victime d’agression ou de malaise ne peut pas rép
 Déclencheur : Un appel arrive et personne ne répond aux questions de l’opérateur.
 1. Opérateur de prise d’appel : Décrocher (file d’appels unique)
 2. Chef de salle : Engager les moyens depuis la fiche — une personne décide
-Point de décision : Chef de salle décide, après 30 s sans réponse de l’appelant, sur la base de : position du téléphone et bruits entendus pendant l’appel.
+Point de décision : Chef de salle décide s’il faut envoyer une équipe ou rappeler, après 30 s sans réponse de l’appelant, sur la base de : position du téléphone et bruits entendus pendant l’appel.
 Résultat attendu : Une équipe part vérifier à la position, ou l’opérateur rappelle le numéro et consigne la réponse sur la fiche.
 Critère de succès : Aucun appel silencieux clos sans rappel ni vérification sur place.
 ### SCN-006 — Mise à jour du questionnaire commun (Maintenance, mission Traiter un appel d’urgence)
@@ -141,7 +141,7 @@ Pourquoi ce scénario : Le questionnaire commun évolue avec les pratiques des t
 Déclencheur : Les trois services valident une nouvelle version du questionnaire commun.
 1. Chef de salle : Fixe la bascule sur la nouvelle version à la relève — une personne décide
 2. Opérateur de prise d’appel : Qualifie avec la nouvelle version ; l’ancienne reste consultable
-Point de décision : Chef de salle décide, avant la relève suivante, sur la base de : version validée par les trois services.
+Point de décision : Chef de salle décide de basculer sur la nouvelle version, avant la relève suivante, sur la base de : version validée par les trois services.
 Résultat attendu : La nouvelle version s’applique à la relève, sans interrompre la prise d’appel.
 Critère de succès : Aucun appel perdu pendant la bascule, faite en moins de 5 minutes.
 Besoins révélés : Changer de version du questionnaire commun sans arrêter la prise d’appel

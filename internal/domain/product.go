@@ -341,7 +341,10 @@ type ConopsScenario struct {
 }
 
 type ConopsDecisionPoint struct {
-	Who         string `json:"who,omitempty"`
+	Who string `json:"who,omitempty"`
+	// What : ce qui est tranché (lot K4 du 2e audit qualité — « le chef de
+	// salle décide, au 5e appel… » ne disait pas quoi).
+	What        string `json:"what,omitempty"`
 	When        string `json:"when,omitempty"`
 	Information string `json:"information,omitempty"`
 }

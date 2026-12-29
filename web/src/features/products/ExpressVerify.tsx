@@ -10,7 +10,8 @@ import { ReviewCircuit } from './ReviewCircuit'
 import { acceptProposals } from './aiQueue'
 import { AI_KPI, AI_ROLE, nb } from './conopsShared'
 import { absentDeciders, deciderGroups, misplacedDecisions } from './conopsSubstance'
-import { coverageGaps, newStepId, orphanSteps, withoutOrphanSteps } from './conopsScenarios'
+import { coverageGaps, discardedScenarios, newStepId, orphanSteps, retainedScenarios, withoutOrphanSteps } from './conopsScenarios'
+import { missingSheetFields } from './conopsIndicators'
 
 // Lot H3 de l'audit « mission CONOPS » : ce que l'IA ne peut pas trancher
 // à la place de l'équipe se règle ici, dans l'écran « Vérifier », sans
@@ -211,6 +212,59 @@ export function ActorRoles({
 // Lot I2 : la case de la grille qui manque (nominal, ou panne/exception)
 // se demande à l'IA d'ici — la même étape que « Tout préparer » — ou
 // s'écrit à la main à l'étape 3.
+// Lot K4 (2e audit qualité) : une fiche incomplète (déclencheur, qui
+// décide quoi, résultat, critère de succès) se complète ici par l'IA — la
+// même étape « fiches » que « Tout préparer » — sans passer par le mode
+// Expert ; la raison d'une option écartée s'écrit à l'étape 3.
+export function IncompleteSheets({
+  product,
+  readOnly,
+  running,
+  onPropose,
+  onWrite,
+}: {
+  product: Product
+  readOnly: boolean
+  running: boolean
+  onPropose: () => void
+  onWrite: () => void
+}) {
+  const sheets = retainedScenarios(product.conops)
+    .map((sc) => ({ sc, missing: missingSheetFields(sc) }))
+    .filter((x) => x.missing.length > 0)
+  const unexplained = discardedScenarios(product.conops).filter((sc) => !sc.discardReason?.trim())
+  if (sheets.length === 0 && unexplained.length === 0) return null
+  return (
+    <section id="express-sheets" className="express-panel" aria-label="Fiches incomplètes">
+      <h4>Fiches incomplètes ({sheets.length + unexplained.length})</h4>
+      <ul>
+        {sheets.map(({ sc, missing }) => (
+          <li key={sc.id} data-sheet={sc.code}>
+            {sc.code} « {sc.title?.trim() || 'sans titre'} » — manque : {missing.join(', ')}
+          </li>
+        ))}
+        {unexplained.map((sc) => (
+          <li key={sc.id} data-sheet={sc.code}>
+            {sc.code} « {sc.title?.trim() || 'sans titre'} » — écarté sans sa raison
+          </li>
+        ))}
+      </ul>
+      {!readOnly && (
+        <span className="ai-queue-actions">
+          {sheets.length > 0 && (
+            <button type="button" className="ai-action" disabled={running} onClick={onPropose}>
+              {running ? 'L’IA travaille…' : '✨ Compléter les fiches par l’IA'}
+            </button>
+          )}
+          <button type="button" onClick={onWrite}>
+            Compléter à la main (étape 3)
+          </button>
+        </span>
+      )}
+    </section>
+  )
+}
+
 // Lot K1 (2e audit qualité) : une étape dont l'activité a quitté la
 // carte Cible s'affichait « ? : … » dans le document ; elle se retire ici
 // d'un clic, ou se réécrit à l'étape 3.

@@ -39,7 +39,7 @@ describe('fiches de scénario', () => {
 
   it('ne demande que ce qui manque aux scénarios retenus', () => {
     const ctx = scenarioDetailContext(thin, [mission])!
-    expect(ctx.fields.map((f) => f.key)).toEqual([`scn:${sc.id}:trigger`, `scn:${sc.id}:decisionWho`, `scn:${sc.id}:decisionWhen`, `scn:${sc.id}:decisionInfo`, `scn:${sc.id}:success`])
+    expect(ctx.fields.map((f) => f.key)).toEqual([`scn:${sc.id}:trigger`, `scn:${sc.id}:decisionWho`, `scn:${sc.id}:decisionWhat`, `scn:${sc.id}:decisionWhen`, `scn:${sc.id}:decisionInfo`, `scn:${sc.id}:success`])
     expect(ctx.fields[0].label).toBe(`${sc.code} « ${sc.title} » — déclencheur`)
     expect(ctx.document.length).toBeGreaterThan(5)
     expect(scenarioDetailContext(example, [mission])).toBeNull()

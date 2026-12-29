@@ -212,10 +212,10 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     },
     {
       id: 'scenarioDetails',
-      label: 'Fiches complètes (déclencheur, point de décision, résultat, critère de succès) ; options écartées motivées',
+      label: 'Fiches complètes (déclencheur, qui décide quoi, résultat, critère de succès) ; options écartées motivées',
       ok:
         retained.length > 0 &&
-        retained.every((sc) => filled(sc.trigger) && filled(sc.decisionPoint?.who) && filled(sc.outcome) && filled(sc.successCriterion)) &&
+        retained.every((sc) => filled(sc.trigger) && filled(sc.decisionPoint?.who) && filled(sc.decisionPoint?.what) && filled(sc.outcome) && filled(sc.successCriterion)) &&
         discardedScenarios(c).every((sc) => filled(sc.discardReason)),
       hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
     },

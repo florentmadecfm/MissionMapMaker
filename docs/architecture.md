@@ -1905,3 +1905,42 @@ aussi injecté 17 défauts typiques d'une IA dans l'exemple complet :
     demanderait de connaître le bloc suivant au moment du rendu.
 - Tests : instantané du 112 relu ; Word rendu en PDF vérifié page par
   page ; tests mis à jour (interfaces, « qui décide quoi »).
+
+**K4 — ce qui est décidé au point de décision** (`ConopsDecisionPoint.what`,
+Go et TS) :
+
+- Avant ce lot, le point de décision disait qui, quand et sur quelle
+  information, mais pas quoi : « le chef de salle décide, au 5e appel… ».
+  Il dit désormais « le chef de salle décide de regrouper les appels sur
+  l'événement, au 5e appel pour un même lieu, sur la base de… ».
+- Partout où le point de décision vit :
+  - le modèle (`what`, omis s'il est vide) ;
+  - l'éditeur de scénario (« Ce qui est décidé ») ;
+  - le texte du document ;
+  - la file de relecture ;
+  - les indicateurs de l'étape 3 ;
+  - les trous à combler.
+- IA :
+  - La consigne des scénarios et le schéma de l'outil demandent `what`
+    (« d'engager les moyens », « s'il faut regrouper les appels »).
+  - L'étape « fiches » le complète quand il manque, sans rien remplacer :
+    chaque partie du point de décision se remplit si elle est vide.
+- Contrôle : « fiches complètes » exige qui décide **quoi**.
+- Vérifier : un panneau « Fiches incomplètes » liste ce qui manque à chaque
+  fiche. « ✨ Compléter les fiches par l'IA » lance l'étape « fiches »,
+  sans passer par le mode Expert. La raison d'une option écartée s'écrit
+  toujours à l'étape 3.
+- Exemple 112 : ce qui est décidé, pour les 5 scénarios retenus.
+- Arbitrages :
+  - Un champ de plus dans la fiche plutôt qu'une phrase libre : le
+    contrôle et l'IA peuvent le viser.
+  - Le texte commence par « de » ou « s'il faut » pour s'enchaîner après
+    « décide ».
+  - Un produit existant dont les fiches n'ont pas « quoi » ne passe plus
+    le contrôle essentiel : c'est voulu (l'information manquait), et
+    Vérifier le complète en un clic.
+- Tests :
+  - `conopsAudit2.test.ts` (K4) ;
+  - `product_test.go` : aller-retour JSON ;
+  - fixtures des tests de fiches mises à jour ;
+  - e2e `express-repairs` : fiche complétée par l'IA simulée.

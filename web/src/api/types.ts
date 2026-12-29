@@ -603,6 +603,9 @@ type ConopsScenarioStatus = 'retained' | 'discarded'
 
 export interface ConopsDecisionPoint {
   who?: string
+  // Lot K4 (2e audit qualité) : ce qui est tranché — « d’engager les
+  // moyens », « s’il faut regrouper les appels ».
+  what?: string
   when?: string
   information?: string
 }

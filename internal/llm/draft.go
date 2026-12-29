@@ -514,6 +514,7 @@ type DraftConopsScenario struct {
 
 type DraftDecisionPoint struct {
 	Who         string `json:"who,omitempty"`
+	What        string `json:"what,omitempty"`
 	When        string `json:"when,omitempty"`
 	Information string `json:"information,omitempty"`
 }

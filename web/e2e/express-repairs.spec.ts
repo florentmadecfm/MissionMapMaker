@@ -108,3 +108,64 @@ test('Vérifier : une cible de mesure égale au départ se corrige en tapant', a
     await apiDeleteProduct(created.id).catch(() => {})
   }
 })
+
+// Lot K4 : une fiche sans « ce qui est décidé » se complète par l'IA depuis
+// Vérifier, sans passer par le mode Expert.
+test('Vérifier : une fiche incomplète se complète par l’IA', async ({ page }) => {
+  const created = await apiCreateProduct(uniqueName('e2e-produit-fiches'))
+  const mission = await apiCreateProject(uniqueName('Servir un client'))
+  const actor = (id: string, name: string) => ({ id, name, color: '#4f46e5', description: 'Rôle décrit.', subLanes: 0, backstage: false, about: '', bio: '', goals: [], painPoints: [] })
+  const activity = (id: string, name: string, actorId: string) => ({ id, name, actorId, phaseId: 'ph1', order: 0, column: 0, subRow: 0, offsetX: 0, offsetY: 0, description: '', userStories: [], traceLinks: [], painPoints: [], kpiLinks: [] })
+  const variant = { actors: [actor('a1', 'Client'), actor('a2', 'Serveur')], phases: [{ id: 'ph1', name: 'Commande', order: 0, subColumns: 0, icon: '', kpiLinks: [] }], interactions: [] }
+  await apiSaveProject({
+    ...mission,
+    productId: created.id,
+    ...variant,
+    activities: [activity('x1', 'Appeler le serveur', 'a1')],
+    target: { label: 'Cible', ...variant, activities: [activity('t1', 'Commander depuis le QR code', 'a1'), activity('t2', 'Servir la commande', 'a2')] },
+  })
+  const product = await apiGetProduct(created.id)
+  await apiSaveProduct({
+    ...product,
+    conops: {
+      ...product.conops,
+      scenarios: [
+        {
+          id: 's1',
+          code: 'SCN-001',
+          title: 'Commander seul',
+          kind: 'nominal',
+          missionId: mission.id,
+          trigger: 'Le client s’assoit.',
+          steps: [{ id: 'st1', activityId: 't1' }, { id: 'st2', activityId: 't2' }],
+          decisionPoint: { who: 'Serveur', when: 'à la réception de la commande' },
+          outcome: 'La commande est servie.',
+          successCriterion: 'Servie en moins de 15 minutes.',
+          needs: [],
+          specificationIds: [],
+        },
+      ],
+    },
+  })
+  const asked: string[][] = []
+  await page.route('**/api/draft-conops-fields', (route) => {
+    const body = route.request().postDataJSON() as { fields: { key: string }[] }
+    asked.push(body.fields.map((f) => f.key))
+    return route.fulfill({ json: body.fields.map((f) => ({ key: f.key, text: 'de servir d’abord les tables pressées' })) })
+  })
+  await page.addInitScript(() => localStorage.setItem('mmm-journey-mode', 'express'))
+  try {
+    await gotoHome(page)
+    await page.locator(`.project-list .project-group-title[data-product-id="${created.id}"]`).click()
+    const verify = page.locator('[data-express="verifier"]')
+    const sheets = verify.getByRole('region', { name: 'Fiches incomplètes' })
+    await expect(sheets).toContainText('SCN-001 « Commander seul » — manque : ce qui est décidé')
+    await sheets.getByRole('button', { name: '✨ Compléter les fiches par l’IA' }).click()
+    await expect(sheets).toHaveCount(0)
+    expect(asked).toEqual([['scn:s1:decisionWhat']])
+    await expect.poll(async () => (await apiGetProduct(created.id)).conops.scenarios[0].decisionPoint.what, { timeout: 5000 }).toBe('de servir d’abord les tables pressées')
+  } finally {
+    await apiDeleteProject(mission.id).catch(() => {})
+    await apiDeleteProduct(created.id).catch(() => {})
+  }
+})

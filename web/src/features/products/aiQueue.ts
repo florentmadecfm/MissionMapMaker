@@ -84,7 +84,7 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
       items.push({ key, kind: 'scenario', ref, title: `${sc.code} — ${sc.title?.trim() || 'sans titre'}`, preview: cut(
           [
             sc.trigger?.trim() && `Déclencheur : ${sc.trigger.trim()}`,
-            sc.decisionPoint?.who?.trim() && `Décide : ${sc.decisionPoint.who.trim()}`,
+            sc.decisionPoint?.who?.trim() && `Décide : ${sc.decisionPoint.who.trim()}${sc.decisionPoint.what?.trim() ? ` — ${sc.decisionPoint.what.trim()}` : ''}`,
             sc.outcome?.trim() && `Résultat : ${sc.outcome.trim()}`,
             sc.successCriterion?.trim() && `Critère de succès : ${sc.successCriterion.trim()}`,
           ]

@@ -1,7 +1,7 @@
 import type { Activity, Actor, ConopsDecisionShare, ConopsHypothesis, ConopsMode, ConopsScenario, ConopsScenarioContext, ConopsScenarioKind, ConopsScenarioStep, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import { nextCode } from './codes'
 import { versionLabel, versionState } from './productVersions'
-import { actorOf, bare, isOut, nb, sortedActivities } from './conopsShared'
+import { actorOf, bare, isOut, mid, nb, sortedActivities } from './conopsShared'
 import { HYPOTHESIS_STATUS_LABEL, hypothesisStatus, statedHypotheses } from './conopsHypotheses'
 
 // --- Scénarios opérationnels (§6) ---
@@ -153,9 +153,11 @@ export function stepActionText(step: ConopsScenarioStep, mission: Project | unde
 function decisionPointText(dp: ConopsScenario['decisionPoint']): string {
   const who = dp?.who?.trim()
   if (!who) return ''
+  const what = dp?.what?.trim()
   const when = dp?.when?.trim()
   const info = dp?.information?.trim()
-  return `${who} décide${when ? `, ${bare(when)}` : ''}${info ? `, sur la base de : ${bare(info)}` : ''}.`
+  // Lot K4 : « Chef de salle décide de regrouper les appels, au 5e appel… »
+  return `${who} décide${what ? ` ${mid(bare(what))}` : ''}${when ? `, ${bare(when)}` : ''}${info ? `, sur la base de : ${bare(info)}` : ''}.`
 }
 
 // Lot K1 (2e audit qualité) : étape posée sur une activité qui n'est plus

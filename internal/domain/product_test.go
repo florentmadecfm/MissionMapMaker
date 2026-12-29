@@ -204,7 +204,8 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 		`"advantages":"Plus rapide","disadvantages":"Dépend du réseau","alternatives":"Un numéro par service",` +
 		`"glossary":["AML : localisation mobile avancée"],"references":["Directive 2018/1972"],` +
 		`"organizationalImpacts":"Un seul plateau","transitionImpacts":"Double numérotation pendant 3 mois","aiPending":["field:training"],` +
-		`"conceptOverview":"Un seul plateau reçoit tous les appels"}}`)
+		`"conceptOverview":"Un seul plateau reçoit tous les appels",` +
+		`"scenarios":[{"id":"s1","code":"SCN-001","steps":[],"specificationIds":[],"decisionPoint":{"who":"Chef de salle","what":"d'engager les moyens"}}]}}`)
 	var p Product
 	if err := json.Unmarshal(raw, &p); err != nil {
 		t.Fatal(err)
@@ -229,6 +230,10 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 	}
 	if c.ConceptOverview != "Un seul plateau reçoit tous les appels" {
 		t.Fatalf("vue d'ensemble du concept perdue : %q", c.ConceptOverview)
+	}
+	// Lot K4 : ce qui est décidé au point de décision.
+	if len(c.Scenarios) != 1 || c.Scenarios[0].DecisionPoint == nil || c.Scenarios[0].DecisionPoint.What != "d'engager les moyens" {
+		t.Fatalf("« ce qui est décidé » perdu : %+v", c.Scenarios)
 	}
 	if c.OrganizationalImpacts != "Un seul plateau" || c.TransitionImpacts != "Double numérotation pendant 3 mois" {
 		t.Fatalf("impacts perdus : %+v", c)
