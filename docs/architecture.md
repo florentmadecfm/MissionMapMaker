@@ -1295,3 +1295,43 @@ contrôles `decisionMakers` et `substance`, panneau « Qui décide ? ») :
 - Tests : `conopsQuality.test.ts` (texte ancré ou générique, contrôles,
   réparation, décideur absent, avertissements de la file) ; e2e
   `express-verify.spec.ts` (décideur choisi dans « Qui décide ? »).
+
+**I2 — modes dégradés obligatoires** (`conopsScenarios.coverageGaps`,
+étape `coverage` de la préparation, `conopsChallenges.treatByScenario`,
+panneau « Cas à couvrir ») :
+
+- Le contrôle « Chaque mission : un nominal et au moins une exception ou
+  une panne » devient essentiel. Son indication dit ce qui manque, mission
+  par mission (« Manque : « Service en salle » — panne ou exception »).
+- La préparation par l'IA a une étape de plus, « Modes dégradés », après
+  les scénarios. Chaque case manquante (le nominal, ou une panne) est
+  demandée à l'IA par une génération ciblée sur la mission et la famille
+  (le `focus` qui servait déjà à la grille du mode Expert), en parallèle.
+  C'est la grille qui décide, pas le nombre de scénarios : avec 5
+  scénarios retenus tous nominaux, la panne est quand même demandée.
+- Dans « Vérifier », le panneau « Cas à couvrir » liste les cases vides :
+  « ✨ Proposer les scénarios manquants » relance cette seule étape, et
+  « Écrire à la main » ouvre l'étape 3.
+- Une objection se traite par un scénario, aussi en Express : « ✨
+  Traiter par un scénario de panne » (ou « … par un scénario » selon la
+  catégorie). Le scénario est créé d'après l'objection, l'objection est
+  retenue (« Traitée par le scénario SCN-003. »), puis l'IA rédige sa
+  fiche (déclencheur, décideur, résultat, critère), à relire. Pas de
+  raison à taper : le scénario en tient lieu.
+- La raison écrite par le mode Expert perd son « (étape 3) », qui
+  finissait dans le Word (§10).
+- Arbitrages :
+  - La case dégradée manquante est demandée en « panne » : c'est le mode
+    dégradé le plus critique, et celui que le CONOPS du restaurant
+    oubliait. Une exception déjà écrite suffit à couvrir la case.
+  - Les étapes du scénario né d'une objection ne sont pas rédigées par
+    l'IA : la fiche suffit à le valider, et ses étapes se posent sur la
+    carte, en mode Expert.
+  - « Accepter comme risque » reste possible : certaines objections ne
+    méritent pas un scénario. Mais le contrôle de couverture empêche
+    désormais de valider un CONOPS sans aucun mode dégradé.
+- Tests : `conopsAutopilot.test.ts` (étape `coverage`, grille seule
+  juge, échec par case) ; `conopsQuality.test.ts` (essentiel, cases
+  manquantes, objection traitée) ; e2e `express-degraded.spec.ts` (cas
+  proposés par l'IA, objection traitée par un scénario de panne) ; e2e
+  des préparations mis à jour (appels ciblés en plus).

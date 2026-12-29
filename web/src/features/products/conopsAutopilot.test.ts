@@ -40,7 +40,12 @@ const fakeApi = (calls: string[]): AutopilotApi => ({
       interactions: [{ from: 'Décrocher (file unique)', to: 'Qualifier avec le questionnaire commun', information: 'Appel décroché' }],
     }
   },
-  generateConopsScenarios: async () => {
+  generateConopsScenarios: async (c) => {
+    // Lot I2 : une génération ciblée (focus) comble une case de la grille.
+    if (c.focus) {
+      calls.push(`coverage:${c.focus.kind}`)
+      return [{ title: 'Le service de localisation ne répond plus', kind: c.focus.kind, mission: c.focus.mission, steps: [], needs: [] } as never]
+    }
     calls.push('scenarios')
     return [{ title: 'Un témoin signale un accident', kind: 'nominal', mission: EXAMPLE_MISSION_NAME, steps: [], needs: [] } as never]
   },
@@ -81,10 +86,12 @@ describe('runAutopilot', () => {
     })
     // Lot H3 : la fiche du scénario proposé est complétée ; l'exemple 112 a
     // déjà ses rôles et ses mesures d'efficacité.
-    expect(calls).toEqual(['target', 'scenarios', 'details', 'review', 'fields', 'proofread'])
+    // Lot I2 : le nominal proposé ne suffit pas — la panne est demandée.
+    expect(calls).toEqual(['target', 'scenarios', 'coverage:failure', 'details', 'review', 'fields', 'proofread'])
     expect(results.map((r) => [r.stage, r.status])).toEqual([
       ['target', 'done'],
       ['scenarios', 'done'],
+      ['coverage', 'done'],
       ['details', 'done'],
       ['review', 'done'],
       ['roles', 'skipped'],
@@ -94,7 +101,11 @@ describe('runAutopilot', () => {
     ])
     expect(saved[mission.id].activities.map((a) => a.id)).toEqual(['c-decrocher', 'c-qualifier'])
     expect(current.versions.map((v) => v.name)).toEqual(['V1'])
-    expect(current.conops.scenarios).toHaveLength(1)
+    expect(current.conops.scenarios.map((sc) => [sc.kind, sc.missionId])).toEqual([
+      ['nominal', mission.id],
+      ['failure', mission.id],
+    ])
+    expect(results.find((r) => r.stage === 'coverage')?.detail).toBe('1 scénario proposé')
     expect(current.conops.challenges).toHaveLength(1)
     expect(current.conops.problem).toBe('problem proposé par l’IA.')
     expect(current.conops.comments?.[0]).toMatchObject({ author: AI_REVIEWER, sectionId: 'mission' })
@@ -119,6 +130,7 @@ describe('runAutopilot', () => {
     expect(results.map((r) => [r.stage, r.status])).toEqual([
       ['target', 'skipped'],
       ['scenarios', 'error'],
+      ['coverage', 'error'],
       ['details', 'skipped'],
       ['review', 'skipped'],
       ['roles', 'skipped'],
@@ -127,7 +139,38 @@ describe('runAutopilot', () => {
       ['proofread', 'done'],
     ])
     expect(results[1].detail).toContain('IA indisponible')
+    // Chaque case manquante est tentée ; l'échec dit laquelle.
+    expect(results[2].detail).toContain(`« ${EXAMPLE_MISSION_NAME} » (nominal) : `)
+    expect(results[2].detail).toContain(`« ${EXAMPLE_MISSION_NAME} » (mode dégradé) : `)
     expect(current.conops.problem).toBe('Déjà posé.')
+  })
+
+  it('modes dégradés : la grille seule décide, même avec 5 scénarios retenus ; rien à demander si elle est couverte', async () => {
+    const nominal = (i: number) => ({ id: `n${i}`, code: `SCN-00${i}`, kind: 'nominal' as const, missionId: full.id, steps: [], specificationIds: [] })
+    const run = async (scenarios: Product['conops']['scenarios']) => {
+      const calls: string[] = []
+      let current = { ...product, conops: { ...product.conops, scenarios, challenges: [{ id: 'c', code: 'OBJ-001' }] } } as Product
+      const results = await runAutopilot({
+        api: fakeApi(calls),
+        getProduct: () => current,
+        setProduct: (p) => (current = p),
+        missions: [full],
+        saveTarget: async () => {},
+        saveRoles: async () => {},
+        onProgress: () => {},
+        only: ['scenarios', 'coverage'],
+      })
+      return { calls, results, current }
+    }
+    const five = await run([1, 2, 3, 4, 5].map(nominal))
+    expect(five.calls).toEqual(['coverage:failure'])
+    expect(five.results.map((r) => [r.stage, r.status])).toEqual([
+      ['scenarios', 'skipped'],
+      ['coverage', 'done'],
+    ])
+    const covered = await run([nominal(1), { ...nominal(2), kind: 'exception' }])
+    expect(covered.calls).toEqual(['scenarios'])
+    expect(covered.results[1]).toEqual({ stage: 'coverage', status: 'skipped', detail: 'chaque mission a son nominal et un mode dégradé' })
   })
 })
 

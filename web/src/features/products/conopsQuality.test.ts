@@ -11,6 +11,8 @@ import { applyDrafts, draftableFields, fieldsToRepair } from './conopsDraft'
 import { conopsChecklist } from './conopsChecklist'
 import { citesConops, conopsVocabulary, genericFields, misplacedDecisions, namesActor } from './conopsSubstance'
 import { reviewQueue } from './aiQueue'
+import { coverageGaps } from './conopsScenarios'
+import { treatByScenario } from './conopsChallenges'
 import { applyScenarioDetails, rolesFromDrafts } from './conopsEssentials'
 import { unzipText } from './testDocx'
 
@@ -147,5 +149,29 @@ describe('I1 — la substance plutôt que le remplissage', () => {
     expect(warning('field:advantages')).toMatch(/^Texte générique/)
     expect(warning(`scenario:${first.id}`)).toMatch(/^« Serveur » ne figure pas parmi les acteurs de « Traiter un appel »/)
     expect(warning('field:problem')).toBeUndefined()
+  })
+})
+
+describe('I2 — modes dégradés obligatoires', () => {
+  const [nominal, load, failure] = example.conops.scenarios
+
+  it('la couverture est essentielle, et dit ce qui manque à chaque mission', () => {
+    const onlyNominal = { ...example, conops: { ...example.conops, scenarios: [nominal, load] } }
+    expect(coverageGaps(onlyNominal, [mission]).map((g) => [g.mission.name, g.kind])).toEqual([['Traiter un appel', 'failure']])
+    const check = conopsChecklist(onlyNominal, [mission], buildConops(onlyNominal, [mission], { document: true })).find((c) => c.id === 'coverage')!
+    expect([check.ok, check.level, check.hint]).toEqual([false, 'essential', 'Manque : « Traiter un appel » — panne ou exception.'])
+    // Écartée, la panne ne couvre plus rien ; le nominal manque aussi s'il est écarté.
+    const discarded = { ...example, conops: { ...example.conops, scenarios: [{ ...nominal, status: 'discarded' as const }, load, { ...failure, status: 'discarded' as const }] } }
+    expect(coverageGaps(discarded, [mission]).map((g) => g.kind)).toEqual(['nominal', 'failure'])
+    expect(coverageGaps(example, [mission])).toEqual([])
+  })
+
+  it('une objection traitée par un scénario : le scénario est ajouté, l’objection retenue avec lui pour raison (sans jargon de l’outil)', () => {
+    const open = { ...example, conops: { ...example.conops, challenges: [{ id: 'c9', code: 'OBJ-009', title: 'Réseau en panne', text: 'Sans réseau ?', category: 'failure' as const, status: 'open' as const }] } }
+    const { product: next, scenario } = treatByScenario(open, 'c9', [mission])
+    expect(scenario).toMatchObject({ kind: 'failure', title: 'Réseau en panne', missionId: mission.id })
+    expect(next.conops.scenarios.at(-1)?.id).toBe(scenario!.id)
+    expect(next.conops.challenges?.[0]).toMatchObject({ status: 'retained', reason: `Traitée par le scénario ${scenario!.code}.` })
+    expect(treatByScenario(open, 'inconnue', [mission])).toEqual({ product: open })
   })
 })

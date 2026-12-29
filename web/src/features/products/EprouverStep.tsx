@@ -15,7 +15,7 @@ import {
   newChallenge,
   retainedScenarios,
   SCENARIO_KIND_LABEL,
-  scenarioFromChallenge,
+  treatByScenario,
   scenarioViews,
 } from './conops'
 
@@ -358,17 +358,10 @@ function ChallengeCard({
   const targeted = targetedScenarios(ch, product)
 
   // La piste d'une objection devient un nouveau scénario à rédiger (étape
-  // 3) ; elle est retenue avec ce scénario pour raison.
+  // 3) ; elle est retenue avec ce scénario pour raison — sans « (étape 3) »,
+  // qui finissait dans le Word (lot I4).
   function toScenario() {
-    const sc = scenarioFromChallenge(ch, product, missions)
-    onChange({
-      ...product,
-      conops: {
-        ...product.conops,
-        scenarios: [...product.conops.scenarios, sc],
-        challenges: challenges.map((x) => (x.id === ch.id ? { ...x, status: 'retained', reason: `Traitée par le scénario ${sc.code} (étape 3).` } : x)),
-      },
-    })
+    onChange(treatByScenario(product, ch.id, missions).product)
   }
 
   return (

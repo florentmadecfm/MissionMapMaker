@@ -12,7 +12,7 @@ import { VisionRefinementModal } from './VisionRefinementModal'
 import { ProductVersionsEditor } from './ProductVersionsEditor'
 import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
-import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses } from './conops'
+import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses, treatByScenario } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
 import type { QueueItem } from './aiQueue'
 
@@ -674,6 +674,18 @@ export function ProductsScreen({
     }
   }
 
+  // Lot I2 : une objection traitée par un scénario (Express) — le scénario
+  // est ajouté, l'objection retenue, puis l'IA rédige sa fiche.
+  function treatChallenge(challengeId: string) {
+    const base = draftRef.current
+    if (!base || !missionList || autopilot?.running) return
+    const { product: next, scenario } = treatByScenario(base, challengeId, missionList)
+    if (!scenario) return
+    draftRef.current = next
+    setDraftDirty(next)
+    void retryStage('details')
+  }
+
   // Mode Express : ouvre une étape du parcours (mode Expert, pour la
   // session), sur l'élément visé s'il y en a un.
   function goExpert(step: JourneyStep, item?: QueueItem) {
@@ -1046,6 +1058,7 @@ export function ProductsScreen({
               onPrepareAll={() => void prepareAll()}
               onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
               onRetryStage={(stage) => void retryStage(stage)}
+              onTreatChallenge={treatChallenge}
               onRejectTarget={rejectTarget}
               onSetRole={writeRole}
               onRejectRole={rejectRole}

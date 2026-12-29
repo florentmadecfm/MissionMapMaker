@@ -45,6 +45,18 @@ test('du brief au CONOPS à travers le serveur : chaque outil IA appelé, propos
         return { activities: [{ name: 'Commander depuis le QR code', actor: 'Client', phase: 'Commande', version: 'V1' }], interactions: [] }
       case 'propose_conops_scenarios': {
         const mission = input.missions[0]
+        // Lot I2 : la case manquante de la grille (focus) est demandée à part.
+        if (input.focus)
+          return {
+            scenarios: [
+              {
+                title: input.focus.kind === 'failure' ? 'Le réseau tombe pendant le service' : 'Un client commande à table',
+                kind: input.focus.kind,
+                mission: input.focus.mission,
+                steps: [{ activityRef: mission.activities[0].ref, actor: 'Client', action: 'Commande' }],
+              },
+            ],
+          }
         return {
           scenarios: [
             {
@@ -85,13 +97,23 @@ test('du brief au CONOPS à travers le serveur : chaque outil IA appelé, propos
     await bar.getByLabel('Brief', { exact: true }).fill('Compte rendu de l’atelier : les commandes se perdent entre la salle et la cuisine.')
     await bar.getByRole('button', { name: '✨ Préparer le CONOPS' }).click()
     const progress = bar.locator('.ai-bar-progress')
-    for (const stage of ['brief', 'maps', 'target', 'scenarios', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
+    for (const stage of ['brief', 'maps', 'target', 'scenarios', 'coverage', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
       await expect(progress.locator(`[data-stage="${stage}"]`)).toHaveClass(/ai-stage-done/, { timeout: 15000 })
     // Lot H3 : fiches de scénario, rôles et mesures d'efficacité en plus ;
-    // lot H5 : rôles et mesures partent en même temps (ordre libre).
-    expect(llm.calls.slice(0, 6)).toEqual(['read_brief', 'extract_process', 'propose_target', 'propose_conops_scenarios', 'draft_conops_fields', 'challenge_conops'])
-    expect(llm.calls.slice(6, 8).sort()).toEqual(['draft_conops_fields', 'suggest_product_kpis'])
-    expect(llm.calls.slice(8)).toEqual(['draft_conops_fields', 'proofread_conops'])
+    // lot H5 : rôles et mesures partent en même temps (ordre libre) ;
+    // lot I2 : le nominal et la panne manquants, demandés à part.
+    expect(llm.calls.slice(0, 8)).toEqual([
+      'read_brief',
+      'extract_process',
+      'propose_target',
+      'propose_conops_scenarios',
+      'propose_conops_scenarios',
+      'propose_conops_scenarios',
+      'draft_conops_fields',
+      'challenge_conops',
+    ])
+    expect(llm.calls.slice(8, 10).sort()).toEqual(['draft_conops_fields', 'suggest_product_kpis'])
+    expect(llm.calls.slice(10)).toEqual(['draft_conops_fields', 'proofread_conops'])
 
     const missions = (await (await page.request.get(`${API_BASE}/projects`)).json()) as Array<{ id: string; name: string; productId?: string }>
     const created = missions.find((m) => m.name === missionName)!
@@ -115,6 +137,8 @@ test('du brief au CONOPS à travers le serveur : chaque outil IA appelé, propos
     const conops = (await apiGetProduct(product.id)).conops
     expect(conops.problem).toBe('Aux heures de pointe, le client attend plus de 10 minutes pour commander.')
     expect(conops.hypotheses.map((h: { code: string }) => h.code)).toEqual(['HYP-001'])
+    // Lot I2 : la grille est couverte — charge, puis nominal et panne demandés à part.
+    expect(conops.scenarios.map((sc: { kind: string }) => sc.kind).sort()).toEqual(['failure', 'load', 'nominal'])
     const [scenario] = conops.scenarios
     expect([scenario.code, scenario.kind, scenario.missionId, scenario.steps[0].activityId]).toEqual([
       'SCN-001',

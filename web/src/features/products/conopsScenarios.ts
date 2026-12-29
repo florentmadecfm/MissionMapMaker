@@ -55,6 +55,20 @@ export function scenarioCoverage(product: Product, missions: Project[]): Coverag
     }))
 }
 
+// Lot I2 : cases de la grille qu'un CONOPS ne peut pas laisser vides —
+// le nominal de chaque mission, et au moins une exception ou une panne (le
+// mode dégradé). La case dégradée manquante se propose en « panne ».
+export interface CoverageGap {
+  mission: Project
+  kind: 'nominal' | 'failure'
+}
+export function coverageGaps(product: Product, missions: Project[]): CoverageGap[] {
+  return scenarioCoverage(product, missions).flatMap((row) => [
+    ...(row.cells.nominal.length === 0 ? [{ mission: row.mission, kind: 'nominal' as const }] : []),
+    ...(row.cells.exception.length + row.cells.failure.length === 0 ? [{ mission: row.mission, kind: 'failure' as const }] : []),
+  ])
+}
+
 export const DECISION_LABEL: Record<ConopsDecisionShare, string> = {
   human: 'une personne décide',
   system: 'le système décide',

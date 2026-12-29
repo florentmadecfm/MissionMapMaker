@@ -4,7 +4,7 @@ import type { ConopsCheck } from './conopsChecklist'
 import type { AutopilotStage, StageResult } from './conopsAutopilot'
 import { reviewCounts, reviewQueue, type QueueItem } from './aiQueue'
 import { AiQueuePanel, BriefPanel, ReviewCountLinks, StageProgress } from './AiAssistantBar'
-import { ActorRoles, ApprovalCircuit, ChallengeTriage, DecisionMakers, HolesToFill, KpiFigures, OpenComments } from './ExpressVerify'
+import { ActorRoles, ApprovalCircuit, ChallengeTriage, CoverageGaps, DecisionMakers, HolesToFill, KpiFigures, OpenComments } from './ExpressVerify'
 import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journey'
 
 // Mode Express (audit « simplifier, automatiser, favoriser l'IA ») : trois
@@ -21,6 +21,7 @@ const HERE: Record<string, string> = {
   moe: 'express-moe',
   actors: 'express-roles',
   decisionMakers: 'express-deciders',
+  coverage: 'express-coverage',
   aiReviewed: 'express-queue',
   aiHoles: 'express-holes',
   comments: 'express-comments',
@@ -43,6 +44,7 @@ export function ExpressJourney({
   onPrepareAll,
   onStartFromBrief,
   onRetryStage,
+  onTreatChallenge,
   onRejectTarget,
   onSetRole,
   onRejectRole,
@@ -59,6 +61,8 @@ export function ExpressJourney({
   onPrepareAll: () => void
   onStartFromBrief: (text: string, kind?: ConopsSource['kind']) => void
   onRetryStage: (stage: AutopilotStage) => void
+  // Lot I2 : objection traitée par un scénario, dont l'IA rédige la fiche.
+  onTreatChallenge: (challengeId: string) => void
   onRejectTarget: (missionId: string) => Promise<void>
   // Lot H3 : rôle d'un acteur écrit (ou corrigé) sur ses missions ; rôle proposé rejeté.
   onSetRole: (key: string, text: string) => Promise<void>
@@ -182,7 +186,17 @@ export function ExpressJourney({
           ) : (
             <p className="placeholder">Chargement des missions…</p>
           )}
-          <ChallengeTriage product={product} onChange={onChange} readOnly={readOnly} />
+          <ChallengeTriage product={product} onChange={onChange} readOnly={readOnly} onTreatByScenario={autopilot?.running ? undefined : onTreatChallenge} />
+          {missions && (
+            <CoverageGaps
+              product={product}
+              missions={missions}
+              readOnly={readOnly}
+              running={Boolean(autopilot?.running)}
+              onPropose={() => onRetryStage('coverage')}
+              onWrite={() => onGoExpert('scenariser')}
+            />
+          )}
           <KpiFigures product={product} onChange={onChange} readOnly={readOnly} />
           {missions && <ActorRoles product={product} missions={missions} readOnly={readOnly} onSetRole={onSetRole} />}
           {missions && <DecisionMakers product={product} missions={missions} onChange={onChange} readOnly={readOnly} />}

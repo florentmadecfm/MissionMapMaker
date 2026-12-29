@@ -262,7 +262,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await focusPage.getByRole('button', { name: '← Toutes les objections' }).click()
     await obj1.getByRole('button', { name: 'Créer un nouveau scénario' }).click()
     await expect(obj1.getByLabel('Décision sur OBJ-001', { exact: true })).toHaveValue('retained')
-    await expect(obj1.getByLabel('Raison de la décision sur OBJ-001')).toHaveValue('Traitée par le scénario SCN-004 (étape 3).')
+    await expect(obj1.getByLabel('Raison de la décision sur OBJ-001')).toHaveValue('Traitée par le scénario SCN-004.')
     const obj2 = review.locator('[data-challenge="OBJ-002"]')
     await obj2.getByLabel('Décision sur OBJ-002', { exact: true }).selectOption('risk')
     await obj2.getByLabel('Raison de la décision sur OBJ-002').fill('Acceptable en V1')

@@ -17,7 +17,7 @@ import type {
   TargetProposalContext,
 } from '../../api/types'
 import { buildConops } from './conopsDocument'
-import { retainedScenarios, conopsScenarioContext, suggestedSpecIds } from './conopsScenarios'
+import { coverageGaps, retainedScenarios, conopsScenarioContext, suggestedSpecIds } from './conopsScenarios'
 import { challengesFromDrafts, conopsReviewContext, scenariosFromDrafts } from './conopsChallenges'
 import { applyDrafts, conopsDraftContext, missingFields } from './conopsDraft'
 import { conopsProofreadContext, withAiRemarks } from './conopsText'
@@ -37,13 +37,14 @@ import { applyScenarioDetails, kpiContext, roleContext, rolesFromDrafts, scenari
 export const AI_SCENARIO = (scenarioId: string) => `scenario:${scenarioId}`
 
 // brief et maps : étapes de « Partir d'un brief » (G3), avant les autres.
-export type AutopilotStage = 'brief' | 'maps' | 'target' | 'scenarios' | 'details' | 'review' | 'roles' | 'kpis' | 'fields' | 'proofread'
+export type AutopilotStage = 'brief' | 'maps' | 'target' | 'scenarios' | 'coverage' | 'details' | 'review' | 'roles' | 'kpis' | 'fields' | 'proofread'
 
 export const STAGES: { id: AutopilotStage; label: string }[] = [
   { id: 'brief', label: 'Lecture du brief (cadrage, hypothèses, missions)' },
   { id: 'maps', label: 'Cartes des missions (état actuel)' },
   { id: 'target', label: 'Cible des missions' },
   { id: 'scenarios', label: 'Scénarios opérationnels' },
+  { id: 'coverage', label: 'Modes dégradés (un nominal et une panne ou exception par mission)' },
   { id: 'details', label: 'Fiches des scénarios (déclencheur, décision, résultat, critère de succès)' },
   { id: 'review', label: 'Revue contradictoire' },
   { id: 'roles', label: 'Rôles des acteurs' },
@@ -162,6 +163,44 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
       }),
     )
     return { status: 'done', detail: nb(created.length, 'scénario proposé', 'scénarios proposés') }
+  })
+
+  // Lot I2 (audit qualité : un CONOPS validé ne décrivait que le nominal et
+  // la charge) : chaque mission a son nominal et au moins une exception ou
+  // une panne. La case qui manque est demandée à l'IA, une génération
+  // ciblée par case, en parallèle ; la grille seule décide, pas le nombre
+  // de scénarios déjà retenus.
+  await stage('coverage', async () => {
+    const gaps = coverageGaps(io.getProduct(), missions)
+    if (gaps.length === 0)
+      return { status: 'skipped', detail: missions.some((m) => m.target) ? 'chaque mission a son nominal et un mode dégradé' : 'aucune mission n’a de Cible' }
+    let added = 0
+    const failures: string[] = []
+    await runPool(gaps, AI_CONCURRENCY, async (gap) => {
+      try {
+        const drafts = await io.api.generateConopsScenarios(conopsScenarioContext(io.getProduct(), missions, { missionId: gap.mission.id, kind: gap.kind }))
+        const latest = io.getProduct()
+        const created = scenariosFromDrafts(drafts, missions, latest.conops.scenarios).map((sc) => {
+          const missionId = sc.missionId ?? gap.mission.id
+          return { ...sc, missionId, specificationIds: suggestedSpecIds(sc, missions.find((m) => m.id === missionId), latest) }
+        })
+        if (created.length === 0) return
+        io.setProduct(
+          withConops(latest, {
+            ...latest.conops,
+            scenarios: [...latest.conops.scenarios, ...created],
+            aiPending: [...(latest.conops.aiPending ?? []), ...created.map((sc) => AI_SCENARIO(sc.id))],
+          }),
+        )
+        added += created.length
+      } catch (e) {
+        failures.push(`« ${gap.mission.name} » (${gap.kind === 'nominal' ? 'nominal' : 'mode dégradé'}) : ${aiErrorMessage(e)}`)
+      }
+    })
+    const detail = nb(added, 'scénario proposé', 'scénarios proposés')
+    if (failures.length > 0) return { status: 'error', detail: [detail, ...failures].join(' ; ') }
+    const left = coverageGaps(io.getProduct(), missions).length
+    return { status: 'done', detail: left > 0 ? `${detail} ; ${nb(left, 'case reste', 'cases restent')} à couvrir` : detail }
   })
 
   // Lot H3 : les fiches incomplètes des scénarios retenus (déclencheur,

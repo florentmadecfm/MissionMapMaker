@@ -4,7 +4,7 @@ import { filled, targetOf } from './conopsShared'
 import { allApproved, openComments, reviewOf } from './conopsReview'
 import { type ConopsDocument, actorRows } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
-import { discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
+import { coverageGaps, discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
 import { openChallenges } from './conopsChallenges'
 import { pendingProposals } from './conopsTarget'
@@ -37,7 +37,10 @@ export const CHECK_LEVEL_LABEL: Record<CheckLevel, string> = { essential: 'Essen
 // Lot I1 : le décideur de chaque scénario est un acteur de sa mission
 // (essentiel) ; les textes rédigés citent le CONOPS (recommandé : une
 // heuristique ne bloque pas la validation, la file de relecture la signale).
-const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'scenarioDetails', 'decisionMakers', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
+// Lot I2 : un nominal et un mode dégradé (exception ou panne) par mission
+// — un CONOPS qui ne dit pas ce qui se passe quand ça tourne mal n'est pas
+// validable.
+const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'coverage', 'scenarioDetails', 'decisionMakers', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
 const ADVANCED = new Set(['needs', 'references', 'modes', 'figures', 'moeMeasured', 'length', 'systems'])
 export const checkLevel = (id: string): CheckLevel => (ESSENTIAL.has(id) ? 'essential' : ADVANCED.has(id) ? 'advanced' : 'recommended')
 
@@ -99,6 +102,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const pages = estimatePages(doc, c)
   const retained = retainedScenarios(c)
   const coverage = scenarioCoverage(product, missions)
+  const gaps = coverageGaps(product, missions)
   const needs = revealedNeeds(product)
   const modes = (c.modes ?? []).filter((m) => filled(m.name))
   const scenarioIds = new Set(retained.map((sc) => sc.id))
@@ -171,8 +175,11 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     {
       id: 'coverage',
       label: 'Chaque mission : un nominal et au moins une exception ou une panne',
-      ok: coverage.length > 0 && coverage.every((row) => row.cells.nominal.length > 0 && row.cells.exception.length + row.cells.failure.length > 0),
-      hint: 'Étape 3 — grille de couverture mission × famille.',
+      ok: coverage.length > 0 && gaps.length === 0,
+      hint:
+        gaps.length === 0
+          ? 'Étape 3 — grille de couverture mission × famille.'
+          : `Manque : ${gaps.map((g) => `« ${g.mission.name} » — ${g.kind === 'nominal' ? 'nominal' : 'panne ou exception'}`).join(' ; ')}.`,
     },
     {
       id: 'scenarioDetails',

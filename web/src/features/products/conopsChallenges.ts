@@ -102,6 +102,26 @@ export function scenarioFromChallenge(ch: ConopsChallenge, product: Product, mis
   }
 }
 
+// L'objection traitée par un scénario : le scénario est ajouté, l'objection
+// retenue avec ce scénario pour raison (mode Expert, étape 4, et mode
+// Express, « Vérifier » ; lot I2).
+export function treatByScenario(product: Product, challengeId: string, missions: Project[]): { product: Product; scenario?: ConopsScenario } {
+  const ch = (product.conops.challenges ?? []).find((x) => x.id === challengeId)
+  if (!ch) return { product }
+  const sc = scenarioFromChallenge(ch, product, missions)
+  return {
+    scenario: sc,
+    product: {
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: [...product.conops.scenarios, sc],
+        challenges: (product.conops.challenges ?? []).map((x) => (x.id === ch.id ? { ...x, status: 'retained', reason: `Traitée par le scénario ${sc.code}.` } : x)),
+      },
+    },
+  }
+}
+
 // Brouillons de l'IA → scénarios : mission retrouvée par son nom, étapes
 // rattachées à l'activité de la Cible par sa ref (ignorée si inconnue),
 // codes SCN à la suite des existants.
