@@ -15,6 +15,7 @@ import { coverageGaps } from './conopsScenarios'
 import { treatByScenario } from './conopsChallenges'
 import { applyScenarioDetails, rolesFromDrafts } from './conopsEssentials'
 import { unzipText } from './testDocx'
+import { unwritten } from './testExample'
 
 // Lots I de l'audit qualité du CONOPS produit : le document remis à
 // l'exploitant doit être propre (I4), substantiel (I1), couvrir les modes
@@ -44,10 +45,13 @@ describe('I4 — un document propre', () => {
   })
 
   it('n’affirme pas « une personne décide » quand personne ne l’a saisi', async () => {
-    const steps = example.conops.scenarios[0].steps
+    // Un seul partage saisi dans tout le document : la première étape.
     const stated = {
       ...example,
-      conops: { ...example.conops, scenarios: [{ ...example.conops.scenarios[0], steps: steps.map((st, i) => (i === 0 ? { ...st, decision: 'shared' as const } : { ...st, decision: undefined })) }] },
+      conops: {
+        ...example.conops,
+        scenarios: example.conops.scenarios.map((sc, n) => ({ ...sc, steps: sc.steps.map((st, i) => ({ ...st, decision: n === 0 && i === 0 ? ('shared' as const) : undefined })) })),
+      },
     }
     const text = await wordText(stated, [mission])
     expect(text).not.toContain('une personne décide')
@@ -178,12 +182,14 @@ describe('I2 — modes dégradés obligatoires', () => {
 
 describe('I3 — un vrai concept proposé', () => {
   it('le §5 s’ouvre sur la vue d’ensemble ; contrôle recommandé, réparable par l’IA, et ancré', () => {
-    const doc = buildConops(example, [mission], { document: true })
+    const draft = unwritten(example)
+    const doc = buildConops(draft, [mission], { document: true })
     const concept = doc.sections.find((s) => s.id === 'concept')!
     expect(concept.blocks[0]).toMatchObject({ kind: 'field', field: 'conceptOverview', label: 'Vue d’ensemble' })
     const check = (p: typeof example) => conopsChecklist(p, [mission], buildConops(p, [mission], { document: true })).find((c) => c.id === 'concept')!
-    expect([check(example).ok, check(example).level]).toEqual([false, 'recommended'])
-    expect(fieldsToRepair('concept', doc, example.conops).map((f) => f.key)).toEqual(['conceptOverview'])
+    expect([check(draft).ok, check(draft).level]).toEqual([false, 'recommended'])
+    expect(check(example).ok).toBe(true)
+    expect(fieldsToRepair('concept', doc, draft.conops).map((f) => f.key)).toEqual(['conceptOverview'])
     const described = { ...example, conops: { ...example.conops, conceptOverview: 'Un seul plateau : l’opérateur de prise d’appel qualifie, le chef de salle engage les moyens.' } }
     expect(check(described).ok).toBe(true)
     const hollow = { ...example, conops: { ...example.conops, conceptOverview: 'Un concept moderne, simple et efficace pour tous les usagers.' } }
@@ -191,7 +197,7 @@ describe('I3 — un vrai concept proposé', () => {
   })
 
   it('modes : ceux saisis, sinon déduits des familles des scénarios retenus — le contrôle les voit', () => {
-    expect(effectiveModes(example)).toMatchObject({ derived: true, modes: [{ name: 'Normal' }, { name: 'Dégradé' }] })
+    expect(effectiveModes(example)).toMatchObject({ derived: true, modes: [{ name: 'Normal' }, { name: 'Dégradé' }, { name: 'Maintenance' }] })
     const saved = { ...example, conops: { ...example.conops, modes: [{ id: 'md', name: 'Secours', scenarioIds: [example.conops.scenarios[2].id] }] } }
     expect(effectiveModes(saved)).toMatchObject({ derived: false, modes: [{ name: 'Secours' }] })
     expect(conopsChecklist(example, [mission], buildConops(example, [mission], { document: true })).find((c) => c.id === 'modes')!.ok).toBe(true)
@@ -204,35 +210,42 @@ describe('I3 — un vrai concept proposé', () => {
     const screen = buildConops(example, [mission])
     expect(table(word, 'concept')).toMatchObject({ headers: ['Phase', 'Activité', 'Acteur', 'Version'] })
     expect(table(screen, 'concept')).toMatchObject({ headers: ['Phase', 'Activité', 'Description', 'Acteur', 'Version', 'Exigences'] })
-    // Traçabilité sans aucune exigence : la phrase suffit, le tableau part.
-    expect(word.sections.find((s) => s.id === 'traceability')!.blocks.map((b) => b.kind)).toEqual(['missing'])
-    expect(table(word, 'moe')).toMatchObject({ headers: ['Indicateur', 'Départ', 'Cible', 'Mesuré sur'] })
+    // Traçabilité : les tests manquent partout, leur colonne part ; sans
+    // aucune exigence, la phrase suffit et le tableau part aussi.
+    expect(table(word, 'traceability')).toMatchObject({ headers: ['Scénario', 'Exigences'] })
+    const noSpecs = buildConops({ ...example, specifications: [] }, [mission], { document: true })
+    expect(noSpecs.sections.find((s) => s.id === 'traceability')!.blocks.map((b) => b.kind)).toEqual(['missing'])
+    const noDefinitions = buildConops({ ...example, kpis: example.kpis.map((k) => ({ ...k, definition: undefined })) }, [mission], { document: true })
+    expect(table(noDefinitions, 'moe')).toMatchObject({ headers: ['Indicateur', 'Départ', 'Cible', 'Mesuré sur'] })
   })
 })
 
 describe('I5 — glossaire des sigles', () => {
   const sections = (p: typeof example) => buildConops(p, [mission], { document: true }).sections
+  // L'exemple sans son glossaire (il les définit depuis le lot I6).
+  const draft = unwritten(example)
 
   it('repère les sigles employés et non définis — ni les codes, ni les chiffres romains, ni les versions, ni ceux de la méthode', () => {
-    expect(acronymsToDefine(sections(example), example.conops)).toEqual(['RGPD', 'AML', 'SAMU'])
-    const odd = { ...example, conops: { ...example.conops, problem: 'En phase II, SCN-001 et la V1 suivent les consignes de l’OTAN ; le KPI et la MOA sont suivis.' } }
+    expect(acronymsToDefine(sections(draft), draft.conops)).toEqual(['RGPD', 'AML', 'SAMU'])
+    expect(acronymsToDefine(sections(example), example.conops)).toEqual([])
+    const odd = { ...draft, conops: { ...draft.conops, problem: 'En phase II, SCN-001 et la V1 suivent les consignes de l’OTAN ; le KPI et la MOA sont suivis.' } }
     expect(acronymsToDefine(sections(odd), odd.conops)).toEqual(['OTAN', 'RGPD', 'AML', 'SAMU'])
   })
 
   it('le glossaire du produit les définit, la forme développée avant ou après les deux-points', () => {
-    const defined = { ...example, conops: { ...example.conops, glossary: ['AML : Advanced Mobile Location, position transmise par le téléphone', 'Service d’aide médicale urgente (SAMU) : régulation médicale, joint par le 15'] } }
+    const defined = { ...draft, conops: { ...draft.conops, glossary: ['AML : Advanced Mobile Location, position transmise par le téléphone', 'Service d’aide médicale urgente (SAMU) : régulation médicale, joint par le 15'] } }
     expect(acronymsToDefine(sections(defined), defined.conops)).toEqual(['RGPD'])
   })
 
   it('contrôle recommandé ; la consigne du glossaire nomme les sigles (pour l’IA et à l’écran) ; « Réparer (IA) » seulement si le glossaire est vide', () => {
-    const doc = buildConops(example, [mission], { document: true })
-    const check = conopsChecklist(example, [mission], doc).find((c) => c.id === 'acronyms')!
+    const doc = buildConops(draft, [mission], { document: true })
+    const check = conopsChecklist(draft, [mission], doc).find((c) => c.id === 'acronyms')!
     expect([check.ok, check.level, check.hint]).toEqual([false, 'recommended', 'À définir (annexe D, une ligne « Sigle : définition » chacun) : RGPD, AML, SAMU.'])
     const glossary = draftableFields(doc).find((f) => f.key === 'glossary')!
     expect(glossary.hint).toMatch(/Sigles du document à définir : RGPD, AML, SAMU\.$/)
-    expect(fieldsToRepair('acronyms', doc, example.conops).map((f) => f.key)).toEqual(['glossary'])
+    expect(fieldsToRepair('acronyms', doc, draft.conops).map((f) => f.key)).toEqual(['glossary'])
     // Un glossaire déjà commencé ne se fait pas réécrire : on y ajoute à la main.
-    const started = { ...example.conops, glossary: ['CTA : centre de traitement de l’alerte'] }
+    const started = { ...draft.conops, glossary: ['CTA : centre de traitement de l’alerte'] }
     expect(fieldsToRepair('acronyms', doc, started)).toEqual([])
   })
 })

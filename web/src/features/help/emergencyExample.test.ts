@@ -62,6 +62,16 @@ describe('exemple « centre d’appels d’urgence 112 »', () => {
     expect(scenarioCoverage(product, [mission])[0].cells.load).toHaveLength(1)
   })
 
+  // Lot I6 de l'audit qualité : l'exemple montré comme modèle passe toutes
+  // les bonnes pratiques, sauf ce que seul l'exploitant peut faire —
+  // relire, approuver, valider.
+  it('est un modèle : toutes les bonnes pratiques tenues, hors relecture et validation par l’exploitant', () => {
+    const failing = conopsChecklist(product, [mission], buildConops(product, [mission], { document: true })).filter((c) => !c.ok)
+    expect(failing.map((c) => c.id)).toEqual(['reviewApproved', 'validation'])
+    const specs = new Set(product.specifications.map((sp) => sp.id))
+    for (const sc of product.conops.scenarios) for (const id of sc.specificationIds) expect(specs.has(id)).toBe(true)
+  })
+
   it('se charge comme un produit ordinaire : le produit, puis sa mission rattachée', async () => {
     const api = {
       createProduct: vi.fn(async (name: string) => ({ ...baseProduct, name })),

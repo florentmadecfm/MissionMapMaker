@@ -1424,3 +1424,42 @@ contrôle `acronyms`) :
   de l'exemple 112 n'en change pas.
 - Tests : `conopsQuality.test.ts` (sigles relevés ou non, définis par le
   glossaire, contrôle, consigne, réparation limitée au glossaire vide).
+
+**I6 — l'exemple 112 complet** (`help/emergencyExample.ts`) :
+
+- L'exemple montré comme modèle laissait 14 lignes « À compléter » dans
+  son Word. Il passe désormais toutes les bonnes pratiques, sauf ce que
+  seul l'exploitant peut faire : relire, approuver, valider. Il ne reste
+  qu'un « À compléter » : la validation.
+- Ajouts, chacun ancré dans la mission (acteurs, activités, chiffres,
+  codes) :
+  - justification du changement, vue d'ensemble du concept ;
+  - soutien : déploiement, formation, maintenance, retrait ;
+  - impacts sur l'organisation et pendant la transition ;
+  - analyse : avantages, inconvénients, alternatives ;
+  - journal de deux décisions ;
+  - glossaire (AML, RGPD, SAMU, centre de traitement de l'alerte, fiche
+    d'intervention) ;
+  - documents de référence réels : directive (UE) 2018/1972 art. 109,
+    RGPD, ISO/IEC/IEEE 29148, IEEE 1362 ;
+  - définitions des trois mesures d'efficacité.
+- Deux scénarios retenus de plus : SCN-005, un appel silencieux
+  (exception), et SCN-006, la mise à jour du questionnaire commun
+  (maintenance). Cela fait 5 scénarios retenus, et les modes déduits
+  couvrent normal, dégradé et maintenance.
+- Chaque besoin révélé a son exigence (SSS-001 à SSS-003), et chaque
+  scénario retenu est tracé.
+- Le partage de la décision est saisi là où il compte : la localisation
+  automatique (« le système décide »), la confirmation de position, et
+  l'engagement des moyens.
+- Arbitrages :
+  - Pas de relecteurs ni de validation dans l'exemple : ce serait montrer
+    un CONOPS validé par personne. L'exemple montre ce qu'il reste à
+    faire, à l'exploitant.
+  - Les tests qui portent sur un CONOPS en cours de rédaction partent de
+    l'exemple « non rédigé » (`testExample.unwritten`) plutôt que d'un
+    exemple volontairement incomplet.
+- Tests : `emergencyExample.test.ts` (seules relecture et validation
+  manquent ; scénarios reliés à des exigences existantes) ; texte de
+  référence 112 relu ; e2e `conops-norms` (le mode maintenance est
+  proposé aussi).

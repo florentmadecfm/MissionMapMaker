@@ -44,6 +44,8 @@ test('CONOPS conforme : justification, modes, analyse, annexes, charte et PDF', 
     await modes.getByRole('button', { name: /Proposer depuis les familles des scénarios/ }).click()
     await expect(modes.locator('[data-mode="Normal"]')).toBeVisible()
     await expect(modes.locator('[data-mode="Dégradé"] .conops-chip[aria-pressed="true"]')).toHaveText('SCN-003')
+    // Lot I6 : l'exemple a aussi un scénario de maintenance (SCN-006).
+    await expect(modes.locator('[data-mode="Maintenance"] .conops-chip[aria-pressed="true"]')).toHaveText('SCN-006')
 
     // Étape 5 : le document les reprend.
     await step('Rédiger')
@@ -67,7 +69,7 @@ test('CONOPS conforme : justification, modes, analyse, annexes, charte et PDF', 
         const c = (await apiGetProduct(productId)).conops
         return [c.changeReasons?.slice(0, 16), c.modes?.length, c.advantages, c.references?.[0]]
       }, { timeout: 5000 })
-      .toEqual(['Trois transferts', 2, 'Un seul décroché, sans transfert.', 'Directive (UE) 2018/1972, art. 109'])
+      .toEqual(['Trois transferts', 3, 'Un seul décroché, sans transfert.', 'Directive (UE) 2018/1972, art. 109'])
 
     // Charte de l'export : gardée dans le navigateur.
     await page.getByRole('radio', { name: 'Aperçu' }).click()
