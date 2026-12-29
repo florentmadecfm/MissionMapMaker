@@ -441,7 +441,13 @@ export function ProductsScreen({
     setSaveError(null)
     try {
       const saved = await api.saveProduct(current)
-      setDraft(saved)
+      // Ne remplace le brouillon par la réponse que s'il n'a pas bougé
+      // pendant l'envoi (comme ProjectShell.runSave) : une frappe arrivée
+      // entre-temps était sinon effacée de l'écran, puis du serveur par la
+      // reprise ci-dessous (échec intermittent de conops.spec). Le serveur
+      // n'oppose pas de conflit à un onglet qui enchaîne ses propres
+      // sauvegardes, même avec une date en retard (concurrency.go).
+      setDraft((prev) => (prev === current ? saved : prev))
       setSavedAt(new Date().toLocaleTimeString())
       onProductsChanged()
     } catch (e) {

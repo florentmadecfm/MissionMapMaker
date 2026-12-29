@@ -1373,3 +1373,24 @@ panneau « Cas à couvrir ») :
   texte générique ; modes saisis ou déduits ; colonnes vides) ;
   `internal/domain` (aller-retour JSON du champ) ; texte de référence 112
   relu (modes déduits, colonnes vides retirées).
+
+**Correctif — une saisie pendant un enregistrement n'est plus perdue**
+(`ProductsScreen.runSave`) :
+
+- Constat : `conops.spec` échouait de temps en temps, le titre d'un
+  scénario revenant à l'ancien. La réponse d'un enregistrement automatique
+  remplaçait le brouillon du produit même si l'on avait tapé pendant
+  l'envoi : la frappe disparaissait de l'écran, puis du serveur, au
+  nouvel enregistrement qui suivait.
+- Le brouillon n'est remplacé par la réponse que s'il n'a pas bougé
+  pendant l'envoi, comme pour les missions (`ProjectShell.runSave`). Une
+  frappe arrivée entre-temps reste à l'écran et part à l'enregistrement
+  suivant. Le serveur n'oppose pas de conflit à un onglet qui enchaîne
+  ses propres enregistrements, même avec une date en retard.
+- Faux fournisseur des e2e : connexions gardées ouvertes 60 s (Node les
+  coupait après 5 s d'inactivité, au risque qu'un appel du serveur de
+  l'app tombe sur une connexion en train de se fermer), et fermeture
+  franche en fin de test.
+- Test : e2e `products-autosave.spec.ts`. La réponse d'un enregistrement
+  est retenue le temps de taper ; il échouait avant le correctif (« Le
+  client attend. » au lieu du texte tapé).
