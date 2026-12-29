@@ -88,6 +88,7 @@ export const CHECK_STEP: Record<string, JourneyStep> = {
   aiHoles: 'rediger',
   substance: 'rediger',
   concept: 'rediger',
+  acronyms: 'rediger',
   needs: 'exiger',
 }
 

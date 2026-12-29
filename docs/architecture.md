@@ -1394,3 +1394,33 @@ panneau « Cas à couvrir ») :
 - Test : e2e `products-autosave.spec.ts`. La réponse d'un enregistrement
   est retenue le temps de taper ; il échouait avant le correctif (« Le
   client attend. » au lieu du texte tapé).
+
+**I5 — glossaire des sigles** (`conopsDocument.acronymsToDefine`,
+contrôle `acronyms`) :
+
+- Un sigle, c'est 2 à 6 capitales. Ceux que le texte du document emploie
+  (champs saisis, tableaux, scénarios) et que ni le glossaire du produit
+  ni celui de la méthode (CONOPS, MOA, MOE, KPI, SSS…) ne définissent
+  sont relevés, dans l'ordre du document. Pour l'exemple 112 : RGPD, AML,
+  SAMU, comme l'audit l'avait vu.
+  - Ne comptent pas : un code (SCN-001), un chiffre romain, une version
+    (V1), et les sigles du glossaire lui-même ou des documents de
+    référence (ISO, IEEE) : ils définissent ou citent.
+  - Un terme du glossaire du produit définit un sigle s'il le contient,
+    avant les deux-points (« AML : … » ou « Service d'aide médicale
+    urgente (SAMU) : … »).
+- Contrôle recommandé « Sigles du document définis au glossaire », qui
+  les nomme.
+- La consigne du champ « Termes propres au produit » les nomme aussi :
+  à l'écran, et pour l'IA, qui rédige le glossaire avec les autres
+  champs vides lors de la préparation.
+- « Réparer (IA) » ne rédige le glossaire que s'il est vide.
+- Arbitrage : un glossaire déjà commencé n'est pas réécrit par l'IA. Sa
+  proposition remplacerait la liste entière, et la rejeter la viderait,
+  termes saisis compris. Le contrôle nomme les sigles qui manquent, on
+  les ajoute à la main.
+- La détection des notions de la méthode employées (annexe D) lit
+  désormais aussi les champs saisis et le détail des scénarios ; le texte
+  de l'exemple 112 n'en change pas.
+- Tests : `conopsQuality.test.ts` (sigles relevés ou non, définis par le
+  glossaire, contrôle, consigne, réparation limitée au glossaire vide).

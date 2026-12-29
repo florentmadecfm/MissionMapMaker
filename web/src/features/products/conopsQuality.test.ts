@@ -3,7 +3,7 @@ import * as docx from 'docx'
 import type { Product, Project } from '../../api/types'
 import { normalizeProduct } from '../../api/client'
 import { emergencyMission, emergencyProduct } from '../help/emergencyExample'
-import { buildConops, effectiveModes } from './conopsDocument'
+import { acronymsToDefine, buildConops, effectiveModes } from './conopsDocument'
 import { condensedBlocks, conopsPlainText } from './conopsText'
 import { buildConopsDocx } from './exportConops'
 import { withoutLabel } from './conopsShared'
@@ -207,5 +207,32 @@ describe('I3 — un vrai concept proposé', () => {
     // Traçabilité sans aucune exigence : la phrase suffit, le tableau part.
     expect(word.sections.find((s) => s.id === 'traceability')!.blocks.map((b) => b.kind)).toEqual(['missing'])
     expect(table(word, 'moe')).toMatchObject({ headers: ['Indicateur', 'Départ', 'Cible', 'Mesuré sur'] })
+  })
+})
+
+describe('I5 — glossaire des sigles', () => {
+  const sections = (p: typeof example) => buildConops(p, [mission], { document: true }).sections
+
+  it('repère les sigles employés et non définis — ni les codes, ni les chiffres romains, ni les versions, ni ceux de la méthode', () => {
+    expect(acronymsToDefine(sections(example), example.conops)).toEqual(['RGPD', 'AML', 'SAMU'])
+    const odd = { ...example, conops: { ...example.conops, problem: 'En phase II, SCN-001 et la V1 suivent les consignes de l’OTAN ; le KPI et la MOA sont suivis.' } }
+    expect(acronymsToDefine(sections(odd), odd.conops)).toEqual(['OTAN', 'RGPD', 'AML', 'SAMU'])
+  })
+
+  it('le glossaire du produit les définit, la forme développée avant ou après les deux-points', () => {
+    const defined = { ...example, conops: { ...example.conops, glossary: ['AML : Advanced Mobile Location, position transmise par le téléphone', 'Service d’aide médicale urgente (SAMU) : régulation médicale, joint par le 15'] } }
+    expect(acronymsToDefine(sections(defined), defined.conops)).toEqual(['RGPD'])
+  })
+
+  it('contrôle recommandé ; la consigne du glossaire nomme les sigles (pour l’IA et à l’écran) ; « Réparer (IA) » seulement si le glossaire est vide', () => {
+    const doc = buildConops(example, [mission], { document: true })
+    const check = conopsChecklist(example, [mission], doc).find((c) => c.id === 'acronyms')!
+    expect([check.ok, check.level, check.hint]).toEqual([false, 'recommended', 'À définir (annexe D, une ligne « Sigle : définition » chacun) : RGPD, AML, SAMU.'])
+    const glossary = draftableFields(doc).find((f) => f.key === 'glossary')!
+    expect(glossary.hint).toMatch(/Sigles du document à définir : RGPD, AML, SAMU\.$/)
+    expect(fieldsToRepair('acronyms', doc, example.conops).map((f) => f.key)).toEqual(['glossary'])
+    // Un glossaire déjà commencé ne se fait pas réécrire : on y ajoute à la main.
+    const started = { ...example.conops, glossary: ['CTA : centre de traitement de l’alerte'] }
+    expect(fieldsToRepair('acronyms', doc, started)).toEqual([])
   })
 })

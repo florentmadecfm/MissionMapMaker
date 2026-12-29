@@ -981,8 +981,9 @@ function analysisSection(product: Product, document: boolean): ConopsSection {
   }
 }
 
-// Texte d'un bloc, pour repérer les notions du glossaire qu'il emploie.
-function blockText(b: ConopsBlock): string {
+// Texte d'un bloc, pour repérer les notions du glossaire et les sigles
+// qu'il emploie — champs saisis compris (lot I5).
+function blockText(b: ConopsBlock, conops?: ProductConops): string {
   switch (b.kind) {
     case 'heading':
     case 'lead':
@@ -996,10 +997,13 @@ function blockText(b: ConopsBlock): string {
     case 'mapOrTable':
       return [...b.headers, ...b.rows.flat()].join(' ')
     case 'field':
+      return `${b.label} ${conops?.[b.field] ?? ''}`
     case 'listField':
-      return b.label
+      return `${b.label} ${(conops?.[b.field] ?? []).join(' ')}`
     case 'scenarios':
-      return b.items.map((v) => [v.title, v.trigger, v.outcome].join(' ')).join(' ')
+      return b.items
+        .map((v) => [v.title, v.rationale, v.trigger, ...v.steps.map((st) => `${st.actor} ${st.action}`), v.decisionPoint, v.outcome, v.successCriterion, ...v.needs].join(' '))
+        .join(' ')
     default:
       return ''
   }
@@ -1007,17 +1011,43 @@ function blockText(b: ConopsBlock): string {
 
 const mentions = (text: string, name: string) => new RegExp(`(^|[^\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu').test(text)
 
+// Lot I5 (audit qualité : AML, RGPD, SAMU employés sans être définis) :
+// les sigles — 2 à 6 capitales — que le texte du document emploie et que
+// ni le glossaire du produit ni celui de la méthode ne définissent. Le
+// glossaire et les documents de référence (ISO, IEEE…) n'en emploient
+// pas : ils définissent ou citent. Un code (SCN-001) n'est pas un sigle.
+const ACRONYM = /(?<![\p{L}\p{N}])\p{Lu}{2,6}(?![\p{L}\p{N}]|-\d)/gu
+const ROMAN = /^[IVXLCDM]+$/
+export function acronymsToDefine(sections: ConopsSection[], conops: ProductConops): string[] {
+  const defined = new Set<string>()
+  const define = (t: string) => {
+    for (const m of t.matchAll(ACRONYM)) defined.add(m[0])
+  }
+  for (const e of GLOSSARY) [e.term, ...(e.aliases ?? [])].forEach(define)
+  for (const item of conops.glossary ?? []) define(item.split(':')[0] ?? '')
+  const found: string[] = []
+  for (const s of sections) {
+    if (s.id === 'glossary' || s.id === 'references') continue
+    for (const m of s.blocks.map((b) => blockText(b, conops)).join(' ').matchAll(ACRONYM))
+      if (!ROMAN.test(m[0]) && !defined.has(m[0]) && !found.includes(m[0])) found.push(m[0])
+  }
+  return found
+}
+
 // Lot D — annexe D : les termes propres au produit (saisis) et ceux de la
 // méthode que le document emploie (glossaire de l'application).
-function glossaryAnnex(sections: ConopsSection[]): ConopsSection {
-  const text = sections.flatMap((s) => [s.title, s.purpose, ...s.blocks.map(blockText)]).join(' ')
+function glossaryAnnex(sections: ConopsSection[], conops: ProductConops): ConopsSection {
+  const text = sections.flatMap((s) => [s.title, s.purpose, ...s.blocks.map((b) => blockText(b, conops))]).join(' ')
   const used = GLOSSARY.filter((e) => [e.term, ...(e.aliases ?? [])].some((n) => mentions(text, n)))
+  // Lot I5 : la consigne du champ nomme les sigles à définir — à l'écran
+  // comme pour l'IA, qui rédige le glossaire avec les autres champs vides.
+  const missing = acronymsToDefine(sections, conops)
   const blocks: ConopsBlock[] = [
     {
       kind: 'listField',
       field: 'glossary',
       label: 'Termes propres au produit',
-      placeholder: 'Une ligne par terme : « Terme : définition » (sigles, notions du métier).',
+      placeholder: `Une ligne par terme : « Terme : définition » (sigles, notions du métier).${missing.length > 0 ? ` Sigles du document à définir : ${missing.join(', ')}.` : ''}`,
     },
   ]
   if (used.length > 0) {
@@ -1124,7 +1154,7 @@ export function buildConops(product: Product, missions: Project[], options: Cono
         ],
       },
   ]
-  sections.push(glossaryAnnex(sections), referencesAnnex(product), traceabilityAnnex(product, d))
+  sections.push(glossaryAnnex(sections, product.conops), referencesAnnex(product), traceabilityAnnex(product, d))
   return {
     title: `Concept d’opérations — ${product.name}`,
     level: CONOPS_LEVEL,

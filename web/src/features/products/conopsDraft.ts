@@ -58,6 +58,7 @@ const CHECK_FIELDS: Record<string, string[]> = {
   impacts: ['organizationalImpacts', 'transitionImpacts'],
   analysis: ['advantages', 'disadvantages', 'alternatives'],
   references: ['references'],
+  acronyms: ['glossary'],
   risks: ['risks'],
 }
 

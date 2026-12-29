@@ -2,7 +2,7 @@ import type { Product, ProductConops, Project, ProjectVariant } from '../../api/
 import { OUT_OF_PRODUCT, versionState } from './productVersions'
 import { filled, targetOf } from './conopsShared'
 import { allApproved, openComments, reviewOf } from './conopsReview'
-import { type ConopsDocument, actorRows, effectiveModes } from './conopsDocument'
+import { type ConopsDocument, acronymsToDefine, actorRows, effectiveModes } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
 import { coverageGaps, discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
@@ -110,6 +110,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const holes = aiHoles(doc, c)
   const misplaced = misplacedDecisions(product, missions)
   const generic = genericFields(product, missions, doc)
+  const acronyms = acronymsToDefine(doc.sections, c)
   const checks: ConopsCheck[] = [
     {
       id: 'problem',
@@ -275,6 +276,15 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
         generic.length === 0
           ? 'Un texte qui vaudrait pour n’importe quel produit ne dit rien à l’exploitant.'
           : `Génériques : ${generic.map((f) => f.label).join(', ')} — à réécrire avec les acteurs, les activités ou les chiffres du CONOPS.`,
+    },
+    {
+      id: 'acronyms',
+      label: 'Sigles du document définis au glossaire',
+      ok: acronyms.length === 0,
+      hint:
+        acronyms.length === 0
+          ? 'Annexe D — chaque sigle employé, avec sa forme développée.'
+          : `À définir (annexe D, une ligne « Sigle : définition » chacun) : ${acronyms.join(', ')}.`,
     },
     { id: 'references', label: 'Documents de référence listés', ok: (c.references ?? []).some((r) => filled(r)), hint: 'Annexe E — textes applicables et documents cités.' },
     {
