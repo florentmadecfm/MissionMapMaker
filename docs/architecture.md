@@ -1567,3 +1567,106 @@ avec une vraie clé, avant et après.
   redemandée, plafond commun, format des durées) ; e2e
   `express-degraded` (deux objections, une seule demande de fiches) ;
   ordre des appels mis à jour dans `ai-autopilot` et `ai-fullstack`.
+
+### Revue qualité : code, ergonomie, livrable (après les lots J)
+
+Demande : « revoir la qualité du code, une UX de qualité, une bonne
+ergonomie, tout automatisé, avec un livrable CONOPS de qualité ». La
+revue a regardé les écrans réels (bureau et téléphone), le code des lots
+récents et le Word exporté. Les défauts nets sont corrigés ; ce qui
+demande un arbitrage est proposé à part.
+
+**Téléphone** (`ProjectShell.isPhone`, `App.css`) :
+
+- Constat : à 390 px, le menu de gauche gardait 300 px et l'écran du
+  produit n'en avait plus que 90. Les onglets Express s'empilaient sous
+  le lien « Mode expert ». Express était inutilisable sur un téléphone.
+- Sous 720 px, le menu démarre replié, quelle que soit la préférence
+  enregistrée (celle du poste). Il se replie après chaque choix de
+  produit ou de mission. Déplié, il passe par-dessus l'écran au lieu de
+  le pousser.
+- Les trois onglets tiennent sur une ligne, « Mode expert » dessous. Les
+  boutons d'une objection passent à la ligne au lieu de déborder.
+
+**Express, écran « Décrire »** (`ExpressJourney`) :
+
+- Une préparation finie montre d'abord « Vérifier ce que l'IA a
+  préparé → ». « Relancer la préparation » devient un lien secondaire.
+  Avant, le bouton violet « Tout préparer » restait l'action la plus
+  visible, comme si rien n'était fait. Relancer ne remplace rien : chaque
+  étape saute ce qui est déjà fait.
+- Les numéros à deux chiffres de l'avancement (« 10. », « 11. ») ne
+  sont plus rognés.
+
+**Express, écran « Vérifier »** (`ExpressJourney`, `ExpressVerify`,
+`conopsSubstance.deciderGroups`) :
+
+- La liste « Pour pouvoir le faire valider » suit l'ordre des panneaux.
+  Avant, « Régler ci-dessous » faisait monter et descendre la page.
+- « Qui décide ? » : un même décideur mal placé dans plusieurs scénarios
+  d'une mission se corrige en un choix (« Remplacer dans les N
+  scénarios »). C'est le cas courant, car l'IA reprend le même acteur.
+  La liste et son bouton ont leur propre ligne.
+- Les liens du bas « N objections à trancher / N remarques du relecteur
+  IA » sont retirés de l'Express. Ils doublaient les panneaux Objections
+  et Commentaires, et renvoyaient au mode Expert.
+
+**Express, écran « Exporter »** (`ConopsPanel`, `DocumentActions`) :
+
+- « Pas encore prêt à valider » renvoie à « 2. Vérifier » (« N points à
+  régler »). Avant, il envoyait vers les étapes du mode Expert.
+- Actions du document (demande utilisateur : « ranger les boutons en
+  haut à droite dans un menu ») : six boutons côte à côte deviennent
+  « Exporter (Word) », en bouton principal, et un menu « Actions » en
+  trois groupes titrés. Chaque entrée a une ligne d'explication :
+  - Exporter : document Word, imprimer / PDF, charte de l'export ;
+  - IA : combler les manques, faire relire ;
+  - Validation : valider et figer.
+  Ce qui tourne encore (export, rédaction, relecture) s'affiche à côté,
+  puisque le menu se ferme au clic.
+- Le texte d'un champ n'hérite plus du gras de son libellé. « Modifier —
+  étape » n'est plus étiré, texte centré, sur toute la largeur.
+- L'export d'une version figée s'appelle « Exporter cette version
+  (Word) ». Deux boutons « Exporter (Word) » pour deux documents
+  différents prêtaient à confusion.
+
+**Code** (`ProductsScreen`, `HeaderMenu`) :
+
+- La préparation appartient au produit qui l'a lancée (`autopilotFor`).
+  Avant, ouvrir un autre produit montrait l'avancement du précédent :
+  avec le point « Décrire » ci-dessus, son « Tout préparer » aurait
+  disparu. Un autre produit ne voit que l'occupation de l'IA : ses
+  boutons restent désactivés jusqu'à la fin.
+- Le lot de fiches en attente (J2) garde l'id de son produit. Il
+  s'annule en changeant de produit ou en quittant l'écran. Avant, un lot
+  en attente partait sur le produit ouvert entre-temps.
+- Les menus déroulants se ferment avec Échap et rendent la main à leur
+  déclencheur ; le déclencheur annonce son état (`aria-expanded`).
+
+**Livrable** : le Word du produit de test (restaurant, préparé par l'IA
+simulée) a été relu. La structure tient : statut honnête, propositions
+de l'IA signalées et comptées, trous marqués « [à chiffrer] » et « À
+compléter ». Son texte est celui de l'IA simulée et ne juge pas la
+rédaction. La référence de qualité reste l'exemple 112 (lot I6), dont le
+texte complet est figé par instantané.
+
+- Arbitrages :
+  - Des groupes titrés plutôt que des sous-menus en cascade. Six entrées
+    tiennent dans un seul panneau, et un sous-menu qui s'ouvre au survol
+    ne marche pas au doigt sur un téléphone.
+  - « Exporter (Word) » reste à un clic hors du menu : c'est l'action
+    la plus fréquente de l'écran. Il figure aussi dans le menu, avec son
+    explication, pour qu'on le trouve en parcourant les actions.
+  - Sur téléphone, la préférence « menu déplié » est ignorée au
+    démarrage, mais pas effacée. Elle reste celle du poste.
+  - Revue et menu sont dans un même commit : ils touchent les mêmes
+    fichiers (`ConopsPanel`, `App.css`), et le menu est un point de la
+    même revue d'ergonomie.
+- Tests :
+  - nouveau : `conopsQuality.test.ts` (un décideur, plusieurs scénarios,
+    un groupe) ;
+  - nouveau e2e `express-phone` (390 px) : menu replié, rien ne déborde,
+    onglets sur une ligne, décideur corrigé en un choix, plus de liens
+    en double, « pas encore prêt » renvoie à Vérifier ;
+  - mis à jour pour ouvrir le menu « Actions » : `ai-drafting`,
+    `collaboration`, `conops`, `conops-norms`, `express-mode`.

@@ -9,7 +9,7 @@ import { openComments } from './conopsReview'
 import { ReviewCircuit } from './ReviewCircuit'
 import { acceptProposals } from './aiQueue'
 import { AI_KPI, AI_ROLE, nb } from './conopsShared'
-import { misplacedDecisions } from './conopsSubstance'
+import { deciderGroups, misplacedDecisions } from './conopsSubstance'
 import { coverageGaps } from './conopsScenarios'
 
 // Lot H3 de l'audit « mission CONOPS » : ce que l'IA ne peut pas trancher
@@ -245,41 +245,47 @@ export function CoverageGaps({
 // activité, c'est la carte qu'il faut reprendre (mode Expert).
 export function DecisionMakers({ product, missions, onChange, readOnly }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean }) {
   const [choice, setChoice] = useState<Record<string, string>>({})
-  const misplaced = misplacedDecisions(product, missions)
-  if (misplaced.length === 0) return null
-  const save = (scenarioId: string, who: string) =>
+  const groups = deciderGroups(misplacedDecisions(product, missions))
+  if (groups.length === 0) return null
+  const count = groups.reduce((n, g) => n + g.scenarios.length, 0)
+  const save = (scenarioIds: string[], who: string) =>
     onChange({
       ...product,
-      conops: { ...product.conops, scenarios: product.conops.scenarios.map((sc) => (sc.id === scenarioId ? { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), who } } : sc)) },
+      conops: {
+        ...product.conops,
+        scenarios: product.conops.scenarios.map((sc) => (scenarioIds.includes(sc.id) ? { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), who } } : sc)),
+      },
     })
   return (
     <section id="express-deciders" className="express-panel" aria-label="Décideurs des scénarios">
-      <h4>Qui décide ? ({nb(misplaced.length, 'scénario')})</h4>
+      <h4>Qui décide ? ({nb(count, 'scénario')})</h4>
       <p className="conops-hint">Le décideur d’un scénario doit agir dans sa mission. S’il n’y a aucune activité, choisissez un acteur qui y agit, ou ajoutez-lui son activité sur la carte (mode Expert).</p>
       <ul>
-        {misplaced.map((d) => (
-          <li key={d.scenario.id} data-decider={d.scenario.code}>
-            <label>
-              <strong>
-                {d.scenario.code} « {d.scenario.title?.trim() || 'sans titre'} »
-              </strong>{' '}
-              — « {d.who} » n’a aucune activité dans « {d.mission.name} »
-              <select aria-label={`Qui décide — ${d.scenario.code}`} disabled={readOnly} value={choice[d.scenario.id] ?? ''} onChange={(e) => setChoice({ ...choice, [d.scenario.id]: e.target.value })}>
-                <option value="">Choisir un acteur qui agit dans la mission…</option>
-                {d.actors.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!readOnly && (
-              <button type="button" disabled={!choice[d.scenario.id]} onClick={() => save(d.scenario.id, choice[d.scenario.id])}>
-                Enregistrer
-              </button>
-            )}
-          </li>
-        ))}
+        {groups.map((g) => {
+          const codes = g.scenarios.map((sc) => sc.code).join(', ')
+          return (
+            <li key={g.key} data-decider={codes}>
+              <p>
+                <strong>{g.scenarios.map((sc) => `${sc.code} « ${sc.title?.trim() || 'sans titre'} »`).join(', ')}</strong> — « {g.who} » n’a aucune activité dans « {g.mission.name} »
+              </p>
+              <div className="express-inline-form">
+                <select aria-label={`Qui décide — ${codes}`} disabled={readOnly} value={choice[g.key] ?? ''} onChange={(e) => setChoice({ ...choice, [g.key]: e.target.value })}>
+                  <option value="">Choisir un acteur qui agit dans la mission…</option>
+                  {g.actors.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+                {!readOnly && (
+                  <button type="button" disabled={!choice[g.key]} onClick={() => save(g.scenarios.map((sc) => sc.id), choice[g.key])}>
+                    {g.scenarios.length > 1 ? `Remplacer dans les ${g.scenarios.length} scénarios` : 'Enregistrer'}
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )

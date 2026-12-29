@@ -28,7 +28,9 @@ import { openComments } from './conopsReview'
 import { AI_REVIEWER, conopsChanges, conopsProofreadContext, withAiRemarks } from './conopsText'
 import { type DraftableField, applyDrafts, conopsDraftContext, fieldsToRepair, missingFields, sectionPending, withEdit } from './conopsDraft'
 import { genericFields } from './conopsSubstance'
+import { nb } from './conopsShared'
 import { AiPendingBadge } from './AiPendingBadge'
+import { DocumentActions } from './DocumentActions'
 
 interface Props {
   // Brouillon du produit (sauvegarde automatique de l'écran Produits).
@@ -44,6 +46,8 @@ interface Props {
   // saisissent dans leur étape ; le document les montre en lecture avec un
   // lien « Modifier » vers elle.
   onGoToStep?: (step: JourneyStep) => void
+  // Mode Express : « pas encore prêt » renvoie à l'onglet Vérifier.
+  onSettle?: () => void
   readOnly?: boolean
 }
 
@@ -109,6 +113,7 @@ export function ConopsPanel({
   missionsError,
   refreshing = false,
   onGoToStep,
+  onSettle,
   readOnly = false,
 }: Props) {
   const [exportError, setExportError] = useState<string | null>(null)
@@ -510,68 +515,36 @@ export function ConopsPanel({
             {refreshing ? 'Mise à jour depuis les missions…' : 'À jour des missions et du produit : chaque modification s’y reflète.'}
           </p>
         </div>
-        <div className="conops-header-actions">
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={exporting}
-            onClick={() => {
-              setExporting(true)
-              setExportError(null)
-              exportConopsToWord(documentDoc ?? doc, conops, '', missions ? { product, missions } : undefined)
-                .catch((e) => setExportError(String(e)))
-                .finally(() => setExporting(false))
-            }}
-          >
-            {exporting ? 'Export en cours (cartes des missions)…' : 'Exporter le CONOPS (Word)'}
-          </button>
-          <button type="button" title="Organisation, logo, mention de diffusion, couleur, police" onClick={() => setCharterOpen(true)}>
-            Charte de l’export…
-          </button>
-          <button
-            type="button"
-            title="Le document entier, par la boîte d’impression du navigateur (« Enregistrer au format PDF »)"
-            disabled={printFrom !== null}
-            onClick={() => {
-              setPrintFrom(view)
-              setView({ mode: 'preview', section: 'all' })
-            }}
-          >
-            Imprimer / PDF
-          </button>
-          {!readOnly && missions && doc && (
-            <button
-              type="button"
-              className="ai-action"
-              title="L’IA rédige un premier jet de chaque champ encore vide, à partir de ce que le document établit déjà ; chaque proposition reste marquée ✨ jusqu’à sa relecture"
-              disabled={drafting !== null || missingFields(doc, conops).length === 0}
-              onClick={() => void draft(missingFields(doc, conops), 'all')}
-            >
-              {drafting === 'all' ? 'Rédaction en cours…' : `✨ Combler les manques (${missingFields(doc, conops).length})`}
-            </button>
-          )}
-          {!readOnly && missions && (
-            <button
-              type="button"
-              title="L’IA relit le document comme l’exploitant le lira (clarté, jargon, cohérence, affirmations invérifiables) et dépose ses remarques en commentaires"
-              disabled={proofreading}
-              onClick={() => void proofread()}
-            >
-              {proofreading ? 'Relecture en cours…' : 'Faire relire (IA)'}
-            </button>
-          )}
-          {!readOnly && (
-            <button
-              type="button"
-              onClick={() => {
-                setView({ mode: 'complete' })
-                window.setTimeout(() => document.querySelector('[data-section="validation"]')?.scrollIntoView({ block: 'start' }), 0)
-              }}
-            >
-              Valider et figer…
-            </button>
-          )}
-        </div>
+        <DocumentActions
+          exporting={exporting}
+          onExportWord={() => {
+            setExporting(true)
+            setExportError(null)
+            exportConopsToWord(documentDoc ?? doc, conops, '', missions ? { product, missions } : undefined)
+              .catch((e) => setExportError(String(e)))
+              .finally(() => setExporting(false))
+          }}
+          printing={printFrom !== null}
+          onPrint={() => {
+            setPrintFrom(view)
+            setView({ mode: 'preview', section: 'all' })
+          }}
+          onCharter={() => setCharterOpen(true)}
+          fill={
+            !readOnly && missions && doc
+              ? { count: missingFields(doc, conops).length, busy: drafting === 'all', disabled: drafting !== null || missingFields(doc, conops).length === 0, run: () => void draft(missingFields(doc, conops), 'all') }
+              : undefined
+          }
+          proofread={!readOnly && missions ? { busy: proofreading, run: () => void proofread() } : undefined}
+          onValidate={
+            readOnly
+              ? undefined
+              : () => {
+                  setView({ mode: 'complete' })
+                  window.setTimeout(() => document.querySelector('[data-section="validation"]')?.scrollIntoView({ block: 'start' }), 0)
+                }
+          }
+        />
       </div>
       {exportError && <p className="error">{exportError}</p>}
       {proofreadInfo && (
@@ -587,8 +560,17 @@ export function ConopsPanel({
         </p>
       ) : (
         <div className="conops-not-ready" role="status">
-          <strong>Pas encore prêt à valider</strong> — à reprendre :{' '}
-          {readiness.pending.map((p, i) => (
+          <strong>Pas encore prêt à valider</strong> —{' '}
+          {onSettle ? (
+            // Mode Express (revue UX) : les mêmes points se règlent dans
+            // « 2. Vérifier », sans passer par les étapes du mode Expert.
+            <button type="button" className="conops-edit-link" title={readiness.pending.flatMap((p) => p.labels).join('\n')} onClick={onSettle}>
+              {nb(readiness.pending.reduce((n, p) => n + p.labels.length, 0), 'point')} à régler dans « 2. Vérifier »
+            </button>
+          ) : (
+            'à reprendre : '
+          )}
+          {!onSettle && readiness.pending.map((p, i) => (
             <span key={p.step}>
               {i > 0 && ' · '}
               {onGoToStep ? (
@@ -806,7 +788,7 @@ function ConopsSnapshots({ product, doc, onChange, readOnly }: { product: Produc
                   )
                 }}
               >
-                Exporter (Word)
+                Exporter cette version (Word)
               </button>
               {!readOnly && (
                 <button

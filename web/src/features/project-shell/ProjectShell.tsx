@@ -99,7 +99,22 @@ type SpecPipelineStatus = {
 const NOT_LINKED_HINT =
   "rattachez-la à un produit (écran Produits → « Missions rattachées ») : la génération des SSS, User Stories et tests de sa Cible s'y fera depuis le bandeau « Analyser l'impact »."
 
+// Téléphone (revue UX) : déplié, le menu prenait 300 px sur 390 et
+// l'écran du produit n'en gardait que 90 — Express était inutilisable.
+// Sous ce seuil le menu démarre replié et se replie après chaque choix ;
+// déplié, il passe en surimpression (App.css) au lieu de pousser l'écran.
+const PHONE_QUERY = '(max-width: 720px)'
+
+function isPhone(): boolean {
+  try {
+    return window.matchMedia(PHONE_QUERY).matches
+  } catch {
+    return false
+  }
+}
+
 function loadSidebarCollapsed(): boolean {
+  if (isPhone()) return true
   try {
     return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
   } catch {
@@ -249,7 +264,13 @@ export function ProjectShell() {
         : undefined,
     [productEntry],
   )
+  // Sur téléphone, le menu en surimpression masquerait l'écran choisi :
+  // replié sans toucher à la préférence enregistrée (celle du poste).
+  function foldSidebarOnPhone() {
+    if (isPhone()) setSidebarCollapsed(true)
+  }
   function openProductJourney(productId: string, step: JourneyStep) {
+    foldSidebarOnPhone()
     setProductEntry({ productId, step })
     void showProducts()
   }
@@ -626,6 +647,7 @@ export function ProjectShell() {
   // les activités Cible sont tracées.
   // scenarioId : scénario du CONOPS à afficher sur le diagramme Cible.
   async function handleOpen(id: string, options?: { target?: boolean; scenarioId?: string }) {
+    foldSidebarOnPhone()
     const productId = summaries.find((s) => s.id === id)?.productId
     if (productId && !tourOpen) {
       openMissionInJourney(id, productId, { target: options?.target, scenarioId: options?.scenarioId })

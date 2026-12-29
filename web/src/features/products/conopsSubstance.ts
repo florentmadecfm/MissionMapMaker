@@ -124,3 +124,17 @@ export function misplacedDecisions(product: Product, missions: Project[]): Mispl
     return [{ scenario: sc, mission, who, actors }]
   })
 }
+
+// Revue UX : un même décideur mal placé dans plusieurs scénarios d'une
+// mission (cas courant : l'IA reprend le même acteur) se corrige en un
+// choix, pas un choix par scénario.
+export function deciderGroups(misplaced: MisplacedDecision[]) {
+  const groups = new Map<string, { key: string; who: string; mission: Project; actors: string[]; scenarios: MisplacedDecision['scenario'][] }>()
+  for (const d of misplaced) {
+    const key = `${d.mission.id}|${d.who.toLocaleLowerCase('fr')}`
+    const g = groups.get(key)
+    if (g) g.scenarios.push(d.scenario)
+    else groups.set(key, { key, who: d.who, mission: d.mission, actors: d.actors, scenarios: [d.scenario] })
+  }
+  return [...groups.values()]
+}

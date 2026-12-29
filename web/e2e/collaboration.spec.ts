@@ -167,6 +167,7 @@ test('relecture par l’IA : remarques déposées en commentaires, remplacées �
     const conops = page.locator('.conops')
     const toc = conops.locator('.redige-toc')
 
+    await conops.getByRole('button', { name: 'Actions du document' }).click()
     await conops.getByRole('button', { name: 'Faire relire (IA)' }).click()
     await expect(conops.getByRole('status').filter({ hasText: '2 remarques déposées en commentaires' })).toBeVisible()
     // Le document entier part à la relecture, section par section.
@@ -179,6 +180,7 @@ test('relecture par l’IA : remarques déposées en commentaires, remplacées �
     await expect(comments).toContainText('Relecteur IA')
     await expect(comments).toContainText('Invérifiable — « Plus vite » ne se vérifie pas. Passage : « plus vite ». Suggestion : Donner un seuil chiffré.')
 
+    await conops.getByRole('button', { name: 'Actions du document' }).click()
     await conops.getByRole('button', { name: 'Faire relire (IA)' }).click()
     await expect(conops.getByRole('status').filter({ hasText: 'Une remarque déposée en commentaires' })).toBeVisible()
     await expect(toc.locator('[data-toc="concept"] .toc-comments')).toHaveCount(0)

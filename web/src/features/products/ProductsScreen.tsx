@@ -569,15 +569,20 @@ export function ProductsScreen({
   const autopilotRef = useRef(autopilot)
   autopilotRef.current = autopilot
   const runningRef = useRef(false)
+  // Revue de code : la préparation appartient au produit qui l'a lancée.
+  // Avant, ouvrir un autre produit montrait l'avancement du précédent (et
+  // « Vérifier ce que l'IA a préparé » à la place de « Tout préparer »).
+  const [autopilotFor, setAutopilotFor] = useState<string | null>(null)
   async function exclusive(task: () => Promise<void>) {
     if (runningRef.current) return
     runningRef.current = true
+    setAutopilotFor(draftRef.current?.id ?? null)
     try {
       await task()
     } finally {
       runningRef.current = false
       setAutopilot((a) => (a ? { ...a, running: false } : a))
-      if (detailsWaitingRef.current) scheduleDetails()
+      if (detailsWaitingRef.current) scheduleDetails(detailsWaitingRef.current)
     }
   }
   function autopilotIo(productId: string, missions: Project[], before: StageResult[] = []) {
@@ -711,17 +716,27 @@ export function ProductsScreen({
   // Lot J2 : plusieurs objections traitées d'affilée (ou pendant une
   // préparation) n'appellent l'IA qu'une fois — l'étape « fiches » reprend
   // tous les scénarios dont la fiche est incomplète, avec la même demande.
+  // Revue de code : le lot attend pour SON produit (id gardé) et s'annule
+  // en changeant de produit ou en quittant l'écran — avant, un lot en
+  // attente partait sur le produit ouvert entre-temps.
   const detailsTimerRef = useRef<number | undefined>(undefined)
-  const detailsWaitingRef = useRef(false)
-  function scheduleDetails() {
-    detailsWaitingRef.current = true
+  const detailsWaitingRef = useRef<string | null>(null)
+  function scheduleDetails(productId: string) {
+    detailsWaitingRef.current = productId
     window.clearTimeout(detailsTimerRef.current)
     detailsTimerRef.current = window.setTimeout(() => {
       if (runningRef.current) return // repris à la fin de la préparation en cours (exclusive)
-      detailsWaitingRef.current = false
-      void retryStage('details')
+      detailsWaitingRef.current = null
+      if (draftRef.current?.id === productId) void retryStage('details')
     }, DETAILS_BATCH_MS)
   }
+  useEffect(
+    () => () => {
+      window.clearTimeout(detailsTimerRef.current)
+      detailsWaitingRef.current = null
+    },
+    [selectedId],
+  )
   function treatChallenge(challengeId: string) {
     const base = draftRef.current
     if (!base || !missionList) return
@@ -729,8 +744,12 @@ export function ProductsScreen({
     if (!scenario) return
     draftRef.current = next
     setDraftDirty(next)
-    scheduleDetails()
+    scheduleDetails(base.id)
   }
+
+  // Un autre produit ne montre de la préparation en cours que l'occupation
+  // de l'IA (ses boutons restent désactivés jusqu'à la fin).
+  const shownAutopilot = !autopilot || autopilotFor === draft?.id ? autopilot : autopilot.running ? { running: true, results: [] } : null
 
   // Mode Express : ouvre une étape du parcours (mode Expert, pour la
   // session), sur l'élément visé s'il y en a un.
@@ -1100,7 +1119,7 @@ export function ProductsScreen({
               onChange={setDraftDirty}
               readOnly={demoMissionProjects !== undefined}
               checks={conopsChecks}
-              autopilot={autopilot}
+              autopilot={shownAutopilot}
               onPrepareAll={() => void prepareAll()}
               onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
               onRetryStage={(stage) => void retryStage(stage)}
@@ -1110,7 +1129,7 @@ export function ProductsScreen({
               onRejectRole={rejectRole}
               onGoExpert={goExpert}
               onSwitchToExpert={() => setJourneyMode('expert')}
-              exporter={
+              exporter={(goVerify) => (
                 <ConopsPanel
                   product={draft}
                   onChange={setDraftDirty}
@@ -1118,9 +1137,10 @@ export function ProductsScreen({
                   missionsError={missionsError}
                   refreshing={linkedStore.loading && missionList !== null}
                   onGoToStep={(step) => goExpert(step)}
+                  onSettle={goVerify}
                   readOnly={demoMissionProjects !== undefined}
                 />
-              }
+              )}
             />
           ) : (
             <>
@@ -1172,7 +1192,7 @@ export function ProductsScreen({
             missions={missionList}
             onChange={setDraftDirty}
             readOnly={demoMissionProjects !== undefined}
-            autopilot={autopilot}
+            autopilot={shownAutopilot}
             onPrepareAll={() => void prepareAll()}
             onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
             onRetryStage={(stage) => void retryStage(stage)}

@@ -9,7 +9,7 @@ import { buildConopsDocx } from './exportConops'
 import { withoutLabel } from './conopsShared'
 import { applyDrafts, draftableFields, fieldsToRepair } from './conopsDraft'
 import { conopsChecklist } from './conopsChecklist'
-import { actingActors, citesConops, conopsVocabulary, genericFields, misplacedDecisions, namesActor } from './conopsSubstance'
+import { actingActors, citesConops, conopsVocabulary, deciderGroups, genericFields, misplacedDecisions, namesActor } from './conopsSubstance'
 import { reviewQueue } from './aiQueue'
 import { coverageGaps } from './conopsScenarios'
 import { treatByScenario } from './conopsChallenges'
@@ -144,6 +144,19 @@ describe('I1 — la substance plutôt que le remplissage', () => {
     const found = misplacedDecisions(example, [idle])
     expect(found.map((d) => d.who)).toEqual(expect.arrayContaining(['Chef de salle']))
     expect(found[0].actors).toEqual(expect.arrayContaining(['Opérateur de prise d’appel', 'Service de localisation']))
+  })
+
+  it('un même décideur mal placé dans plusieurs scénarios se corrige en un choix (revue UX)', () => {
+    const [a, b, ...rest] = example.conops.scenarios
+    const wrong = {
+      ...example,
+      conops: {
+        ...example.conops,
+        scenarios: [{ ...a, decisionPoint: { ...a.decisionPoint, who: 'Serveur' } }, { ...b, decisionPoint: { ...b.decisionPoint, who: 'serveur' } }, ...rest],
+      },
+    }
+    const groups = deciderGroups(misplacedDecisions(wrong, [mission]))
+    expect(groups.map((g) => [g.who, g.scenarios.map((sc) => sc.code)])).toEqual([['Serveur', [a.code, b.code]]])
   })
 
   it('la file de relecture signale un texte générique et un décideur absent', () => {

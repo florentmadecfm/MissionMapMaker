@@ -94,7 +94,7 @@ export function AiAssistantBar({
 }
 
 // Objections à trancher et remarques du relecteur IA, avec leur lien.
-export function ReviewCountLinks({ counts, onGoTo }: { counts: { objections: number; remarks: number }; onGoTo: (item: { step: JourneyStep }) => void }) {
+function ReviewCountLinks({ counts, onGoTo }: { counts: { objections: number; remarks: number }; onGoTo: (item: { step: JourneyStep }) => void }) {
   return (
     <>
       {counts.objections > 0 && (
