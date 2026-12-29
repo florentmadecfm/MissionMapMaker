@@ -845,7 +845,8 @@ function ScenarioPage({
                           disabled={readOnly}
                           onChange={(e) => updateStep(sc, st.id, { decision: (e.target.value || undefined) as ConopsDecisionShare | undefined })}
                         >
-                          <option value="">Selon l’acteur ({DECISION_LABEL[effectiveDecision({ ...st, decision: undefined }, mission)]})</option>
+                          {/* Lot I4 : non saisi, le partage n'est pas écrit dans le document ; la carte et la lecture pas à pas suivent le type de l'acteur. */}
+                          <option value="">Non précisé (selon l’acteur : {DECISION_LABEL[effectiveDecision({ ...st, decision: undefined }, mission)]})</option>
                           {DECISIONS.map((d) => (
                             <option key={d} value={d}>
                               {DECISION_LABEL[d]}

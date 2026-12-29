@@ -422,7 +422,13 @@ export function ConopsPanel({
                 <ol className="conops-list">
                   {v.steps.map((st, i) => (
                     <li key={i}>
-                      <strong>{st.actor}</strong> : {st.action || '…'} — <em>{DECISION_LABEL[st.decision]}</em>
+                      <strong>{st.actor}</strong> : {st.action || '…'}
+                      {st.decision && (
+                        <>
+                          {' '}
+                          — <em>{DECISION_LABEL[st.decision]}</em>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ol>

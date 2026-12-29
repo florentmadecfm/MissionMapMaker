@@ -1204,3 +1204,51 @@ qualité, rapidement) :
 - Test : `express-verify.spec.ts` couvre tout « Vérifier » : objection,
   mesure, rôle, proposition corrigée, trou comblé, commentaire traité,
   relecture approuvée.
+
+### Un CONOPS de qualité (lots I de l'audit qualité du CONOPS produit)
+
+L'audit a relu, ligne à ligne, deux documents produits par l'outil :
+l'exemple 112 et un CONOPS de restaurant préparé par le parcours Express
+puis validé. Constat : le contenu tiré des cartes est solide, mais un
+document peut passer tous les contrôles en étant creux (« proposé d'après
+le document »), ne décrire que le cas nominal, affirmer des décisions que
+personne n'a prises, et laisser dans le Word des consignes de l'outil.
+Les lots I visent la qualité du livrable lui-même, celui que l'exploitant
+lit et signe.
+
+**I4 — un document propre** (`conopsScenarios.decisionShares`,
+`conopsText.condensedBlocks`, `conopsShared.withoutLabel`) :
+
+- Le document n'affirme plus « une personne décide » sous chaque étape
+  quand personne ne l'a saisi. Le partage de la décision n'est écrit que
+  s'il a été saisi (ou proposé par l'IA). L'éditeur et la carte gardent
+  le défaut par type d'acteur, présenté comme tel (« Non précisé (selon
+  l'acteur : …) »).
+- « Qui décide quoi » (§3) part des points de décision des scénarios :
+  « Chef de salle : décide dans SCN-001 (à la réception de la fiche) »,
+  puis du partage saisi étape par étape. Sans l'un ni l'autre, la
+  rubrique n'apparaît pas.
+- Plus de consignes de l'outil dans le Word : ni « onglet Édition,
+  colonne Personas », ni « étape 6, Exiger et essayer », ni « variante
+  Cible », ni « 5 à 10 scénarios » (l'objectif du §6 est devenu
+  descriptif). En mode document, chaque manque se dit par ce qui manque
+  (« systèmes voisins avec lesquels le produit fonctionne »). L'onglet,
+  outil de saisie, garde ses indications.
+- Les champs vides qui se suivent tiennent en une ligne : « À compléter
+  — Modalités de déploiement, formation, maintenance et support,
+  retrait » au lieu de quatre lignes. Un champ vide isolé garde la
+  sienne, à sa place. Fait au rendu (Word et texte du document), pas dans
+  le modèle : les champs restent des champs pour la saisie et pour l'IA.
+- Une proposition de l'IA qui recommence par l'intitulé de son champ en
+  est débarrassée : « Priorités entre les changements : … », « Déclencheur
+  : … », « Serveur : … » pour un rôle.
+- Arbitrages :
+  - Le défaut par type d'acteur reste à l'écran : il aide à lire la
+    carte, et l'utilisateur l'avait validé. Il ne passe plus dans le
+    document, où il se lisait comme une analyse.
+  - Les champs vides ne sont pas retirés du Word : un manque reste
+    visible, il est seulement dit une fois.
+- Tests : `conopsQuality.test.ts` (aucune consigne de l'outil dans le
+  Word, même vide ; pas de décision affirmée ; regroupement des champs
+  vides ; intitulé retiré des champs, fiches et rôles) ; texte de
+  référence de l'exemple 112 mis à jour.

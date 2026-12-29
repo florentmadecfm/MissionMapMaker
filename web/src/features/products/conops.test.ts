@@ -530,7 +530,11 @@ describe('scénarios opérationnels', () => {
       },
     } as Project
     const steps = (buildConops(p, [renamed]).sections.find((s) => s.id === 'scenarios')!.blocks.find((b) => b.kind === 'scenarios') as Extract<ConopsBlock, { kind: 'scenarios' }>).items[0].steps
-    expect(steps[0]).toMatchObject({ actor: 'Convive', action: 'Flasher le QR code', decision: 'system' })
+    expect(steps[0]).toMatchObject({ actor: 'Convive', action: 'Flasher le QR code' })
+    // Lot I4 : le document n'affirme pas un partage que personne n'a saisi ;
+    // l'éditeur et la carte gardent le défaut par type d'acteur.
+    expect(steps[0].decision).toBeUndefined()
+    expect(effectiveDecision(p.conops.scenarios[0].steps[0], renamed)).toBe('system')
     // Une saisie explicite reste prioritaire.
     expect(stepActorName({ id: 's', activityId: 't1', actor: 'Serveur' }, renamed)).toBe('Serveur')
   })
@@ -567,12 +571,21 @@ describe('scénarios opérationnels', () => {
 
   it('§6, §3 et vérification : récit, traçabilité SSS → tests, qui décide quoi, couverture par mission', () => {
     const scenario = scenarioFromPath(mission, [])
-    const withLinks = { ...scenario, specificationIds: ['s1', 'supprimée'], steps: scenario.steps }
+    const withLinks = {
+      ...scenario,
+      specificationIds: ['s1', 'supprimée'],
+      steps: scenario.steps.map((st, i) => (i === 1 ? { ...st, decision: 'system' as const } : st)),
+      decisionPoint: { who: 'Client', when: 'au refus du paiement' },
+    }
     const p = { ...product, conops: { ...product.conops, scenarios: [withLinks] } } as Product
     const doc = buildConops(p, [mission])
     const block = doc.sections.find((s) => s.id === 'scenarios')!.blocks.find((b) => b.kind === 'scenarios')
     expect(block?.kind === 'scenarios' && block.items[0]).toMatchObject({ code: 'SCN-001', missionName: 'Service en salle', specs: ['SSS-001'], tests: ['TC-001'] })
-    expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toContain('Caisse : 1 étape où le système décide')
+    // Qui décide quoi : les points de décision, puis le partage saisi ; une
+    // étape sans partage saisi (Client, étape 1) ne compte pas.
+    expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toEqual(
+      expect.arrayContaining(['Client : décide dans SCN-001 (au refus du paiement)', 'Caisse : 1 étape où le système décide']),
+    )
     const checks = Object.fromEntries(conopsChecklist(p, [mission], doc).map((c) => [c.id, c.ok]))
     expect(checks).toMatchObject({ scenarios: false, coverage: false, scenarioDetails: false })
     const covered = { ...p, conops: { ...p.conops, scenarios: [withLinks, { ...withLinks, id: 'd', code: 'SCN-002', kind: 'failure' as const }] } } as Product
@@ -740,7 +753,7 @@ describe('éprouver (étape 4)', () => {
     expect(ctx.limitations).toBe('Pas de travaux')
     expect(ctx.scenarios.map((sc) => sc.code)).toEqual(['SCN-001'])
     expect(ctx.scenarios[0]).toMatchObject({ kind: 'Nominal', trigger: 'Un client s’assoit', decisionPoint: 'Client décide.' })
-    expect(ctx.scenarios[0].steps[0]).toBe('Client : Scanner le QR code (une personne décide)')
+    expect(ctx.scenarios[0].steps[0]).toBe('Client : Scanner le QR code')
     expect(ctx.existingChallenges).toEqual(['OBJ-001 — Pas de repli (Acceptée comme risque)'])
   })
 

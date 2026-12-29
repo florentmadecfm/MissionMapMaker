@@ -40,9 +40,7 @@ Engagement des moyens | 2 min | — | —
 ## Irritants
 Irritants relevés : lors de « Décrocher » (Opérateur de prise d’appel), attente de 25 s en moyenne avant décroché aux heures de pointe ; lors de « Transférer au service compétent » (Opérateur de prise d’appel), 3 appels sur 10 transférés plus d’une fois ; l’appelant se répète ; lors de « Demander l’adresse oralement » (Opérateur de prise d’appel), adresse imprécise ou inconnue de l’appelant.
 ## Justification du changement
-Pourquoi changer : [À compléter]
-Priorités entre les changements : [À compléter]
-Changements envisagés mais non retenus : [À compléter]
+[À compléter] Pourquoi changer, priorités entre les changements, changements envisagés mais non retenus
 
 # 3. Acteurs
 Acteur | Type | Rôle | Objectifs | Frustrations | Missions
@@ -63,8 +61,8 @@ Engagement des moyens : « Engager les moyens depuis la fiche » (V1 — Prise d
 Service de localisation (système) intervient dans une activité.
 Localisation : « Localiser le téléphone automatiquement » (V2 — Localisation automatique). Reçoit : demande de position d’Opérateur de prise d’appel. Transmet : position (précision en mètres) à Opérateur de prise d’appel ; position indisponible à Opérateur de prise d’appel (si localisation en panne).
 ## Qui décide quoi (d’après les scénarios)
-Opérateur de prise d’appel : 7 étapes où une personne décide, 1 étape où le système propose, une personne valide. Service de localisation : 1 étape où le système décide. Chef de salle : 1 étape où une personne décide.
-Le partage précis des décisions entre l’humain et le produit est décrit étape par étape dans les scénarios opérationnels (§6).
+Chef de salle : décide dans SCN-001 (à la réception de la fiche), SCN-002 (au 5e appel pour un même lieu) ; 1 étape où une personne décide. Opérateur de prise d’appel : décide dans SCN-003 (après 5 s sans position) ; 1 étape où le système propose, une personne valide.
+Le détail, étape par étape, est dans les scénarios opérationnels (§6).
 
 # 4. Environnement
 Lieux et conditions d’exploitation : Salle opérationnelle du centre de traitement de l’alerte, 24 h/24, 12 postes d’opérateur.
@@ -91,17 +89,17 @@ Engagement des moyens | Engager les moyens depuis la fiche | — | Chef de salle
 ## Alternatives et modes dégradés repérés
 Si localisation en panne, on passe de « Localiser le téléphone automatiquement » à « Confirmer la position avec l’appelant ».
 ## Modes de fonctionnement
-[À compléter] Modes de fonctionnement à décrire (normal, dégradé, maintenance…), chacun avec ses scénarios — étape 3, Scénariser.
+[À compléter] modes de fonctionnement (normal, dégradé, maintenance…), chacun illustré par ses scénarios.
 
 # 6. Scénarios opérationnels
 ### SCN-001 — Un témoin signale un accident sur une route départementale (Nominal, mission Traiter un appel d’urgence)
 Pourquoi ce scénario : Le cas le plus fréquent : un appel mobile, une adresse approximative.
 Déclencheur : Un témoin appelle le 112 depuis le bord de la route.
-1. Opérateur de prise d’appel : Décrocher (file d’appels unique) — une personne décide
-2. Opérateur de prise d’appel : Qualifier avec le questionnaire commun — une personne décide
-3. Service de localisation : Localiser le téléphone automatiquement — le système décide
+1. Opérateur de prise d’appel : Décrocher (file d’appels unique)
+2. Opérateur de prise d’appel : Qualifier avec le questionnaire commun
+3. Service de localisation : Localiser le téléphone automatiquement
 4. Opérateur de prise d’appel : Confirmer la position avec l’appelant — le système propose, une personne valide
-5. Opérateur de prise d’appel : Partager la fiche sans ressaisie — une personne décide
+5. Opérateur de prise d’appel : Partager la fiche sans ressaisie
 6. Chef de salle : Engager les moyens depuis la fiche — une personne décide
 Point de décision : Chef de salle décide, à la réception de la fiche, sur la base de : gravité, position confirmée, moyens disponibles.
 Résultat attendu : Les moyens partent avec la position exacte, sans que le témoin ait répété son récit.
@@ -110,8 +108,8 @@ Besoins révélés : Obtenir la position du téléphone sans la demander à l’
 ### SCN-002 — Afflux d’appels pour un incendie visible de loin (Charge, mission Traiter un appel d’urgence)
 Pourquoi ce scénario : Les pics saturent la file d’appels et masquent les autres urgences.
 Déclencheur : 100 appels en 10 minutes pour le même incendie.
-1. Opérateur de prise d’appel : Décrocher (file d’appels unique) — une personne décide
-2. Opérateur de prise d’appel : Reconnaît un appel déjà traité et le rattache à la fiche existante — une personne décide
+1. Opérateur de prise d’appel : Décrocher (file d’appels unique)
+2. Opérateur de prise d’appel : Reconnaît un appel déjà traité et le rattache à la fiche existante
 Point de décision : Chef de salle décide, au 5e appel pour un même lieu, sur la base de : appels regroupés par position.
 Résultat attendu : Les appels redondants sont rattachés ; les autres urgences restent décrochées à temps.
 Critère de succès : Délai de décroché des autres appels inférieur à 15 s pendant le pic.
@@ -119,8 +117,8 @@ Besoins révélés : Regrouper les appels qui portent sur le même événement
 ### SCN-003 — Le service de localisation ne répond plus (Panne, mission Traiter un appel d’urgence)
 Pourquoi ce scénario : Mode dégradé : la V2 ne doit pas rendre l’opérateur dépendant de la localisation.
 Déclencheur : La position n’arrive pas dans les 5 secondes.
-1. Opérateur de prise d’appel : Qualifier avec le questionnaire commun — une personne décide
-2. Opérateur de prise d’appel : Demande l’adresse oralement, comme aujourd’hui — une personne décide
+1. Opérateur de prise d’appel : Qualifier avec le questionnaire commun
+2. Opérateur de prise d’appel : Demande l’adresse oralement, comme aujourd’hui
 Point de décision : Opérateur de prise d’appel décide, après 5 s sans position, sur la base de : alerte « localisation indisponible ».
 Résultat attendu : L’appel est traité comme avant la V2, sans délai supplémentaire.
 Critère de succès : Aucun appel bloqué en attente de position.
@@ -128,10 +126,7 @@ Critère de succès : Aucun appel bloqué en attente de position.
 # 7. Soutien
 ## Déploiement par version
 Le produit est déployé en 2 versions successives : V1 — Prise d’appel unifiée (4 activités prises en charge), puis V2 — Localisation automatique (2 activités prises en charge).
-Modalités de déploiement : [À compléter]
-Formation : [À compléter]
-Maintenance et support : [À compléter]
-Retrait : [À compléter]
+[À compléter] Modalités de déploiement, formation, maintenance et support, retrait
 
 # 8. Impacts et risques
 ## Impacts opérationnels, rôle par rôle (Actuel → Cible)
@@ -140,8 +135,7 @@ Rôle | Ne fait plus | Fait autrement | Nouveau
 Opérateur de prise d’appel | Transférer au service compétent / Demander l’adresse oralement | Décrocher → Décrocher (file d’appels unique) / Qualifier l’urgence (questions libres) → Qualifier avec le questionnaire commun | Confirmer la position avec l’appelant / Partager la fiche sans ressaisie
 Chef de salle | — | Engager les moyens → Engager les moyens depuis la fiche | —
 Service de localisation (nouveau dans la mission) | — | — | Localiser le téléphone automatiquement
-Impacts sur l’organisation : [À compléter]
-Impacts pendant la transition : [À compléter]
+[À compléter] Impacts sur l’organisation, impacts pendant la transition
 Risques :
 - Résistance au changement des services habitués à leur propre numéro
 
@@ -169,8 +163,7 @@ Scénario | Famille | Raison de l’écart
 SCN-004 — L’appelant ne parle pas français | Exception | Traité par le service d’interprétariat existant ; hors du périmètre de la V1 et de la V2.
 
 # C. Relecture et validation par l’exploitant
-Validé par : [À compléter]
-Le : [À compléter]
+[À compléter] Validé par, date de validation
 
 # D. Glossaire
 Termes propres au produit :
@@ -203,7 +196,7 @@ Documents de référence :
 [À compléter]
 
 # F. Traçabilité des scénarios
-[À compléter] 3 scénarios sans exigence liée — étape 6, Exiger et essayer.
+[À compléter] 3 scénarios sans exigence liée.
 Scénario | Exigences | Tests
 SCN-001 — Un témoin signale un accident sur une route départementale | — | —
 SCN-002 — Afflux d’appels pour un incendie visible de loin | — | —

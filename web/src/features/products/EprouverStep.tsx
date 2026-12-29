@@ -212,7 +212,7 @@ function ScenarioConsult({
                   <td>{st.activityName ?? '(hors carte)'}</td>
                   <td>{st.actor}</td>
                   <td>{st.action || '—'}</td>
-                  <td>{DECISION_LABEL[st.decision]}</td>
+                  <td>{st.decision ? DECISION_LABEL[st.decision] : '—'}</td>
                 </tr>
               ))}
             </tbody>

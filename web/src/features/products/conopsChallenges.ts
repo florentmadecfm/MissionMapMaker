@@ -48,7 +48,7 @@ export function conopsReviewContext(product: Product, missions: Project[]): Cono
       kind: scenarioKindLabel(v.kind),
       ...(v.missionName ? { mission: v.missionName } : {}),
       ...(v.trigger ? { trigger: v.trigger } : {}),
-      steps: v.steps.map((st) => `${st.actor} : ${st.action || '…'} (${DECISION_LABEL[st.decision]})`),
+      steps: v.steps.map((st) => `${st.actor} : ${st.action || '…'}${st.decision ? ` (${DECISION_LABEL[st.decision]})` : ''}`),
       ...(v.decisionPoint ? { decisionPoint: v.decisionPoint } : {}),
       ...(v.outcome ? { outcome: v.outcome } : {}),
       ...(v.successCriterion ? { successCriterion: v.successCriterion } : {}),

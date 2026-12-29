@@ -2,6 +2,7 @@ import type { ConopsDraftContext, DraftConopsField, Product, ProductConops, Proj
 import { type ConopsDocument, type ConopsListField, type ConopsTextField, buildConops } from './conopsDocument'
 import { sectionPlainText } from './conopsText'
 import { isSentence } from './conopsChecklist'
+import { withoutLabel } from './conopsShared'
 
 // Lot G1 de l'audit « simplifier, automatiser, favoriser l'IA » : 21 champs
 // rédigés du document se tapaient à la main, sans aucune aide. L'IA en
@@ -88,11 +89,11 @@ export function applyDrafts(c: ProductConops, fields: DraftableField[], drafts: 
     const f = byKey.get(d.key)
     if (!f || applied.includes(d.key)) continue
     if (f.list) {
-      const items = (d.items ?? []).map((x) => x.trim().replace(/^[-•*]\s*/, '')).filter(Boolean)
+      const items = (d.items ?? []).map((x) => withoutLabel(x.trim().replace(/^[-•*]\s*/, ''), [f.label])).filter(Boolean)
       if (items.length === 0) continue
       patch[f.key] = items
     } else {
-      const text = d.text?.trim()
+      const text = d.text?.trim() && withoutLabel(d.text, [f.label])
       if (!text) continue
       patch[f.key] = text
     }
