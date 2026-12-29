@@ -30,12 +30,17 @@ func main() {
 	repo := storage.NewRepository(dataDir)
 	profiles := storage.NewActorProfileStore(dataDir)
 	projects := service.NewProjectService(repo, profiles)
-	products := service.NewProductService(storage.NewProductStore(dataDir))
+	// Un seul ProductStore (et un seul ActorProfileStore) partagés : chacun
+	// protège son fichier par son propre verrou, deux instances sur le même
+	// fichier se marcheraient dessus (import d'une ancienne version).
+	productStore := storage.NewProductStore(dataDir)
+	products := service.NewProductService(productStore)
+	legacy := service.NewLegacyImportService(repo, productStore, profiles)
 
 	generate := setupGenerateService()
 	images := setupImageService()
 
-	router := api.NewRouter(projects, generate, images, products)
+	router := api.NewRouter(projects, generate, images, products, legacy)
 
 	log.Printf("Pulse.MissionMap API sur %s (données : %s)", addr, dataDir)
 	if err := http.ListenAndServe(addr, router); err != nil {

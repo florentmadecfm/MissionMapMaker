@@ -6842,3 +6842,87 @@ button.us-chip.chip-link:hover:not(:disabled) {
     display: none !important;
   }
 }
+
+/* Import d'une ancienne version (LegacyImportModal.tsx). */
+.legacy-import-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(600px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.legacy-import-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.legacy-import-pick button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legacy-import-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.legacy-import-group legend {
+  padding: 0 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.legacy-import-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.legacy-import-option input {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.legacy-import-missions {
+  list-style: none;
+  margin: 0 0 0 1.4rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.86rem;
+}
+
+.legacy-import-missions label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.legacy-import-name {
+  margin-left: 1.4rem;
+  max-width: 24rem;
+}
+
+.legacy-import-done p {
+  margin: 0 0 0.5rem;
+}
+
+.legacy-import-notes {
+  margin: 0 0 0.5rem;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}

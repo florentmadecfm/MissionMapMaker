@@ -35,6 +35,7 @@ import { acceptProposals } from './aiQueue'
 import { nb } from './conopsShared'
 import { generateAndMerge } from '../nl-input/generateUpdate'
 import { AiAssistantBar } from './AiAssistantBar'
+import { LegacyImportModal } from './LegacyImportModal'
 import { ExpressJourney } from './ExpressJourney'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 
@@ -401,6 +402,17 @@ export function ProductsScreen({
     // le resync ne dépend que de la sélection et de la liste.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, products])
+
+  // Import d'une ancienne version (LegacyImportModal).
+  const [legacyOpen, setLegacyOpen] = useState(false)
+  // Avant d'importer dans le produit ouvert : ses modifications en attente
+  // partent d'abord (l'import repart de la version enregistrée).
+  async function settleDraft(productId: string) {
+    for (let i = 0; i < 50 && draftRef.current?.id === productId && (dirtyRef.current || savingRef.current); i++) {
+      if (dirtyRef.current && !savingRef.current) await runSave()
+      else await new Promise((resolve) => window.setTimeout(resolve, 100))
+    }
+  }
 
   async function handleCreate() {
     if (!newName.trim()) return
@@ -1068,6 +1080,9 @@ export function ProductsScreen({
           <button type="button" onClick={() => setCreatingOpen(true)}>
             + Nouveau produit
           </button>
+          <button type="button" onClick={() => setLegacyOpen(true)}>
+            Importer d’une ancienne version…
+          </button>
           {draft && (
             <>
               <hr />
@@ -1101,8 +1116,32 @@ export function ProductsScreen({
           Aucun produit pour l'instant.{' '}
           <button type="button" onClick={() => setCreatingOpen(true)}>
             + Nouveau produit
+          </button>{' '}
+          <button type="button" onClick={() => setLegacyOpen(true)}>
+            Importer d’une ancienne version…
           </button>
         </p>
+      )}
+      {legacyOpen && (
+        <LegacyImportModal
+          current={draft}
+          beforeImportInto={settleDraft}
+          onImported={(result) => {
+            onProductsChanged()
+            onMissionsChanged()
+            if (draftRef.current?.id === result.product.id) {
+              // Le produit ouvert a reçu l'import : on repart de sa version
+              // enregistrée (sinon la sauvegarde suivante buterait sur
+              // « modifié ailleurs », voir importLegacy côté serveur).
+              dirtyRef.current = false
+              draftRef.current = result.product
+              setDraft(result.product)
+            } else {
+              setSelectedId(result.product.id)
+            }
+          }}
+          onClose={() => setLegacyOpen(false)}
+        />
       )}
 
       {draft && (

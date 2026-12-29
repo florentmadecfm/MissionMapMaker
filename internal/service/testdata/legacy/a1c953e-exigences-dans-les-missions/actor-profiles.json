@@ -1,0 +1,30 @@
+{
+  "client": {
+    "about": "Habitué du midi",
+    "bio": "",
+    "goals": [
+      {
+        "id": "g1",
+        "text": "Manger vite"
+      }
+    ],
+    "painPoints": [
+      {
+        "id": "pp1",
+        "text": "Attendre le serveur"
+      }
+    ]
+  },
+  "cuisinier": {
+    "about": "",
+    "bio": "",
+    "goals": [],
+    "painPoints": []
+  },
+  "serveur": {
+    "about": "",
+    "bio": "",
+    "goals": [],
+    "painPoints": []
+  }
+}

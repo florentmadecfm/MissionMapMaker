@@ -1,0 +1,278 @@
+{
+  "id": "20261229-servir-un-client-table-62b33a74",
+  "name": "Servir un client à table",
+  "createdAt": "2026-12-29T18:15:57.794947587Z",
+  "updatedAt": "2026-12-29T18:15:57.81038172Z",
+  "actors": [
+    {
+      "id": "a1",
+      "name": "Client",
+      "color": "#4f46e5",
+      "description": "Commande depuis sa table.",
+      "subLanes": 0,
+      "about": "Habitué du midi",
+      "bio": "",
+      "goals": [
+        {
+          "id": "g1",
+          "text": "Manger vite"
+        }
+      ],
+      "painPoints": [
+        {
+          "id": "pp1",
+          "text": "Attendre le serveur"
+        }
+      ]
+    },
+    {
+      "id": "a2",
+      "name": "Serveur",
+      "color": "#4f46e5",
+      "description": "Prend les commandes.",
+      "subLanes": 0,
+      "about": "",
+      "bio": "",
+      "goals": [],
+      "painPoints": []
+    },
+    {
+      "id": "a3",
+      "name": "Cuisinier",
+      "color": "#4f46e5",
+      "description": "Prépare les plats.",
+      "subLanes": 0,
+      "about": "",
+      "bio": "",
+      "goals": [],
+      "painPoints": []
+    }
+  ],
+  "phases": [
+    {
+      "id": "ph1",
+      "name": "Commande",
+      "order": 0,
+      "subColumns": 0,
+      "icon": "",
+      "duration": "15 min",
+      "satisfactionScore": 2
+    },
+    {
+      "id": "ph2",
+      "name": "Préparation",
+      "order": 1,
+      "subColumns": 0,
+      "icon": ""
+    }
+  ],
+  "activities": [
+    {
+      "id": "x1",
+      "name": "Appeler le serveur",
+      "actorId": "a1",
+      "phaseId": "ph1",
+      "order": 0,
+      "column": 0,
+      "subRow": 0,
+      "offsetX": 0,
+      "offsetY": 0,
+      "description": "Le client fait signe.",
+      "userStories": [
+        {
+          "id": "us1",
+          "title": "Appeler sans attendre",
+          "priority": "must",
+          "release": "R1",
+          "status": "todo"
+        }
+      ],
+      "traceLinks": [],
+      "painPoints": [
+        {
+          "id": "p1",
+          "text": "12 minutes d’attente avant la commande"
+        }
+      ]
+    },
+    {
+      "id": "x2",
+      "name": "Noter la commande sur un carnet",
+      "actorId": "a2",
+      "phaseId": "ph1",
+      "order": 0,
+      "column": 0,
+      "subRow": 0,
+      "offsetX": 0,
+      "offsetY": 0,
+      "description": "",
+      "userStories": [],
+      "traceLinks": [],
+      "painPoints": [
+        {
+          "id": "p2",
+          "text": "Commande mal relue en cuisine (8 % d’erreurs)"
+        }
+      ]
+    },
+    {
+      "id": "x3",
+      "name": "Recopier la commande au tableau",
+      "actorId": "a3",
+      "phaseId": "ph2",
+      "order": 0,
+      "column": 0,
+      "subRow": 0,
+      "offsetX": 0,
+      "offsetY": 0,
+      "description": "",
+      "userStories": [],
+      "traceLinks": [],
+      "painPoints": []
+    }
+  ],
+  "interactions": [
+    {
+      "id": "i1",
+      "fromActivityId": "x2",
+      "toActivityId": "x3",
+      "information": "commande papier"
+    }
+  ],
+  "specifications": [],
+  "testScenarios": [],
+  "target": {
+    "label": "Cible",
+    "actors": [
+      {
+        "id": "a1",
+        "name": "Client",
+        "color": "#4f46e5",
+        "description": "Commande depuis sa table.",
+        "subLanes": 0,
+        "about": "Habitué du midi",
+        "bio": "",
+        "goals": [
+          {
+            "id": "g1",
+            "text": "Manger vite"
+          }
+        ],
+        "painPoints": [
+          {
+            "id": "pp1",
+            "text": "Attendre le serveur"
+          }
+        ]
+      },
+      {
+        "id": "a2",
+        "name": "Serveur",
+        "color": "#4f46e5",
+        "description": "Prend les commandes.",
+        "subLanes": 0,
+        "about": "",
+        "bio": "",
+        "goals": [],
+        "painPoints": []
+      },
+      {
+        "id": "a3",
+        "name": "Cuisinier",
+        "color": "#4f46e5",
+        "description": "Prépare les plats.",
+        "subLanes": 0,
+        "about": "",
+        "bio": "",
+        "goals": [],
+        "painPoints": []
+      }
+    ],
+    "phases": [
+      {
+        "id": "ph1",
+        "name": "Commande",
+        "order": 0,
+        "subColumns": 0,
+        "icon": "",
+        "duration": "15 min",
+        "satisfactionScore": 2
+      },
+      {
+        "id": "ph2",
+        "name": "Préparation",
+        "order": 1,
+        "subColumns": 0,
+        "icon": ""
+      }
+    ],
+    "activities": [
+      {
+        "id": "t1",
+        "name": "Commander depuis le QR code",
+        "actorId": "a1",
+        "phaseId": "ph1",
+        "order": 0,
+        "column": 0,
+        "subRow": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "description": "",
+        "userStories": [],
+        "traceLinks": [
+          "sp1"
+        ],
+        "painPoints": []
+      },
+      {
+        "id": "t2",
+        "name": "Recevoir la commande à l’écran",
+        "actorId": "a3",
+        "phaseId": "ph2",
+        "order": 0,
+        "column": 0,
+        "subRow": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "description": "",
+        "userStories": [],
+        "traceLinks": [],
+        "painPoints": []
+      }
+    ],
+    "interactions": [
+      {
+        "id": "ti1",
+        "fromActivityId": "t1",
+        "toActivityId": "t2",
+        "information": "commande"
+      }
+    ],
+    "specifications": [
+      {
+        "id": "sp1",
+        "code": "SSS-001",
+        "type": "SystemRequirement",
+        "text": "Le système doit transmettre la commande en cuisine en moins de 10 s.",
+        "status": "",
+        "priority": ""
+      }
+    ],
+    "testScenarios": [
+      {
+        "id": "ts1",
+        "code": "TC-001",
+        "title": "Commande transmise",
+        "specificationId": "sp1",
+        "steps": [
+          {
+            "action": "Valider la commande",
+            "expectedResult": ""
+          }
+        ],
+        "status": "draft"
+      }
+    ]
+  },
+  "productId": "20261229-commande-table-678c6d2f"
+}

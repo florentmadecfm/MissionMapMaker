@@ -1670,3 +1670,103 @@ texte complet est figé par instantané.
     en double, « pas encore prêt » renvoie à Vérifier ;
   - mis à jour pour ouvrir le menu « Actions » : `ai-drafting`,
     `collaboration`, `conops`, `conops-norms`, `express-mode`.
+
+### Importer les données d'une version précédente (dossier data d'avant la refonte)
+
+Demande : « les /data des versions précédentes, avant la refonte, doivent
+pouvoir être importés dans cette nouvelle version pour un produit
+(diagrammes, informations produit) ».
+
+**Mesure d'abord** : quatre anciennes versions ont été reconstruites
+(`git worktree`, `go build`), et chacune a écrit un jeu de données par sa
+propre API. Les fichiers sont donc exactement ceux que ces versions
+écrivaient. Ces jeux sont conservés dans
+`internal/service/testdata/legacy` :
+- c4bb410, le plus ancien de l'historique : missions seules, exigences
+  dans la Cible ;
+- 48b0e2b : premiers produits ;
+- a1c953e~1 : exigences encore dans les missions ;
+- 1b616aa~1 : juste avant la refonte.
+
+Résultat :
+
+- **Posé tel quel**, chaque dossier se charge dans la nouvelle version.
+  Les missions, les diagrammes Actuel et Cible, les personas, les
+  irritants et les user stories sont là. Les informations produit aussi :
+  vision, différenciateurs, piliers, KPI, et les champs CONOPS d'avant la
+  refonte, les anciennes hypothèses devenant des hypothèses qualifiées.
+  La migration existante déplace les exigences vers le produit. Aucune
+  erreur sur les 10 écrans parcourus (Express, Expert, diagramme).
+- **Ce qui manquait** :
+  - faire entrer un ancien dossier dans une installation qui a déjà ses
+    données : `products.json` est un fichier unique, il ne se fusionne pas
+    en copiant des dossiers ;
+  - reprendre les exigences et les tests de la Cible d'une mission
+    restée sans produit : aucune migration ne les reprenait.
+
+**L'import** (`service.LegacyImportService`, `POST /api/import/legacy`,
+`LegacyImportModal`, `legacyFolder.ts`) :
+
+- Accès : menu ☰ des produits → « Importer d'une ancienne version… », ou
+  depuis l'écran vide. On choisit le dossier data entier, ou son archive
+  .zip. Le dossier est seulement lu, jamais modifié. Seuls
+  `products.json` et les `<mission>/project.json` sont lus ; les
+  sauvegardes `backups/` sont ignorées.
+- On choisit ce qu'on reprend : un ancien produit et ses missions (à
+  cocher), avec ou sans ses informations, ou les missions sans produit.
+  On choisit aussi où : un nouveau produit, ou le produit ouvert.
+- Le serveur relit chaque fichier par les types et la normalisation
+  existants (`json.Unmarshal`, `Normalize`, `Validate`) :
+  - les missions gardent leur id et sont rattachées au produit ;
+  - les exigences et tests de leur Cible rejoignent le produit, comme la
+    migration de démarrage ;
+  - les personas inconnus de l'installation rejoignent l'écran Personas.
+- Rien n'est écrasé dans un produit existant :
+  - un champ texte n'est repris que s'il est vide ;
+  - un élément de liste n'est ajouté que s'il manque (même id ; même nom
+    pour les KPI et les versions, et les liens des missions suivent
+    l'homonyme) ;
+  - un code déjà pris passe au suivant (SCN-002, HYP-002…).
+  La fusion est générique, sur le JSON : un champ ajouté demain est repris
+  sans toucher à l'import.
+- Réimporter le même dossier n'ajoute rien : missions déjà présentes et
+  éléments déjà là sont ignorés, et le compte rendu le dit.
+- Une référence sans cible dans l'ancien dossier, par exemple un test dont
+  l'exigence manque, est écartée et signalée. Sinon tout le produit serait
+  refusé à la validation.
+- Le produit ouvert qui reçoit l'import enregistre d'abord ses
+  modifications en attente, puis repart de la version importée. Côté
+  serveur, l'import est noté comme « autre auteur » : un onglet resté sur
+  la version d'avant reçoit le bandeau « modifié ailleurs » au lieu
+  d'écraser l'import en silence.
+
+- Arbitrages :
+  - Fusion sur le serveur plutôt que dans le navigateur : on y retrouve
+    les types, la normalisation et la validation qui lisent déjà les
+    fichiers sur disque. Le navigateur ne fait que lire le dossier et
+    montrer un aperçu (noms, nombres).
+  - Le dossier entier est envoyé, pas fichier par fichier : il est petit
+    (des dizaines de Ko par mission), et l'aperçu comme l'import le lisent
+    d'un bloc. Les portraits de persona, plus lourds, restent rares.
+  - Les ids des missions sont gardés : les scénarios du CONOPS et les
+    traces y renvoient. Une mission déjà présente sous le même id est
+    ignorée plutôt que dupliquée.
+  - `jszip` devient une dépendance directe, à la version déjà présente
+    via `docx` et `exceljs`. Le lockfile ne gagne aucun paquet.
+- Corrigé au passage : le compte rendu de l'import renvoyait `filled:
+  null` quand aucun champ texte n'était repris. L'écran plantait, ce que
+  l'e2e a montré. Le serveur renvoie désormais une liste vide, et le
+  client se protège.
+- Tests :
+  - Go : chaque ancien dossier se charge en place (garde-fou contre un
+    futur changement de type d'un champ) ;
+  - Go : import dans un nouveau produit, pour les 4 versions ;
+  - Go : import dans un produit existant (rien d'écrasé, KPI homonyme et
+    lien de mission reporté, codes renumérotés) ;
+  - Go : réimport sans doublon, référence orpheline écartée, route API et
+    409 pour l'onglet resté sur la version d'avant ;
+  - vitest `legacyFolder.test.ts` : dossier, archive .zip, sauvegardes
+    ignorées, fichier abîmé signalé ;
+  - e2e `legacy-import` : dossier d'avant la refonte vers un nouveau
+    produit ; .zip de la plus ancienne version vers le produit ouvert, qui
+    reste enregistrable.

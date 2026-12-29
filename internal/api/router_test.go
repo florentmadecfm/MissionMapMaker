@@ -23,15 +23,18 @@ func newTestServer(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	repo := storage.NewRepository(dir)
-	projects := service.NewProjectService(repo, storage.NewActorProfileStore(dir))
-	products := service.NewProductService(storage.NewProductStore(dir))
+	profiles := storage.NewActorProfileStore(dir)
+	productStore := storage.NewProductStore(dir)
+	projects := service.NewProjectService(repo, profiles)
+	products := service.NewProductService(productStore)
+	legacy := service.NewLegacyImportService(repo, productStore, profiles)
 	// generate/images nil-safe (voir Handler, router.go) : mêmes services
 	// "non configurés" qu'au premier démarrage de l'app en production,
 	// sans clé API (cmd/server/main.go).
 	generate := service.NewGenerateService(nil, "", "", "")
 	images := service.NewImageService("", "", "", "")
 
-	router := api.NewRouter(projects, generate, images, products)
+	router := api.NewRouter(projects, generate, images, products, legacy)
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
 	return srv.URL
