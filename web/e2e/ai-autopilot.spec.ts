@@ -66,16 +66,16 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     const progress = bar.locator('.ai-bar-progress')
     for (const stage of ['target', 'scenarios', 'coverage', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
       await expect(progress.locator(`[data-stage="${stage}"]`)).toHaveClass(/ai-stage-done/)
-    // Rôles et mesures d'efficacité partent en même temps (lot H5), comme
-    // les cases manquantes de la grille (lot I2) : ordre libre entre eux.
-    expect([...calls.slice(0, 2), ...calls.slice(2, 4).sort(), ...calls.slice(4, 6), ...calls.slice(6, 8).sort(), ...calls.slice(8)]).toEqual([
+    // Les cases manquantes de la grille partent ensemble (lot I2), comme la
+    // revue, les rôles et les mesures d'efficacité (lot J1) : ordre libre.
+    expect([...calls.slice(0, 2), ...calls.slice(2, 4).sort(), calls[4], ...calls.slice(5, 8).sort(), ...calls.slice(8)]).toEqual([
       'target',
       'scenarios',
       'coverage:failure',
       'coverage:nominal',
       'details',
-      'review',
       'kpis',
+      'review',
       'roles',
       'fields',
       'proofread',

@@ -170,7 +170,7 @@ describe('runAutopilot', () => {
     ])
     const covered = await run([nominal(1), { ...nominal(2), kind: 'exception' }])
     expect(covered.calls).toEqual(['scenarios'])
-    expect(covered.results[1]).toEqual({ stage: 'coverage', status: 'skipped', detail: 'chaque mission a son nominal et un mode dégradé' })
+    expect(covered.results[1]).toMatchObject({ stage: 'coverage', status: 'skipped', detail: 'chaque mission a son nominal et un mode dégradé' })
   })
 })
 

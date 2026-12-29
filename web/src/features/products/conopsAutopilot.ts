@@ -23,8 +23,8 @@ import { applyDrafts, conopsDraftContext, missingFields } from './conopsDraft'
 import { conopsProofreadContext, withAiRemarks } from './conopsText'
 import { markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
 import { nb } from './conopsShared'
-import { aiErrorMessage } from './aiErrors'
-import { AI_CONCURRENCY, runPool } from './pool'
+import { aiErrorMessage, isRateLimited } from './aiErrors'
+import { AI_CONCURRENCY, runPool, type Limiter } from './pool'
 import { applyScenarioDetails, kpiContext, roleContext, rolesFromDrafts, scenarioDetailContext, withKpiSuggestions, withRoles } from './conopsEssentials'
 
 // Lot G4 de l'audit « simplifier, automatiser, favoriser l'IA » : les
@@ -57,6 +57,8 @@ export interface StageResult {
   stage: AutopilotStage
   status: 'running' | 'done' | 'skipped' | 'error'
   detail: string
+  // Lot J5 : durée de l'étape une fois terminée (millisecondes).
+  durationMs?: number
 }
 
 export interface AutopilotApi {
@@ -80,6 +82,51 @@ export interface AutopilotIo {
   onProgress: (results: StageResult[]) => void
   // Étapes à lancer (toutes par défaut).
   only?: AutopilotStage[]
+  // Lot J1 : Cibles déjà lancées, mission par mission, dès que leur carte
+  // était prête (voir targetLauncher) ; l'étape « Cible » les attend au
+  // lieu de les redemander.
+  targetsInFlight?: Map<string, Promise<TargetOutcome>>
+}
+
+// --- Cible d'une mission (lot J1 : réutilisable hors de l'étape) ---
+
+type TargetIo = Pick<AutopilotIo, 'api' | 'getProduct' | 'setProduct' | 'saveTarget'>
+export type TargetOutcome = { kind: 'done'; target: ProjectVariant } | { kind: 'empty' } | { kind: 'failed'; error: string; rateLimited: boolean }
+
+// La même demande et la même application que l'étape « Cible » depuis le
+// lot H5 : lire le produit, calculer la Cible et l'appliquer d'un seul
+// tenant (deux réponses ne créent pas deux fois la même version).
+async function proposeAndApplyTarget(io: TargetIo, m: Project, limit?: Limiter): Promise<TargetOutcome> {
+  try {
+    const ask = () => io.api.proposeTarget(targetProposalContext(io.getProduct(), m))
+    const proposal = await (limit ? limit(ask) : ask())
+    const latest = io.getProduct()
+    const { target, newVersions } = targetFromProposal(latest, m, proposal)
+    if (target.activities.length === 0) return { kind: 'empty' }
+    io.setProduct({
+      ...latest,
+      versions: [...latest.versions, ...newVersions.filter((v) => !latest.versions.some((x) => x.id === v.id))],
+      conops: markTargetPending(latest.conops, m.id),
+    })
+    await io.saveTarget(m.id, target)
+    return { kind: 'done', target }
+  } catch (e) {
+    return { kind: 'failed', error: aiErrorMessage(e), rateLimited: isRateLimited(e) }
+  }
+}
+
+// Lot J1 : la Cible d'une mission part dès que sa carte est prête, sans
+// attendre les cartes des autres missions. Même demande que l'étape
+// « Cible » ; `limit` partage le plafond d'appels simultanés avec les cartes.
+export function targetLauncher(io: TargetIo, limit: Limiter) {
+  const inFlight = new Map<string, Promise<TargetOutcome>>()
+  return {
+    inFlight,
+    start: (m: Project) => {
+      if (m.target || m.activities.length === 0 || inFlight.has(m.id)) return
+      inFlight.set(m.id, proposeAndApplyTarget(io, m, limit))
+    },
+  }
 }
 
 // 5 scénarios retenus suffisent à la bonne pratique « 5 à 10 » : au-delà,
@@ -91,6 +138,12 @@ const withConops = (p: Product, conops: ProductConops): Product => ({ ...p, cono
 export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
   const results: StageResult[] = []
   let missions = io.missions
+  // Lot J1 : dès que le fournisseur limite le débit (429), la suite de la
+  // préparation passe en série, et ce qui a été refusé est redemandé une
+  // fois, seul.
+  let serial = false
+  const lanes = () => (serial ? 1 : AI_CONCURRENCY)
+  const throttled = new Set<AutopilotStage>()
   const report = (r: StageResult) => {
     const i = results.findIndex((x) => x.stage === r.stage)
     if (i >= 0) results[i] = r
@@ -100,11 +153,23 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
   const stage = async (id: AutopilotStage, run: () => Promise<Omit<StageResult, 'stage'>>) => {
     if (io.only && !io.only.includes(id)) return
     report({ stage: id, status: 'running', detail: '' })
+    const started = Date.now()
     try {
-      report({ stage: id, ...(await run()) })
+      report({ stage: id, ...(await run()), durationMs: Date.now() - started })
     } catch (e) {
-      report({ stage: id, status: 'error', detail: aiErrorMessage(e) })
+      if (isRateLimited(e)) {
+        serial = true
+        throttled.add(id)
+      }
+      report({ stage: id, status: 'error', detail: aiErrorMessage(e), durationMs: Date.now() - started })
     }
+  }
+  // Étapes indépendantes : en même temps (en série si le débit est limité).
+  const group = async (stages: [AutopilotStage, () => Promise<Omit<StageResult, 'stage'>>][]) => {
+    if (serial) for (const [id, run] of stages) await stage(id, run)
+    else await Promise.all(stages.map(([id, run]) => stage(id, run)))
+    for (const [id, run] of stages)
+      if (throttled.delete(id)) await stage(id, run)
   }
 
   await stage('target', async () => {
@@ -114,31 +179,35 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
     let done = 0
     let finished = 0
     const failures: string[] = []
-    // Lot H5 : les Cibles partent en parallèle ; chaque réponse s'applique
-    // au produit le plus récent dès qu'elle arrive.
-    await runPool(todo, AI_CONCURRENCY, async (m) => {
-      try {
-        const proposal = await io.api.proposeTarget(targetProposalContext(io.getProduct(), m))
-        // Lire le produit, calculer la Cible et l'appliquer d'un seul tenant :
-        // deux réponses ne créent pas deux fois la même version.
-        const latest = io.getProduct()
-        const { target, newVersions } = targetFromProposal(latest, m, proposal)
-        if (target.activities.length === 0) return
-        io.setProduct({
-          ...latest,
-          versions: [...latest.versions, ...newVersions.filter((v) => !latest.versions.some((x) => x.id === v.id))],
-          conops: markTargetPending(latest.conops, m.id),
-        })
-        await io.saveTarget(m.id, target)
-        missions = missions.map((x) => (x.id === m.id ? { ...x, target } : x))
+    const retry: Project[] = []
+    const settle = (m: Project, outcome: TargetOutcome) => {
+      if (outcome.kind === 'done') {
+        missions = missions.map((x) => (x.id === m.id ? { ...x, target: outcome.target } : x))
         done++
-      } catch (e) {
-        failures.push(`« ${m.name} » : ${aiErrorMessage(e)}`)
+      } else if (outcome.kind === 'failed') {
+        // Lot J1 : débit limité — redemandée une fois, en série.
+        if (outcome.rateLimited) {
+          serial = true
+          retry.push(m)
+        } else failures.push(`« ${m.name} » : ${outcome.error}`)
+      }
+    }
+    // Lot H5 : les Cibles partent en parallèle ; chaque réponse s'applique
+    // au produit le plus récent dès qu'elle arrive. Lot J1 : celles déjà
+    // lancées dès leur carte sont attendues, pas redemandées.
+    await runPool(todo, lanes(), async (m) => {
+      try {
+        settle(m, await (io.targetsInFlight?.get(m.id) ?? proposeAndApplyTarget(io, m)))
       } finally {
         finished++
         if (todo.length > 1) report({ stage: 'target', status: 'running', detail: `${finished}/${todo.length}` })
       }
     })
+    for (const m of retry) {
+      const outcome = await proposeAndApplyTarget(io, m)
+      if (outcome.kind === 'failed') failures.push(`« ${m.name} » : ${outcome.error}`)
+      else settle(m, outcome)
+    }
     const detail = nb(done, 'Cible proposée', 'Cibles proposées')
     if (failures.length > 0) return { status: 'error', detail: [detail, ...failures.map((f) => `pas de Cible pour ${f}`)].join(' ; ') }
     return { status: 'done', detail }
@@ -176,7 +245,8 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
       return { status: 'skipped', detail: missions.some((m) => m.target) ? 'chaque mission a son nominal et un mode dégradé' : 'aucune mission n’a de Cible' }
     let added = 0
     const failures: string[] = []
-    await runPool(gaps, AI_CONCURRENCY, async (gap) => {
+    const retry: typeof gaps = []
+    const ask = async (gap: (typeof gaps)[number], again: boolean) => {
       try {
         const drafts = await io.api.generateConopsScenarios(conopsScenarioContext(io.getProduct(), missions, { missionId: gap.mission.id, kind: gap.kind }))
         const latest = io.getProduct()
@@ -194,9 +264,15 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
         )
         added += created.length
       } catch (e) {
-        failures.push(`« ${gap.mission.name} » (${gap.kind === 'nominal' ? 'nominal' : 'mode dégradé'}) : ${aiErrorMessage(e)}`)
+        // Lot J1 : débit limité — redemandé une fois, en série.
+        if (!again && isRateLimited(e)) {
+          serial = true
+          retry.push(gap)
+        } else failures.push(`« ${gap.mission.name} » (${gap.kind === 'nominal' ? 'nominal' : 'mode dégradé'}) : ${aiErrorMessage(e)}`)
       }
-    })
+    }
+    await runPool(gaps, lanes(), (gap) => ask(gap, false))
+    for (const gap of retry) await ask(gap, true)
     const detail = nb(added, 'scénario proposé', 'scénarios proposés')
     if (failures.length > 0) return { status: 'error', detail: [detail, ...failures].join(' ; ') }
     const left = coverageGaps(io.getProduct(), missions).length
@@ -216,43 +292,57 @@ export async function runAutopilot(io: AutopilotIo): Promise<StageResult[]> {
     return { status: 'done', detail: nb(completed.length, 'fiche complétée', 'fiches complétées') }
   })
 
-  await stage('review', async () => {
-    const product = io.getProduct()
-    if (retainedScenarios(product.conops).length === 0) return { status: 'skipped', detail: 'aucun scénario à éprouver' }
-    if ((product.conops.challenges ?? []).length > 0) return { status: 'skipped', detail: 'revue déjà menée' }
-    const drafts = await io.api.reviewConops(conopsReviewContext(product, missions))
-    const latest = io.getProduct()
-    const created = challengesFromDrafts(drafts, latest.conops.challenges ?? [])
-    io.setProduct(withConops(latest, { ...latest.conops, challenges: [...(latest.conops.challenges ?? []), ...created] }))
-    return { status: 'done', detail: `${nb(created.length, 'objection', 'objections')} à trancher` }
-  })
-
-  // Lot H5 : rôles et mesures d'efficacité sont indépendants — en même temps.
-  // Lot H3 : le rôle de chaque acteur qui n'en a pas (§3).
-  const rolesStage = stage('roles', async () => {
-    const context = roleContext(io.getProduct(), missions)
-    if (!context) return { status: 'skipped', detail: missions.length === 0 ? 'aucune mission' : 'chaque acteur a son rôle' }
-    const roles = rolesFromDrafts(await io.api.draftConopsFields(context))
-    if (roles.length > 0) {
-      await io.saveRoles(roles)
-      missions = missions.map((m) => withRoles(m, roles))
-      const latest = io.getProduct()
-      io.setProduct(withConops(latest, { ...latest.conops, aiPending: [...new Set([...(latest.conops.aiPending ?? []), ...roles.map((r) => r.key)])] }))
-    }
-    return { status: 'done', detail: nb(roles.length, 'rôle proposé', 'rôles proposés') }
-  })
-
-  // Lot H3 : les mesures d'efficacité (§9), tirées du cadrage ; une valeur
-  // que personne n'a donnée reste « [à chiffrer] ».
-  const kpisStage = stage('kpis', async () => {
-    const product = io.getProduct()
-    if (product.kpis.length > 0) return { status: 'skipped', detail: 'mesures d’efficacité déjà définies' }
-    const suggestions = await io.api.generateKpiSuggestions(kpiContext(product, missions))
-    const { product: next, added } = withKpiSuggestions(io.getProduct(), suggestions)
-    if (added.length > 0) io.setProduct(next)
-    return { status: 'done', detail: nb(added.length, 'mesure proposée', 'mesures proposées') }
-  })
-  await Promise.all([rolesStage, kpisStage])
+  // Lot J1 de l'audit « mutualiser les appels » : la revue contradictoire,
+  // les rôles et les mesures d'efficacité ne lisent rien de ce que les deux
+  // autres produisent — la revue ne lit ni rôles ni mesures, et ses
+  // objections, encore « à trancher », n'apparaissent pas dans le texte du
+  // document que lisent les rôles ; les mesures ne lisent que le cadrage et
+  // les critères de succès. Ils partent donc ensemble, chacun avec
+  // exactement ce qu'il recevait quand ils se suivaient (testé).
+  // Lot H3 : le rôle de chaque acteur qui n'en a pas (§3) ; les mesures
+  // d'efficacité (§9), tirées du cadrage — une valeur que personne n'a
+  // donnée reste « [à chiffrer] ».
+  await group([
+    [
+      'review',
+      async () => {
+        const product = io.getProduct()
+        if (retainedScenarios(product.conops).length === 0) return { status: 'skipped', detail: 'aucun scénario à éprouver' }
+        if ((product.conops.challenges ?? []).length > 0) return { status: 'skipped', detail: 'revue déjà menée' }
+        const drafts = await io.api.reviewConops(conopsReviewContext(product, missions))
+        const latest = io.getProduct()
+        const created = challengesFromDrafts(drafts, latest.conops.challenges ?? [])
+        io.setProduct(withConops(latest, { ...latest.conops, challenges: [...(latest.conops.challenges ?? []), ...created] }))
+        return { status: 'done', detail: `${nb(created.length, 'objection', 'objections')} à trancher` }
+      },
+    ],
+    [
+      'roles',
+      async () => {
+        const context = roleContext(io.getProduct(), missions)
+        if (!context) return { status: 'skipped', detail: missions.length === 0 ? 'aucune mission' : 'chaque acteur a son rôle' }
+        const roles = rolesFromDrafts(await io.api.draftConopsFields(context))
+        if (roles.length > 0) {
+          await io.saveRoles(roles)
+          missions = missions.map((m) => withRoles(m, roles))
+          const latest = io.getProduct()
+          io.setProduct(withConops(latest, { ...latest.conops, aiPending: [...new Set([...(latest.conops.aiPending ?? []), ...roles.map((r) => r.key)])] }))
+        }
+        return { status: 'done', detail: nb(roles.length, 'rôle proposé', 'rôles proposés') }
+      },
+    ],
+    [
+      'kpis',
+      async () => {
+        const product = io.getProduct()
+        if (product.kpis.length > 0) return { status: 'skipped', detail: 'mesures d’efficacité déjà définies' }
+        const suggestions = await io.api.generateKpiSuggestions(kpiContext(product, missions))
+        const { product: next, added } = withKpiSuggestions(io.getProduct(), suggestions)
+        if (added.length > 0) io.setProduct(next)
+        return { status: 'done', detail: nb(added.length, 'mesure proposée', 'mesures proposées') }
+      },
+    ],
+  ])
 
   await stage('fields', async () => {
     const product = io.getProduct()

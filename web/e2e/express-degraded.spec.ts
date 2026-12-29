@@ -7,7 +7,7 @@ import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject,
 // panne ou exception par mission) est essentielle ; dans « Vérifier », la
 // case manquante se demande à l'IA, et une objection se traite par un
 // scénario dont l'IA rédige la fiche (IA simulée).
-test('Vérifier : cas à couvrir proposés par l’IA, objection traitée par un scénario de panne', async ({ page }) => {
+test('Vérifier : cas à couvrir proposés par l’IA, objections traitées par des scénarios — une seule demande pour leurs fiches', async ({ page }) => {
   const created = await apiCreateProduct(uniqueName('e2e-produit-degrade'))
   const missionName = uniqueName('Servir un client')
   const mission = await apiCreateProject(missionName)
@@ -43,7 +43,10 @@ test('Vérifier : cas à couvrir proposés par l’IA, objection traitée par un
           specificationIds: [],
         },
       ],
-      challenges: [{ id: 'c1', code: 'OBJ-001', title: 'Wifi en panne', text: 'Que devient la commande sans réseau ?', category: 'failure', status: 'open' }],
+      challenges: [
+        { id: 'c1', code: 'OBJ-001', title: 'Wifi en panne', text: 'Que devient la commande sans réseau ?', category: 'failure', status: 'open' },
+        { id: 'c2', code: 'OBJ-002', title: 'Client sans téléphone', text: 'Et le client qui n’a pas de téléphone ?', category: 'gap', status: 'open' },
+      ],
     },
   })
   const asked: string[] = []
@@ -66,8 +69,10 @@ test('Vérifier : cas à couvrir proposés par l’IA, objection traitée par un
       ],
     })
   })
+  const drafted: string[][] = []
   await page.route('**/api/draft-conops-fields', (route) => {
     const body = route.request().postDataJSON() as { fields: { key: string }[] }
+    drafted.push(body.fields.map((f) => f.key))
     return route.fulfill({ json: body.fields.map((f) => ({ key: f.key, text: f.key.endsWith(':decisionWho') ? 'Serveur' : `${f.key.split(':').pop()} rédigé par l’IA.` })) })
   })
   await page.addInitScript(() => localStorage.setItem('mmm-journey-mode', 'express'))
@@ -88,17 +93,22 @@ test('Vérifier : cas à couvrir proposés par l’IA, objection traitée par un
     expect(asked).toEqual([`${missionName}:failure`])
 
     // L'objection se traite par un scénario de panne, sans raison à taper :
-    // l'IA rédige sa fiche, à relire.
+    // l'IA rédige sa fiche, à relire. Lot J2 : deux objections traitées
+    // d'affilée — une seule demande rédige les deux fiches.
     const triage = verify.getByRole('region', { name: 'Objections à trancher' })
-    await triage.getByRole('button', { name: '✨ Traiter par un scénario de panne' }).click()
+    await triage.locator('li[data-challenge="OBJ-001"]').getByRole('button', { name: '✨ Traiter par un scénario de panne' }).click()
+    await triage.locator('li[data-challenge="OBJ-002"]').getByRole('button', { name: '✨ Traiter par un scénario', exact: true }).click()
     await expect(triage).toHaveCount(0)
     await expect
       .poll(async () => {
         const c = (await apiGetProduct(created.id)).conops
         const born = c.scenarios.find((sc: { code: string }) => sc.code === 'SCN-003')
-        return [c.challenges[0].status, c.challenges[0].reason, born?.kind, born?.title, born?.trigger, born?.decisionPoint?.who, (c.aiPending ?? []).includes(`scenario:${born?.id}`)]
-      }, { timeout: 5000 })
-      .toEqual(['retained', 'Traitée par le scénario SCN-003.', 'failure', 'Wifi en panne', 'trigger rédigé par l’IA.', 'Serveur', true])
+        const other = c.scenarios.find((sc: { code: string }) => sc.code === 'SCN-004')
+        return [c.challenges[0].status, c.challenges[0].reason, born?.kind, born?.title, born?.trigger, born?.decisionPoint?.who, (c.aiPending ?? []).includes(`scenario:${born?.id}`), other?.kind, other?.trigger]
+      }, { timeout: 8000 })
+      .toEqual(['retained', 'Traitée par le scénario SCN-003.', 'failure', 'Wifi en panne', 'trigger rédigé par l’IA.', 'Serveur', true, 'exception', 'trigger rédigé par l’IA.'])
+    expect(drafted).toHaveLength(1)
+    expect(drafted[0].filter((k) => k.endsWith(':trigger'))).toHaveLength(2)
   } finally {
     await apiDeleteProject(mission.id)
     await apiDeleteProduct(created.id)

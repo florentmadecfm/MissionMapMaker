@@ -6566,6 +6566,13 @@ button.us-chip.chip-link:hover:not(:disabled) {
   font-weight: 600;
 }
 
+/* Lot J5 — durée d'une étape de la préparation. */
+.ai-stage-duration {
+  color: #64748b;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Lot I1 — texte générique, décideur absent de la mission. */
 .ai-queue-warning {
   margin: 0.2rem 0 0;

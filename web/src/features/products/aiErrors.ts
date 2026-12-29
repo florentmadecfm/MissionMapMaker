@@ -19,3 +19,7 @@ export function aiErrorMessage(e: unknown): string {
   if (e instanceof TypeError && /fetch|network/i.test(e.message)) return 'Serveur injoignable : vérifiez que l’application tourne toujours, puis réessayez.'
   return e instanceof Error ? e.message : String(e)
 }
+
+// Lot J1 : le fournisseur limite le débit (429, après les nouvelles
+// tentatives du serveur) — la préparation repasse en série.
+export const isRateLimited = (e: unknown) => e instanceof ApiError && e.status === 429

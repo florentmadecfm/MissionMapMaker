@@ -186,7 +186,7 @@ export function ExpressJourney({
           ) : (
             <p className="placeholder">Chargement des missions…</p>
           )}
-          <ChallengeTriage product={product} onChange={onChange} readOnly={readOnly} onTreatByScenario={autopilot?.running ? undefined : onTreatChallenge} />
+          <ChallengeTriage product={product} onChange={onChange} readOnly={readOnly} onTreatByScenario={onTreatChallenge} />
           {missions && (
             <CoverageGaps
               product={product}

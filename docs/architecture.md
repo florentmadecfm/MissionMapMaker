@@ -1488,3 +1488,82 @@ faux fournisseur, `express-ready`) :
   dont chaque décideur agit dans la mission.
 - Tests : `conopsQuality.test.ts` (acteur de la Cible sans activité) ;
   e2e `express-verify` (seuls les acteurs qui agissent sont proposés).
+
+### Aller plus vite sans toucher à la qualité (lots J de l'audit « mutualiser les appels à l'IA »)
+
+L'audit a relevé, pour chaque appel à l'IA, ce qu'il envoie et ce dont il
+dépend. Pour une mission, « Partir d'un brief » fait 10 à 11 appels en
+10 étapes qui s'attendent. La lecture du brief et la rédaction des
+champs vides sont déjà regroupées en un appel chacune. Trois lots ont été retenus, ceux qui ne changent ni un
+prompt ni ce que l'IA reçoit. Les fusions de prompts (J3 : fiches
+complètes dès la génération ; J4 : rôles dans le même appel que les
+fiches) attendent l'outil de mesure de la qualité (`npm run eval`) lancé
+avec une vraie clé, avant et après.
+
+**J5 — mesurer chaque étape** (`StageResult.durationMs`,
+`formatDuration`, rapport de l'eval) :
+
+- Chaque étape terminée porte sa durée, affichée dans la progression
+  (« ✓ Revue contradictoire — 1 objection à trancher · 24 s »), lecture
+  du brief et cartes comprises.
+- Le rapport de `npm run eval` donne la durée de chaque étape, en plus
+  du nombre d'appels et de la durée totale : deux lancements se
+  comparent étape par étape.
+
+**J1 — paralléliser sans changer ce que l'IA reçoit**
+(`runAutopilot` : `group`, `targetLauncher`, `targetsInFlight` ;
+`pool.createLimiter` ; `aiErrors.isRateLimited`) :
+
+- La revue contradictoire, les rôles et les mesures d'efficacité partent
+  ensemble, après les fiches. Aucun ne lit ce que les autres produisent :
+  - la revue ne lit ni rôles ni mesures ;
+  - ses objections, encore « à trancher », n'apparaissent pas dans le
+    texte du document que lisent les rôles ;
+  - les mesures ne lisent que le cadrage et les critères de succès.
+
+  Un test vérifie que les rôles et les mesures reçoivent exactement ce
+  qu'ils recevaient quand ils suivaient la revue.
+- La Cible d'une mission part dès que sa carte est prête
+  (`BriefMapsIo.onMapped`), sans attendre les cartes des autres missions.
+  L'étape « Cible » attend ces demandes déjà lancées au lieu de les
+  refaire. Un seul plafond de 3 appels simultanés couvre les cartes et
+  les Cibles. Même demande, même application qu'avant.
+- Si le fournisseur limite le débit (429, après les nouvelles tentatives
+  du serveur), la suite de la préparation passe en série, et ce qui a
+  été refusé est redemandé une fois, seul. C'est une précaution pour les
+  offres gratuites, dont les limites de débit sont basses.
+- L'outil de mesure de la qualité suit le même enchaînement que
+  l'application.
+- Mesure avec l'IA simulée (600 ms par appel, brief du restaurant) : la
+  préparation passe de 6,4 s à 5,9 s, une étape de moins, avec les mêmes
+  11 appels. Avec un vrai modèle, une étape vaut 30 à 60 s (estimation,
+  à mesurer par J5). Avec plusieurs missions, s'ajoute l'attente de la
+  carte la plus lente, que les Cibles n'attendent plus.
+
+**J2 — objections traitées par lot, dans « Vérifier »**
+(`ProductsScreen.scheduleDetails`, `exclusive`) :
+
+- « Traiter par un scénario » reste disponible pendant une préparation.
+  Les scénarios sont créés tout de suite. Leurs fiches sont rédigées en
+  une seule demande, 1,2 s après le dernier clic, ou à la fin de la
+  préparation en cours. C'est la même étape « fiches » qu'avant : elle
+  reprend déjà tous les scénarios dont la fiche est incomplète.
+- Une seule préparation tourne à la fois (`runningRef`). Une demande
+  faite pendant une préparation attend sa fin au lieu d'être ignorée.
+- Gain : un appel et une attente de moins par objection au-delà de la
+  première.
+
+- Arbitrages :
+  - Pas de fusion de prompts sans mesure de la qualité : l'objectif est
+    « qualité inchangée », et seule l'eval, avec une vraie clé, peut la
+    garantir pour J3 et J4.
+  - Le repli en série coûte du temps quand le débit est limité. Il
+    l'emporte sur l'échec : une étape refusée qui reste en erreur oblige
+    à « Réessayer » à la main.
+  - Les trois lots sont dans un même commit : ils touchent les mêmes
+    fonctions (`runAutopilot.stage`, `ProductsScreen.mapThenPrepare`).
+- Tests : `conopsSpeed.test.ts` (départ simultané, entrées identiques à
+  l'ancien ordre, repli sur 429, Cible lancée dès sa carte sans être
+  redemandée, plafond commun, format des durées) ; e2e
+  `express-degraded` (deux objections, une seule demande de fiches) ;
+  ordre des appels mis à jour dans `ai-autopilot` et `ai-fullstack`.

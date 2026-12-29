@@ -41,7 +41,8 @@ export interface EvalScore {
   unsupportedActors: string[]
   expectedActorsFound: { found: string[]; missing: string[] }
   unplacedPainPoints: number
-  stages: { stage: string; status: string; detail: string }[]
+  // Lot J5 : durée de chaque étape (ms), pour comparer deux lancements.
+  stages: { stage: string; status: string; detail: string; durationMs?: number }[]
 }
 
 export function scoreConops(input: { product: Product; missions: Project[]; brief: string; expectedActors: string[]; stages: StageResult[] }): EvalScore {
@@ -68,7 +69,7 @@ export function scoreConops(input: { product: Product; missions: Project[]; brie
     unsupportedActors: actorNames.filter((n) => ![...stems(n)].some((x) => briefStems.has(x))),
     expectedActorsFound: { found: expected.filter((x) => x.ok).map((x) => x.e), missing: expected.filter((x) => !x.ok).map((x) => x.e) },
     unplacedPainPoints: (product.conops.comments ?? []).filter((c) => c.author === 'Lecture du brief').length,
-    stages: stages.map((s) => ({ stage: s.stage, status: s.status, detail: s.detail })),
+    stages: stages.map((s) => ({ stage: s.stage, status: s.status, detail: s.detail, ...(s.durationMs !== undefined ? { durationMs: s.durationMs } : {}) })),
   }
 }
 
@@ -82,6 +83,7 @@ export interface EvalRun {
 }
 
 const pct = (a: number, b: number) => (b === 0 ? '—' : `${a}/${b}`)
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`
 
 export function reportMarkdown(runs: EvalRun[], meta: { provider: string; model: string; date: string }): string {
   const lines = [
@@ -110,7 +112,7 @@ export function reportMarkdown(runs: EvalRun[], meta: { provider: string; model:
     lines.push(`- Acteurs attendus absents : ${s.expectedActorsFound.missing.join(', ') || 'aucun'} ; acteurs sans appui dans le brief : ${s.unsupportedActors.join(', ') || 'aucun'}`)
     lines.push(`- Irritants non placés : ${s.unplacedPainPoints}`)
     lines.push('- Étapes :')
-    for (const st of s.stages) lines.push(`  - ${st.stage} — ${st.status}${st.detail ? ` : ${st.detail}` : ''}`)
+    for (const st of s.stages) lines.push(`  - ${st.stage} — ${st.status}${st.durationMs !== undefined ? ` (${seconds(st.durationMs)})` : ''}${st.detail ? ` : ${st.detail}` : ''}`)
   }
   return lines.join('\n') + '\n'
 }

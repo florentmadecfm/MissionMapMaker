@@ -113,6 +113,13 @@ export function ReviewCountLinks({ counts, onGoTo }: { counts: { objections: num
 
 // Avancement de la préparation par l'IA, étape par étape ; une étape en
 // échec se réessaie seule (lot H1).
+// Lot J5 : durée d'une étape terminée — « 0,6 s », « 24 s », « 1 min 05 s ».
+export function formatDuration(ms: number): string {
+  if (ms < 10_000) return `${(ms / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} s`
+  const s = Math.round(ms / 1000)
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`
+}
+
 export function StageProgress({ results, onRetry }: { results: StageResult[]; onRetry?: (stage: AutopilotStage) => void }) {
   if (results.length === 0) return null
   return (
@@ -125,6 +132,7 @@ export function StageProgress({ results, onRetry }: { results: StageResult[]; on
           <li key={s.id} className={`ai-stage ai-stage-${r.status}`} data-stage={s.id}>
             <span aria-hidden="true">{icon}</span> {s.label}
             {r.detail && <span className="conops-hint"> — {r.detail}</span>}
+            {r.status !== 'running' && r.durationMs !== undefined && <span className="ai-stage-duration"> · {formatDuration(r.durationMs)}</span>}
             {r.status === 'error' && onRetry && (
               <button type="button" className="conops-edit-link ai-stage-retry" onClick={() => onRetry(s.id)}>
                 Réessayer

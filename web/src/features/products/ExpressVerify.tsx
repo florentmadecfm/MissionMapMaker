@@ -45,7 +45,10 @@ export function ChallengeTriage({
   return (
     <section id="express-review" className="express-panel" aria-label="Objections à trancher">
       <h4>Objections à trancher ({open.length})</h4>
-      <p className="conops-hint">Pour chacune : la retenir (le concept change), l’accepter comme risque ou l’écarter — avec sa raison, qui figurera dans le document.</p>
+      <p className="conops-hint">
+        Pour chacune : la retenir (le concept change), l’accepter comme risque ou l’écarter — avec sa raison, qui figurera dans le document. Ou la traiter par
+        un scénario : l’IA en rédige la fiche, en une seule fois pour les objections traitées d’affilée.
+      </p>
       <ul>
         {open.map((ch) => {
           const reason = reasons[ch.id] ?? ch.reason ?? ''
