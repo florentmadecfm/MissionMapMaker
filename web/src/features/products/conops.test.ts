@@ -227,8 +227,8 @@ describe('roleImpacts : ce qui change, rôle par rôle', () => {
 
   it('ne fait plus / fait autrement / nouveau, rapprochés par nom ; inchangé à part', () => {
     expect(roleImpacts(p, m)).toEqual([
-      { actor: 'Serveur', dropped: ['Porter le ticket en cuisine'], changed: [{ from: 'Prendre la commande', to: 'Prendre la commande sur tablette' }], gained: ['Servir à table'], isNew: false },
-      { actor: 'Client', dropped: [], changed: [{ from: 'Commander', to: 'Commander depuis le QR code' }], gained: [], isNew: false },
+      { actor: 'Serveur', dropped: ['Porter le ticket en cuisine'], changed: [{ from: 'Prendre la commande', to: 'Prendre la commande sur tablette' }], gained: ['Servir à table'], isNew: false, isGone: false },
+      { actor: 'Client', dropped: [], changed: [{ from: 'Commander', to: 'Commander depuis le QR code' }], gained: [], isNew: false, isGone: false },
     ])
     expect(unchangedRoles(p, m)).toEqual(['Caissier'])
   })
@@ -302,7 +302,9 @@ describe('mode document (export Word)', () => {
 
   it('sans les activités hors produit ; les acteurs de l’opération présentés à part (lot F)', () => {
     expect(all.some((t) => t.includes('Encaisser'))).toBe(false)
-    expect(all.some((t) => t.startsWith('Hors produit'))).toBe(false)
+    // La liste « Hors produit : Encaisser — Caisse » de l'éditeur n'entre pas
+    // dans le document (le glossaire peut définir le terme, lot K1).
+    expect(all.some((t) => t.startsWith('Hors produit :'))).toBe(false)
     const actors = doc.sections.find((s) => s.id === 'actors')!
     // Un paragraphe par acteur : ses activités par phase, puis ce qu'il
     // échange avec les autres acteurs — sans répéter chaque activité.

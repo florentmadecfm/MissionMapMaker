@@ -1770,3 +1770,68 @@ Résultat :
   - e2e `legacy-import` : dossier d'avant la refonte vers un nouveau
     produit ; .zip de la plus ancienne version vers le produit ouvert, qui
     reste enregistrable.
+
+### Un CONOPS juste et lisible (lots K du 2e audit qualité)
+
+Demande : « refaire un audit de la qualité du CONOPS produit », puis
+« lancer K1 à K5 ». L'audit a relu le document de l'exemple 112 (texte
+et Word rendu en PDF) et la sortie d'une préparation automatique. Il a
+aussi injecté 17 défauts typiques d'une IA dans l'exemple complet :
+7 étaient attrapés, 10 passaient.
+
+**K1 — ce qui sortait faux dans le livrable**
+(`conopsDocument.systemsByFrontier`, `conopsScenarios.orphanSteps`,
+`conopsImpacts.goneRoles`, `conopsSubstance.absentDeciders`) :
+
+- **Systèmes voisins (§4).** La règle était inversée : elle listait les
+  systèmes *dans* le produit (le service de localisation du 112, situé
+  en V2) et taisait les vrais systèmes externes. Un voisin est désormais
+  un système sans activité dans le produit. Un système qui porte une
+  activité du produit est dit « en faire partie ». Le contrôle « systèmes
+  voisins » suit la même règle.
+- **Étape orpheline.** Une étape dont l'activité a quitté la carte Cible
+  sortait « ? : … » dans le Word. C'est fréquent après une Cible
+  reproposée par l'IA. Elle est maintenant :
+  - dite dans le document : « [À compléter] : étape dont l'activité a été
+    retirée de la carte Cible » ;
+  - contrôlée par un contrôle essentiel, « orphanSteps » ;
+  - réparable dans Vérifier : « Retirer ces étapes », ou les réécrire à
+    l'étape 3.
+- **Rôle qui disparaît.** Un acteur sans plus aucune activité dans la
+  Cible n'était qu'une ligne « ne fait plus… ». Le tableau le dit
+  désormais (« plus aucune activité dans la mission »). Tant que les
+  impacts sur l'organisation ne le nomment pas, le document demande son
+  devenir (réaffectation, formation, effectifs), et un contrôle
+  recommandé, « goneRoles », le rappelle.
+- **Décideur absent des étapes.** Le décideur agissait dans la mission,
+  mais à aucune étape de son scénario. C'était le cas dans l'exemple 112
+  lui-même (SCN-002, SCN-006), qui passait tous les contrôles.
+  - Le contrôle « décideurs » l'attrape.
+  - Dans Vérifier, on lui ajoute son étape (une de ses activités de la
+    Cible) ou on confie la décision à un acteur des étapes.
+  - La consigne des scénarios donnée à l'IA et l'indication de l'étape
+    « fiches » l'exigent aussi.
+- **Exemple 112 corrigé.** SCN-002 et SCN-006 ont leur étape de
+  décision. La localisation (AML, fournie par les opérateurs de
+  téléphonie) est hors produit, donc système voisin : ses échanges
+  apparaissent dans les interfaces.
+- Une alternative à la frontière du produit (« si localisation en panne,
+  on passe de Service de localisation (hors produit) à … ») reste dans le
+  document. Seules les alternatives tout à fait hors produit en sortent.
+  L'extrémité externe est nommée par son acteur, jamais par son activité :
+  c'est la règle « Word sans éléments hors produit ».
+- Arbitrages :
+  - Citer le rôle dans les impacts sur l'organisation suffit pour le
+    contrôle « rôle qui disparaît ». C'est une heuristique, comme les
+    contrôles de substance : vérifier que le texte dit vraiment son
+    devenir relève de la relecture.
+  - Dans le Word, les étapes hors produit restent retirées des scénarios
+    (décision antérieure). Le récit du 112 garde « le système propose la
+    position, l'opérateur la confirme », et l'échange figure aux
+    interfaces.
+- Tests :
+  - `conopsAudit2.test.ts` (frontière, étape orpheline, rôle qui
+    disparaît, décideur absent, exemple qui ne bute que sur relecture et
+    validation) ;
+  - instantané du 112 mis à jour et relu ligne à ligne ;
+  - e2e `express-repairs`.

@@ -92,7 +92,9 @@ export function emergencyMission(): Pick<Project, 'actors' | 'phases' | 'activit
     activity('t-appeler', 'Composer le 112', 'a-appelant', 'ph-decroche', 0, { productVersionId: OUT }),
     activity('t-decrocher', 'Décrocher (file d’appels unique)', 'a-operateur', 'ph-decroche', 1, { productVersionId: V1 }),
     activity('t-qualifier', 'Qualifier avec le questionnaire commun', 'a-operateur', 'ph-qualif', 0, { productVersionId: V1 }),
-    activity('t-localiser', 'Localiser le téléphone automatiquement', 'a-loc', 'ph-loc', 0, { productVersionId: V2 }),
+    // Lot K1 : la position vient du service AML des opérateurs de téléphonie,
+    // un système externe — hors produit, il est un système voisin (§4).
+    activity('t-localiser', 'Localiser le téléphone automatiquement', 'a-loc', 'ph-loc', 0, { productVersionId: OUT }),
     activity('t-confirmer', 'Confirmer la position avec l’appelant', 'a-operateur', 'ph-loc', 1, { productVersionId: V2 }),
     activity('t-fiche', 'Partager la fiche sans ressaisie', 'a-operateur', 'ph-engagement', 0, { productVersionId: V1 }),
     activity('t-engager', 'Engager les moyens depuis la fiche', 'a-chef', 'ph-engagement', 1, { productVersionId: V1 }),
@@ -162,7 +164,12 @@ function scenarios(missionId: string): ConopsScenario[] {
       missionId,
       rationale: 'Les pics saturent la file d’appels et masquent les autres urgences.',
       trigger: '100 appels en 10 minutes pour le même incendie.',
-      steps: [step('s2-1', 't-decrocher'), step('s2-2', 't-qualifier', { action: 'Reconnaît un appel déjà traité et le rattache à la fiche existante' })],
+      steps: [
+        step('s2-1', 't-decrocher'),
+        step('s2-2', 't-qualifier', { action: 'Reconnaît un appel déjà traité et le rattache à la fiche existante' }),
+        // Lot K1 : le décideur agit à une étape de son scénario.
+        step('s2-3', 't-engager', { action: 'Regroupe les appels sur l’événement et garde des opérateurs pour les autres urgences', decision: 'human' }),
+      ],
       decisionPoint: { who: 'Chef de salle', when: 'au 5e appel pour un même lieu', information: 'appels regroupés par position' },
       outcome: 'Les appels redondants sont rattachés ; les autres urgences restent décrochées à temps.',
       successCriterion: 'Délai de décroché des autres appels inférieur à 15 s pendant le pic.',
@@ -211,7 +218,10 @@ function scenarios(missionId: string): ConopsScenario[] {
       missionId,
       rationale: 'Le questionnaire commun évolue avec les pratiques des trois services ; sa mise à jour ne doit pas arrêter la salle.',
       trigger: 'Les trois services valident une nouvelle version du questionnaire commun.',
-      steps: [step('s6-1', 't-qualifier', { action: 'Qualifie avec la nouvelle version ; l’ancienne reste consultable' })],
+      steps: [
+        step('s6-0', 't-engager', { action: 'Fixe la bascule sur la nouvelle version à la relève', decision: 'human' }),
+        step('s6-1', 't-qualifier', { action: 'Qualifie avec la nouvelle version ; l’ancienne reste consultable' }),
+      ],
       decisionPoint: { who: 'Chef de salle', when: 'avant la relève suivante', information: 'version validée par les trois services' },
       outcome: 'La nouvelle version s’applique à la relève, sans interrompre la prise d’appel.',
       successCriterion: 'Aucun appel perdu pendant la bascule, faite en moins de 5 minutes.',

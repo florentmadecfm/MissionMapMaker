@@ -23,6 +23,9 @@ export interface RoleImpact {
   gained: string[]
   // Le rôle n'avait aucune activité dans l'Actuel.
   isNew: boolean
+  // Lot K1 : le rôle n'a plus aucune activité dans la Cible — un impact
+  // majeur (réaffectation, effectifs) que le tableau seul taisait.
+  isGone: boolean
 }
 
 const norm = (s: string) => s.trim().toLocaleLowerCase('fr').replace(/\s+/g, ' ')
@@ -79,7 +82,7 @@ export function roleImpacts(product: Product, mission: Project, document = false
     }
     const gained = next.filter(free).map((a) => a.name.trim())
     if (dropped.length + changed.length + gained.length === 0) continue
-    rows.push({ actor: after.get(key)?.name ?? before.get(key)?.name ?? key, dropped, changed, gained, isNew: old.length === 0 })
+    rows.push({ actor: after.get(key)?.name ?? before.get(key)?.name ?? key, dropped, changed, gained, isNew: old.length === 0, isGone: old.length > 0 && next.length === 0 })
   }
   return rows
 }
@@ -91,4 +94,10 @@ export function unchangedRoles(product: Product, mission: Project, document = fa
   const impacted = new Set(roleImpacts(product, mission, document).map((r) => norm(r.actor)))
   const after = activitiesByActor(target, (a) => !(document && isOut(product, a)))
   return [...after.values()].filter((x) => x.activities.length > 0 && !impacted.has(norm(x.name))).map((x) => x.name)
+}
+
+// Lot K1 : les rôles qui n'ont plus aucune activité dans la Cible d'une
+// mission ; leur devenir appartient aux impacts sur l'organisation.
+export function goneRoles(product: Product, missions: Project[]): { mission: Project; actor: string }[] {
+  return missions.flatMap((m) => roleImpacts(product, m, true).filter((r) => r.isGone).map((r) => ({ mission: m, actor: r.actor })))
 }

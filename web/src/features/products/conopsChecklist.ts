@@ -1,15 +1,16 @@
 import type { Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import { OUT_OF_PRODUCT, versionState } from './productVersions'
-import { filled, targetOf } from './conopsShared'
+import { filled, nb, targetOf } from './conopsShared'
 import { allApproved, openComments, reviewOf } from './conopsReview'
-import { type ConopsDocument, acronymsToDefine, actorRows, effectiveModes } from './conopsDocument'
+import { type ConopsDocument, acronymsToDefine, actorRows, effectiveModes, systemsByFrontier } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
-import { coverageGaps, discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
+import { coverageGaps, discardedScenarios, orphanSteps, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
 import { openChallenges } from './conopsChallenges'
 import { pendingProposals } from './conopsTarget'
 import { aiHoles } from './conopsText'
-import { genericFields, misplacedDecisions } from './conopsSubstance'
+import { absentDeciders, genericFields, mentionsActor, misplacedDecisions } from './conopsSubstance'
+import { goneRoles } from './conopsImpacts'
 
 // --- Liste de vérification (bonnes pratiques) ---
 
@@ -40,7 +41,7 @@ export const CHECK_LEVEL_LABEL: Record<CheckLevel, string> = { essential: 'Essen
 // Lot I2 : un nominal et un mode dégradé (exception ou panne) par mission
 // — un CONOPS qui ne dit pas ce qui se passe quand ça tourne mal n'est pas
 // validable.
-const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'coverage', 'scenarioDetails', 'decisionMakers', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
+const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'coverage', 'scenarioDetails', 'orphanSteps', 'decisionMakers', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
 const ADVANCED = new Set(['needs', 'references', 'modes', 'figures', 'moeMeasured', 'length', 'systems'])
 export const checkLevel = (id: string): CheckLevel => (ESSENTIAL.has(id) ? 'essential' : ADVANCED.has(id) ? 'advanced' : 'recommended')
 
@@ -109,6 +110,9 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const scenarioIds = new Set(retained.map((sc) => sc.id))
   const holes = aiHoles(doc, c)
   const misplaced = misplacedDecisions(product, missions)
+  const absent = absentDeciders(product, missions)
+  const orphans = orphanSteps(product, missions)
+  const untoldRoles = goneRoles(product, missions).filter((g) => !mentionsActor(c.organizationalImpacts, g.actor))
   const generic = genericFields(product, missions, doc)
   const acronyms = acronymsToDefine(doc.sections, c)
   const checks: ConopsCheck[] = [
@@ -155,7 +159,13 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       ok: actors.length > 0 && actors.every((a) => filled(a.role)),
       hint: '§3 — fiche persona (à propos) ou description.',
     },
-    { id: 'systems', label: 'Systèmes voisins identifiés', ok: actors.some((a) => a.system), hint: '§4 — acteurs de type « système » (onglet Édition).' },
+    // Lot K1 : un voisin est hors du produit (aucune activité dedans).
+    {
+      id: 'systems',
+      label: 'Systèmes voisins identifiés',
+      ok: systemsByFrontier(product, missions).neighbours.length > 0,
+      hint: '§4 — acteurs de type « système » qui n’ont aucune activité dans le produit (« Hors produit ») ; un système qui porte une activité du produit en fait partie.',
+    },
     {
       id: 'environment',
       label: 'Environnement décrit (lieux, réglementation, sécurité)',
@@ -198,14 +208,34 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
         discardedScenarios(c).every((sc) => filled(sc.discardReason)),
       hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
     },
+    // Lot K1 : une étape dont l'activité a quitté la carte s'affichait
+    // « ? : … » dans le document remis à l'exploitant.
+    {
+      id: 'orphanSteps',
+      label: 'Chaque étape de scénario garde son activité sur la carte',
+      ok: orphans.length === 0,
+      hint:
+        orphans.length === 0
+          ? 'Étape 3 — une étape posée sur une activité retirée de la Cible se réécrit ou se retire.'
+          : `${orphans.map((o) => `${o.scenario.code} (${nb(o.stepIds.length, 'étape')})`).join(', ')} — activité retirée de la carte Cible : retirer l’étape ou la rattacher à une autre activité.`,
+    },
     {
       id: 'decisionMakers',
-      label: 'Dans chaque scénario, celui qui décide agit dans la mission',
-      ok: misplaced.length === 0,
+      label: 'Dans chaque scénario, celui qui décide agit dans la mission, à une étape du scénario',
+      ok: misplaced.length === 0 && absent.length === 0,
       hint:
-        misplaced.length === 0
-          ? 'Étape 3 — « Qui décide (point de décision) » : un acteur qui a une activité dans la Cible de la mission.'
-          : `${misplaced.map((d) => `${d.scenario.code} : « ${d.who} »`).join(', ')} — sans activité dans la mission ; choisir un acteur qui y agit, ou lui donner son activité sur la Cible.`,
+        misplaced.length + absent.length === 0
+          ? 'Étape 3 — « Qui décide (point de décision) » : un acteur qui a une activité dans la Cible de la mission, et une étape dans le scénario.'
+          : [
+              misplaced.length > 0
+                ? `${misplaced.map((d) => `${d.scenario.code} : « ${d.who} »`).join(', ')} — sans activité dans la mission ; choisir un acteur qui y agit, ou lui donner son activité sur la Cible.`
+                : '',
+              absent.length > 0
+                ? `${absent.map((d) => `${d.scenario.code} : « ${d.who} »`).join(', ')} — n’intervient à aucune étape du scénario ; lui ajouter son étape, ou confier la décision à un acteur des étapes.`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
     },
     {
       id: 'successMeasurable',
@@ -242,6 +272,16 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       label: 'Impacts sur l’organisation et pendant la transition décrits',
       ok: isSentence(c.organizationalImpacts) && filled(c.transitionImpacts),
       hint: '§8 — effectifs, compétences, procédures ; double fonctionnement, reprise des données, formation.',
+    },
+    // Lot K1 : un rôle qui n'a plus d'activité dans la Cible.
+    {
+      id: 'goneRoles',
+      label: 'Le devenir des rôles qui disparaissent d’une mission est décrit',
+      ok: untoldRoles.length === 0,
+      hint:
+        untoldRoles.length === 0
+          ? '§8 — un rôle sans activité dans la Cible : réaffectation, formation, effectifs.'
+          : `${untoldRoles.map((g) => `« ${g.actor} » (${g.mission.name})`).join(', ')} — plus aucune activité dans la Cible : dire son devenir dans les impacts sur l’organisation (§8).`,
     },
     { id: 'risks', label: 'Risques listés', ok: c.risks.length > 0 || statedHypotheses(c).some((h) => filled(h.risk)), hint: '§8.' },
     {

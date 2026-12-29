@@ -1,5 +1,5 @@
 import type { ConopsScenario, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
-import { retainedScenarios } from './conopsScenarios'
+import { retainedScenarios, stepActorName } from './conopsScenarios'
 import type { ConopsDocument } from './conopsDocument'
 
 // Lot I1 de l'audit qualité du CONOPS produit : « la substance plutôt que
@@ -93,6 +93,13 @@ export function namesActor(who: string, actorName: string): boolean {
   return a !== '' && nameRe(a).test(stripArticle(who))
 }
 
+// Un texte nomme l'acteur (article et pluriel tolérés) : « les serveurs
+// sont réaffectés » nomme « Serveur ».
+export function mentionsActor(text: string | undefined, actorName: string): boolean {
+  const a = stripArticle(actorName)
+  return a !== '' && nameRe(a).test(norm(text ?? ''))
+}
+
 export interface MisplacedDecision {
   scenario: ConopsScenario
   mission: Project
@@ -122,6 +129,36 @@ export function misplacedDecisions(product: Product, missions: Project[]): Mispl
     const actors = actingActors(mission.target ?? mission)
     if (actors.length === 0 || actors.some((a) => namesActor(who, a))) return []
     return [{ scenario: sc, mission, who, actors }]
+  })
+}
+
+// Lot K1 (2e audit qualité) : le décideur agit dans la mission, mais à
+// aucune étape de SON scénario — dans l'exemple 112 lui-même, SCN-002 et
+// SCN-006 : « le chef de salle décide », sans que le récit dise où. On
+// répare en lui donnant son étape (une de ses activités de la Cible) ou en
+// confiant la décision à un acteur des étapes.
+export interface AbsentDecider {
+  scenario: ConopsScenario
+  mission: Project
+  who: string
+  // Acteurs des étapes du scénario, à qui confier la décision.
+  stepActors: string[]
+  // Activités du décideur sur la Cible, pour lui ajouter son étape.
+  activities: { id: string; name: string }[]
+}
+
+export function absentDeciders(product: Product, missions: Project[]): AbsentDecider[] {
+  const misplaced = new Set(misplacedDecisions(product, missions).map((d) => d.scenario.id))
+  return retainedScenarios(product.conops).flatMap((sc) => {
+    const who = sc.decisionPoint?.who?.trim()
+    const mission = missions.find((m) => m.id === sc.missionId)
+    if (!who || !mission || sc.steps.length === 0 || misplaced.has(sc.id)) return []
+    const stepActors = [...new Set(sc.steps.map((st) => stepActorName(st, mission)).filter(Boolean))]
+    if (stepActors.some((a) => namesActor(who, a))) return []
+    const variant = mission.target ?? mission
+    const decider = variant.actors.find((a) => namesActor(who, a.name))
+    const activities = decider ? variant.activities.filter((a) => a.actorId === decider.id).map((a) => ({ id: a.id, name: a.name })) : []
+    return [{ scenario: sc, mission, who, stepActors, activities }]
   })
 }
 

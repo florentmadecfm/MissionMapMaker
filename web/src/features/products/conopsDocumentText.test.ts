@@ -42,10 +42,11 @@ describe('le CONOPS de l’exemple 112, tel que l’exploitant le lit', () => {
     await expect(plain(doc, product.conops)).toMatchFileSnapshot('./__snapshots__/conops-112.txt')
   })
 
-  it('présente l’appelant et les moyens de secours, acteurs de l’opération', () => {
+  it('présente l’appelant, le service de localisation et les moyens de secours, acteurs de l’opération', () => {
     const actors = doc.sections.find((s) => s.id === 'actors')!
     const others = actors.blocks.filter((b) => b.kind === 'table')[1]
-    expect(others && others.kind === 'table' && others.rows.map((r) => r[0])).toEqual(['Appelant', 'Moyens de secours'])
+    // Lot K1 : la position vient d'un service externe (AML), hors produit.
+    expect(others && others.kind === 'table' && others.rows.map((r) => r[0])).toEqual(['Appelant', 'Service de localisation', 'Moyens de secours'])
   })
 
   it('ne répète pas une activité dans le paragraphe d’un acteur', () => {

@@ -6,6 +6,7 @@ import { HYPOTHESIS_STATUS_LABEL, fallenAlert, hypothesisStatus, statedHypothese
 import { type ScenarioView, decisionShares, discardedScenarios, retainedScenarios, scenarioKindLabel, scenarioViews, suggestedModes } from './conopsScenarios'
 import { challengeStatus } from './conopsChallenges'
 import { roleImpacts, unchangedRoles } from './conopsImpacts'
+import { mentionsActor } from './conopsSubstance'
 import { GLOSSARY } from '../help/glossary'
 
 // CONOPS du produit (demande utilisateur : « améliorer l'outil afin d'en
@@ -533,8 +534,21 @@ function actorParagraph(product: Product, t: ProjectVariant, actorId: string, mi
     .join(' ')
 }
 
+// Lot K1 (2e audit qualité) : un système voisin est HORS du produit — il
+// n'y porte aucune activité. Avant, la règle était inversée : le service de
+// localisation du 112, situé en V2, passait pour « voisin », et un vrai
+// système externe n'apparaissait que parmi les « autres acteurs ».
+// Produit sans versions : rien n'est situé, tous les systèmes sont voisins.
+export function systemsByFrontier(product: Product, missions: Project[]): { neighbours: string[]; components: string[] } {
+  const systems = actorRows(product, missions).filter((r) => r.system)
+  return {
+    neighbours: systems.filter((r) => r.inProduct === 0).map((r) => r.name),
+    components: systems.filter((r) => r.inProduct > 0).map((r) => r.name),
+  }
+}
+
 function environmentSection(product: Product, missions: Project[], document = false): ConopsSection {
-  const systems = actorRows(product, missions).filter((r) => r.system && !(document && operationOnly(r))).map((r) => r.name)
+  const { neighbours: systems, components } = systemsByFrontier(product, missions)
   const interfaces: string[] = []
   // Document : l'échange vu côté produit — l'activité du produit, ce qui
   // passe, et avec qui (le partenaire hors produit n'est cité que par son
@@ -576,6 +590,14 @@ function environmentSection(product: Product, missions: Project[], document = fa
         : document
           ? { kind: 'paragraph', text: `Le produit fonctionne avec ${systems.length === 1 ? 'le système' : 'les systèmes'} ${joinFr(systems)}.` }
           : { kind: 'list', items: systems },
+      ...(components.length > 0
+        ? [
+            {
+              kind: 'paragraph' as const,
+              text: `${components.length === 1 ? 'Le système' : 'Les systèmes'} ${joinFr(components)} ${components.length === 1 ? 'porte' : 'portent'} des activités du produit : ${components.length === 1 ? 'il en fait' : 'ils en font'} partie (§3).`,
+            },
+          ]
+        : []),
       { kind: 'heading', text: 'Interfaces du produit (échanges à sa frontière)' },
       interfaces.length === 0
         ? {
@@ -630,14 +652,25 @@ function conceptSection(product: Product, missions: Project[], document = false)
       })
     }
     const kept = new Set(activities.map((a) => a.id))
-    const branches = t.interactions.filter((i) => i.condition?.trim() && (!document || (kept.has(i.fromActivityId) && kept.has(i.toActivityId))))
+    // Lot K1 : une alternative à la frontière du produit (la localisation
+    // externe tombe en panne, l'opérateur prend le relais) est gardée — elle
+    // dit le mode dégradé du produit ; seules celles tout à fait hors
+    // produit sont retirées du document.
+    const branches = t.interactions.filter((i) => i.condition?.trim() && (!document || kept.has(i.fromActivityId) || kept.has(i.toActivityId)))
     if (branches.length > 0) {
       blocks.push({ kind: 'heading', text: 'Alternatives et modes dégradés repérés' })
+      const named = (id: string) => {
+        const a = t.activities.find((x) => x.id === id)
+        if (!a) return '« ? »'
+        // Hors produit : nommé par son acteur seulement, comme dans les
+        // interfaces (le document ne cite pas d'activité hors produit).
+        return document && !kept.has(id) ? `${actorName(t, a)} (hors produit)` : `« ${a.name} »`
+      }
       const items = branches.map((i) => {
         const from = t.activities.find((a) => a.id === i.fromActivityId)
         const to = t.activities.find((a) => a.id === i.toActivityId)
         return document
-          ? `si ${bare(i.condition!)}, on passe de « ${from?.name ?? '?'} » à « ${to?.name ?? '?'} »`
+          ? `si ${bare(i.condition!)}, on passe de ${named(i.fromActivityId)} à ${named(i.toActivityId)}`
           : `Si ${i.condition!.trim()} : ${from?.name ?? '?'} → ${to?.name ?? '?'}`
       })
       blocks.push(document ? { kind: 'paragraph', text: `${items.map((x, n) => (n === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join(' ; ')}.` } : { kind: 'list', items })
@@ -762,13 +795,22 @@ function impactsSection(product: Product, missions: Project[], document = false)
       kind: 'table',
       headers: ['Rôle', 'Ne fait plus', 'Fait autrement', 'Nouveau'],
       rows: rows.map((r) => [
-        `${r.actor}${r.isNew ? ' (nouveau dans la mission)' : ''}`,
+        `${r.actor}${r.isNew ? ' (nouveau dans la mission)' : ''}${r.isGone ? ' (plus aucune activité dans la mission)' : ''}`,
         r.dropped.join('\n') || '—',
         r.changed.map((c) => `${c.from} → ${c.to}`).join('\n') || '—',
         r.gained.join('\n') || '—',
       ]),
       edit: 'cartographier',
     })
+    // Lot K1 : un rôle qui disparaît de la mission est un impact majeur ;
+    // tant que les impacts sur l'organisation ne disent pas son devenir,
+    // le document le signale.
+    const untold = rows.filter((r) => r.isGone && !mentionsActor(product.conops.organizationalImpacts, r.actor)).map((r) => `« ${r.actor} »`)
+    if (untold.length > 0)
+      blocks.push({
+        kind: 'missing',
+        text: `devenir de ${joinFr(untold)}, qui n’${untold.length > 1 ? 'ont' : 'a'} plus aucune activité dans la mission (réaffectation, formation, effectifs) — dans les impacts sur l’organisation.`,
+      })
   }
   blocks.push({
     kind: 'field',

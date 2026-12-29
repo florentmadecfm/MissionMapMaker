@@ -28,7 +28,7 @@ const DETAILS: { part: string; label: string; hint: string; missing: (sc: Conops
   {
     part: 'decisionWho',
     label: 'point de décision — qui décide',
-    hint: 'Le rôle (tel qu’il figure sur la carte) qui prend la décision clé du scénario.',
+    hint: 'Le rôle (tel qu’il figure sur la carte) qui prend la décision clé du scénario : un acteur qui intervient à l’une de ses étapes.',
     missing: (sc) => !filled(sc.decisionPoint?.who),
   },
   { part: 'decisionWhen', label: 'point de décision — à quel moment', hint: 'L’étape du scénario où la décision se prend.', missing: (sc) => !filled(sc.decisionPoint?.who) && !filled(sc.decisionPoint?.when) },

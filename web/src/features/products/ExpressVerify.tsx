@@ -9,8 +9,8 @@ import { openComments } from './conopsReview'
 import { ReviewCircuit } from './ReviewCircuit'
 import { acceptProposals } from './aiQueue'
 import { AI_KPI, AI_ROLE, nb } from './conopsShared'
-import { deciderGroups, misplacedDecisions } from './conopsSubstance'
-import { coverageGaps } from './conopsScenarios'
+import { absentDeciders, deciderGroups, misplacedDecisions } from './conopsSubstance'
+import { coverageGaps, newStepId, orphanSteps, withoutOrphanSteps } from './conopsScenarios'
 
 // Lot H3 de l'audit « mission CONOPS » : ce que l'IA ne peut pas trancher
 // à la place de l'équipe se règle ici, dans l'écran « Vérifier », sans
@@ -197,6 +197,38 @@ export function ActorRoles({
 // Lot I2 : la case de la grille qui manque (nominal, ou panne/exception)
 // se demande à l'IA d'ici — la même étape que « Tout préparer » — ou
 // s'écrit à la main à l'étape 3.
+// Lot K1 (2e audit qualité) : une étape dont l'activité a quitté la
+// carte Cible s'affichait « ? : … » dans le document ; elle se retire ici
+// d'un clic, ou se réécrit à l'étape 3.
+export function OrphanSteps({ product, missions, onChange, readOnly, onWrite }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean; onWrite: () => void }) {
+  const orphans = orphanSteps(product, missions)
+  if (orphans.length === 0) return null
+  const count = orphans.reduce((n, o) => n + o.stepIds.length, 0)
+  return (
+    <section id="express-orphans" className="express-panel" aria-label="Étapes sans activité">
+      <h4>Étapes sans activité ({count})</h4>
+      <p className="conops-hint">Leur activité a été retirée de la carte Cible : le document ne peut plus dire qui fait quoi à ces étapes.</p>
+      <ul>
+        {orphans.map((o) => (
+          <li key={o.scenario.id} data-orphans={o.scenario.code}>
+            {o.scenario.code} « {o.scenario.title?.trim() || 'sans titre'} » — {nb(o.stepIds.length, 'étape')}
+          </li>
+        ))}
+      </ul>
+      {!readOnly && (
+        <span className="ai-queue-actions">
+          <button type="button" onClick={() => onChange({ ...product, conops: withoutOrphanSteps(product.conops, orphans) })}>
+            Retirer ces étapes
+          </button>
+          <button type="button" onClick={onWrite}>
+            Les réécrire (étape 3)
+          </button>
+        </span>
+      )}
+    </section>
+  )
+}
+
 export function CoverageGaps({
   product,
   missions,
@@ -246,8 +278,26 @@ export function CoverageGaps({
 export function DecisionMakers({ product, missions, onChange, readOnly }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean }) {
   const [choice, setChoice] = useState<Record<string, string>>({})
   const groups = deciderGroups(misplacedDecisions(product, missions))
-  if (groups.length === 0) return null
-  const count = groups.reduce((n, g) => n + g.scenarios.length, 0)
+  // Lot K1 : le décideur agit dans la mission mais à aucune étape du scénario.
+  const absent = absentDeciders(product, missions)
+  if (groups.length === 0 && absent.length === 0) return null
+  const count = groups.reduce((n, g) => n + g.scenarios.length, 0) + absent.length
+  const settle = (scenarioId: string, value: string) => {
+    const [kind, ref] = [value.slice(0, value.indexOf(':')), value.slice(value.indexOf(':') + 1)]
+    onChange({
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: product.conops.scenarios.map((sc) =>
+          sc.id !== scenarioId
+            ? sc
+            : kind === 'step'
+              ? { ...sc, steps: [...sc.steps, { id: newStepId(), activityId: ref, decision: 'human' as const }] }
+              : { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), who: ref } },
+        ),
+      },
+    })
+  }
   const save = (scenarioIds: string[], who: string) =>
     onChange({
       ...product,
@@ -280,6 +330,47 @@ export function DecisionMakers({ product, missions, onChange, readOnly }: { prod
                 {!readOnly && (
                   <button type="button" disabled={!choice[g.key]} onClick={() => save(g.scenarios.map((sc) => sc.id), choice[g.key])}>
                     {g.scenarios.length > 1 ? `Remplacer dans les ${g.scenarios.length} scénarios` : 'Enregistrer'}
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+        {absent.map((d) => {
+          const key = `absent:${d.scenario.id}`
+          return (
+            <li key={key} data-decider-absent={d.scenario.code}>
+              <p>
+                <strong>
+                  {d.scenario.code} « {d.scenario.title?.trim() || 'sans titre'} »
+                </strong>{' '}
+                — « {d.who} » décide mais n’intervient à aucune étape du scénario
+              </p>
+              <div className="express-inline-form">
+                <select aria-label={`Décision sans étape — ${d.scenario.code}`} disabled={readOnly} value={choice[key] ?? ''} onChange={(e) => setChoice({ ...choice, [key]: e.target.value })}>
+                  <option value="">Choisir…</option>
+                  {d.activities.length > 0 && (
+                    <optgroup label={`Ajouter son étape (${d.who})`}>
+                      {d.activities.map((a) => (
+                        <option key={a.id} value={`step:${a.id}`}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {d.stepActors.length > 0 && (
+                    <optgroup label="Ou confier la décision à">
+                      {d.stepActors.map((a) => (
+                        <option key={a} value={`who:${a}`}>
+                          {a}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                {!readOnly && (
+                  <button type="button" disabled={!choice[key]} onClick={() => settle(d.scenario.id, choice[key])}>
+                    Enregistrer
                   </button>
                 )}
               </div>

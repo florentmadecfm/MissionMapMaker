@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import type { Product, Project } from '../../api/types'
+import { normalizeProduct } from '../../api/client'
+import { emergencyMission, emergencyProduct } from '../help/emergencyExample'
+import { buildConops, systemsByFrontier } from './conopsDocument'
+import { conopsPlainText } from './conopsText'
+import { conopsChecklist } from './conopsChecklist'
+import { absentDeciders } from './conopsSubstance'
+import { orphanSteps, withoutOrphanSteps } from './conopsScenarios'
+import { goneRoles, roleImpacts } from './conopsImpacts'
+
+// Lots K du 2e audit qualité du CONOPS produit.
+const base = { id: 'p', name: 'x', versions: [], specifications: [], userStories: [], testScenarios: [], kpis: [], differentiators: [], pillars: [], conops: { scenarios: [], hypotheses: [], snapshots: [] } } as unknown as Product
+const mission = { id: 'm1', name: 'Traiter un appel', productId: 'p', ...emergencyMission() } as unknown as Project
+const example = normalizeProduct(emergencyProduct(base, 'm1'))
+const check = (p: Product, id: string, missions: Project[] = [mission]) => conopsChecklist(p, missions, buildConops(p, missions, { document: true })).find((c) => c.id === id)!
+const text = (p: Product, missions: Project[] = [mission]) => conopsPlainText(buildConops(p, missions, { document: true }), p.conops)
+const scenario = (p: Product, code: string) => p.conops.scenarios.find((s) => s.code === code)!
+const withScenario = (p: Product, code: string, patch: object): Product => ({
+  ...p,
+  conops: { ...p.conops, scenarios: p.conops.scenarios.map((s) => (s.code === code ? { ...s, ...patch } : s)) },
+})
+
+describe('lot K1 : ce qui était faux dans le livrable', () => {
+  it('un système voisin est hors du produit ; un système qui porte une activité du produit en fait partie', () => {
+    expect(systemsByFrontier(example, [mission])).toEqual({ neighbours: ['Service de localisation'], components: [] })
+    expect(check(example, 'systems').ok).toBe(true)
+    // Localisation remise dans le produit (V2) : composant, plus voisin.
+    const inside = {
+      ...mission,
+      target: { ...mission.target!, activities: mission.target!.activities.map((a) => (a.id === 't-localiser' ? { ...a, productVersionId: example.versions[1].id } : a)) },
+    } as Project
+    expect(systemsByFrontier(example, [inside])).toEqual({ neighbours: [], components: ['Service de localisation'] })
+    expect(text(example, [inside])).toContain('Le système Service de localisation porte des activités du produit : il en fait partie (§3).')
+    expect(check(example, 'systems', [inside]).ok).toBe(false)
+  })
+
+  it('une étape dont l’activité a quitté la carte est dite, contrôlée et se retire', () => {
+    const gone = { ...mission, target: { ...mission.target!, activities: mission.target!.activities.filter((a) => a.id !== 't-fiche') } } as Project
+    expect(orphanSteps(example, [gone]).map((o) => o.scenario.code)).toEqual(['SCN-001'])
+    const doc = text(example, [gone])
+    expect(doc).toContain('[À compléter] : étape dont l’activité a été retirée de la carte Cible')
+    expect(doc).not.toContain('? : …')
+    const c = check(example, 'orphanSteps', [gone])
+    expect([c.ok, c.level]).toEqual([false, 'essential'])
+    expect(c.hint).toContain('SCN-001 (1 étape)')
+    const repaired = { ...example, conops: withoutOrphanSteps(example.conops, orphanSteps(example, [gone])) }
+    expect(check(repaired, 'orphanSteps', [gone]).ok).toBe(true)
+    expect(scenario(repaired, 'SCN-001').steps).toHaveLength(scenario(example, 'SCN-001').steps.length - 1)
+  })
+
+  it('un rôle qui disparaît de la mission est signalé tant que son devenir n’est pas dit', () => {
+    // Le chef de salle perd sa seule activité dans la Cible.
+    const gone = { ...mission, target: { ...mission.target!, activities: mission.target!.activities.filter((a) => a.id !== 't-engager') } } as Project
+    expect(roleImpacts(example, gone, true).find((r) => r.actor === 'Chef de salle')?.isGone).toBe(true)
+    expect(goneRoles(example, [gone]).map((g) => g.actor)).toEqual(['Chef de salle'])
+    // Des impacts sur l'organisation qui ne disent rien du chef de salle.
+    const silent = { ...example, conops: { ...example.conops, organizationalImpacts: 'Les opérateurs des trois services travaillent sur une file unique.' } }
+    const doc = text(silent, [gone])
+    expect(doc).toContain('Chef de salle (plus aucune activité dans la mission)')
+    expect(doc).toContain('devenir de « Chef de salle », qui n’a plus aucune activité dans la mission')
+    expect(check(silent, 'goneRoles', [gone]).ok).toBe(false)
+    const told = { ...example, conops: { ...example.conops, organizationalImpacts: 'Les chefs de salle deviennent superviseurs de la file unique.' } }
+    expect(check(told, 'goneRoles', [gone]).ok).toBe(true)
+    expect(text(told, [gone])).not.toContain('devenir de « Chef de salle »')
+  })
+
+  it('le décideur agit à une étape de son scénario (l’exemple 112 corrigé)', () => {
+    expect(absentDeciders(example, [mission])).toEqual([])
+    expect(check(example, 'decisionMakers').ok).toBe(true)
+    // SCN-003 : le chef de salle déciderait sans intervenir à aucune étape.
+    const wrong = withScenario(example, 'SCN-003', { decisionPoint: { ...scenario(example, 'SCN-003').decisionPoint, who: 'Chef de salle' } })
+    const [d] = absentDeciders(wrong, [mission])
+    expect([d.scenario.code, d.who, d.stepActors, d.activities.map((a) => a.name)]).toEqual(['SCN-003', 'Chef de salle', ['Opérateur de prise d’appel'], ['Engager les moyens depuis la fiche']])
+    const c = check(wrong, 'decisionMakers')
+    expect(c.ok).toBe(false)
+    expect(c.hint).toContain('SCN-003 : « Chef de salle » — n’intervient à aucune étape du scénario')
+  })
+
+  it('l’exemple 112 ne bute que sur la relecture et la validation par l’exploitant', () => {
+    const failing = conopsChecklist(example, [mission], buildConops(example, [mission], { document: true }))
+      .filter((c) => !c.ok)
+      .map((c) => c.id)
+    expect(failing).toEqual(['reviewApproved', 'validation'])
+  })
+})

@@ -233,7 +233,7 @@ Pour chaque scénario :
 - rationale : pourquoi ce scénario mérite d'être joué (fréquent, critique, risque, hypothèse mise à l'épreuve — cite son code) ;
 - trigger : l'événement déclencheur et le contexte (qui, où, quand) ;
 - steps : 3 à 8 étapes dans l'ordre. Chaque étape : actor (nom EXACT d'un acteur fourni), action (ce que l'acteur fait ou décide, au présent, une phrase), activityRef (la ref EXACTE de l'activité correspondante quand il y en a une, sinon vide), decision (human si une personne décide, system si le système décide seul, shared si le système propose et une personne valide) ;
-- decisionPoint : le moment clé du scénario — who (qui décide), when (à quel moment), information (sur quelle information) ;
+- decisionPoint : le moment clé du scénario — who (qui décide : l'acteur d'une des étapes ci-dessus, jamais un acteur qui n'agit à aucune étape), when (à quel moment), information (sur quelle information) ;
 - outcome : le résultat observable par l'exploitant à la fin du scénario ;
 - successCriterion : un critère observable et vérifiable de réussite (ex. « commande transmise en cuisine en moins de 2 minutes ») ;
 - needs : 0 à 3 besoins révélés par le scénario — ce dont les acteurs ont besoin pour réussir, sans solution technique.

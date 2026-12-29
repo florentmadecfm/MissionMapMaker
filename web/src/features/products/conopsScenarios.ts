@@ -158,6 +158,34 @@ function decisionPointText(dp: ConopsScenario['decisionPoint']): string {
   return `${who} décide${when ? `, ${bare(when)}` : ''}${info ? `, sur la base de : ${bare(info)}` : ''}.`
 }
 
+// Lot K1 (2e audit qualité) : étape posée sur une activité qui n'est plus
+// sur la carte Cible (activité supprimée, Cible reproposée par l'IA) et
+// sans texte saisi — rendue « ? : … » dans le document avant ce lot.
+const ORPHAN_STEP_TEXT = 'étape dont l’activité a été retirée de la carte Cible'
+function isOrphanStep(step: ConopsScenarioStep, mission: Project | undefined): boolean {
+  return Boolean(step.activityId) && !stepActivity(step, mission) && !step.action?.trim()
+}
+
+export interface OrphanSteps {
+  scenario: ConopsScenario
+  stepIds: string[]
+}
+
+export function orphanSteps(product: Product, missions: Project[]): OrphanSteps[] {
+  return retainedScenarios(product.conops).flatMap((sc) => {
+    const mission = scenarioMission(sc, missions)
+    if (!mission) return []
+    const stepIds = sc.steps.filter((st) => isOrphanStep(st, mission)).map((st) => st.id)
+    return stepIds.length > 0 ? [{ scenario: sc, stepIds }] : []
+  })
+}
+
+// Retire les étapes orphelines (Vérifier, en un clic).
+export function withoutOrphanSteps(c: ProductConops, orphans: OrphanSteps[]): ProductConops {
+  const drop = new Set(orphans.flatMap((o) => o.stepIds))
+  return { ...c, scenarios: c.scenarios.map((sc) => (sc.steps.some((st) => drop.has(st.id)) ? { ...sc, steps: sc.steps.filter((st) => !drop.has(st.id)) } : sc)) }
+}
+
 export function scenarioViews(product: Product, missions: Project[], document = false): ScenarioView[] {
   return retainedScenarios(product.conops).map((sc) => {
     const mission = scenarioMission(sc, missions)
@@ -178,13 +206,19 @@ export function scenarioViews(product: Product, missions: Project[], document = 
       missionName: mission?.name,
       rationale: sc.rationale?.trim() ?? '',
       trigger: sc.trigger?.trim() ?? '',
-      steps: steps.map((st) => ({
-        activityId: st.activityId,
-        activityName: target?.activities.find((a) => a.id === st.activityId)?.name,
-        actor: stepActorName(st, mission) || '?',
-        action: stepActionText(st, mission),
-        decision: statedDecision(st),
-      })),
+      steps: steps.map((st) =>
+        isOrphanStep(st, mission)
+          ? // Lot K1 : l'activité de l'étape a quitté la carte — le document
+            // le dit au lieu d'afficher « ? : … ».
+            { activityId: st.activityId, actor: '[À compléter]', action: ORPHAN_STEP_TEXT }
+          : {
+              activityId: st.activityId,
+              activityName: target?.activities.find((a) => a.id === st.activityId)?.name,
+              actor: stepActorName(st, mission) || '?',
+              action: stepActionText(st, mission),
+              decision: statedDecision(st),
+            },
+      ),
       decisionPoint: decisionPointText(sc.decisionPoint),
       outcome: sc.outcome?.trim() ?? '',
       successCriterion: sc.successCriterion?.trim() ?? '',
