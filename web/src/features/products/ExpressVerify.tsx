@@ -236,10 +236,10 @@ export function CoverageGaps({
   )
 }
 
-// Lot I1 : un scénario dont le décideur n'est pas un acteur de sa mission
-// (« Serveur » absent de la Cible) se corrige ici, en choisissant parmi
-// les acteurs de la mission ; si le vrai décideur manque à la Cible, c'est
-// la carte qu'il faut reprendre (mode Expert).
+// Lot I1 : un scénario dont le décideur n'agit pas dans sa mission
+// (« Serveur » sans activité dans la Cible) se corrige ici, en choisissant
+// parmi les acteurs qui y agissent ; si le vrai décideur n'a pas son
+// activité, c'est la carte qu'il faut reprendre (mode Expert).
 export function DecisionMakers({ product, missions, onChange, readOnly }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean }) {
   const [choice, setChoice] = useState<Record<string, string>>({})
   const misplaced = misplacedDecisions(product, missions)
@@ -252,7 +252,7 @@ export function DecisionMakers({ product, missions, onChange, readOnly }: { prod
   return (
     <section id="express-deciders" className="express-panel" aria-label="Décideurs des scénarios">
       <h4>Qui décide ? ({nb(misplaced.length, 'scénario')})</h4>
-      <p className="conops-hint">Le décideur d’un scénario doit être un acteur de sa mission. S’il manque à la Cible, ajoutez-le sur la carte (mode Expert).</p>
+      <p className="conops-hint">Le décideur d’un scénario doit agir dans sa mission. S’il n’y a aucune activité, choisissez un acteur qui y agit, ou ajoutez-lui son activité sur la carte (mode Expert).</p>
       <ul>
         {misplaced.map((d) => (
           <li key={d.scenario.id} data-decider={d.scenario.code}>
@@ -260,9 +260,9 @@ export function DecisionMakers({ product, missions, onChange, readOnly }: { prod
               <strong>
                 {d.scenario.code} « {d.scenario.title?.trim() || 'sans titre'} »
               </strong>{' '}
-              — « {d.who} » n’est pas un acteur de « {d.mission.name} »
+              — « {d.who} » n’a aucune activité dans « {d.mission.name} »
               <select aria-label={`Qui décide — ${d.scenario.code}`} disabled={readOnly} value={choice[d.scenario.id] ?? ''} onChange={(e) => setChoice({ ...choice, [d.scenario.id]: e.target.value })}>
-                <option value="">Choisir un acteur de la mission…</option>
+                <option value="">Choisir un acteur qui agit dans la mission…</option>
                 {d.actors.map((a) => (
                   <option key={a} value={a}>
                     {a}

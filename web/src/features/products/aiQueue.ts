@@ -128,7 +128,7 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
     const warning = generic.has(item.key)
       ? 'Texte générique : il ne cite aucun acteur, mission, activité ni chiffre du CONOPS (« Corriger »).'
       : wrongWho
-        ? `« ${wrongWho.who} » ne figure pas parmi les acteurs de « ${wrongWho.mission.name} » (${wrongWho.actors.join(', ')}) : « Corriger » qui décide.`
+        ? `« ${wrongWho.who} » n’a aucune activité dans « ${wrongWho.mission.name} » (y agissent : ${wrongWho.actors.join(', ')}) : « Corriger » qui décide.`
         : undefined
     return { ...item, ...(quote ? { evidence: { quote, found: quoteFound(c.sources, quote) } } : {}), ...(holes > 0 ? { holes } : {}), ...(warning ? { warning } : {}) }
   })

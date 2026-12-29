@@ -200,12 +200,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     },
     {
       id: 'decisionMakers',
-      label: 'Dans chaque scénario, celui qui décide est un acteur de la mission',
+      label: 'Dans chaque scénario, celui qui décide agit dans la mission',
       ok: misplaced.length === 0,
       hint:
         misplaced.length === 0
-          ? 'Étape 3 — « Qui décide (point de décision) » : un acteur de la Cible de la mission.'
-          : `${misplaced.map((d) => `${d.scenario.code} : « ${d.who} »`).join(', ')} — absent${misplaced.length > 1 ? 's' : ''} de la mission ; choisir un de ses acteurs, ou l’ajouter à la Cible.`,
+          ? 'Étape 3 — « Qui décide (point de décision) » : un acteur qui a une activité dans la Cible de la mission.'
+          : `${misplaced.map((d) => `${d.scenario.code} : « ${d.who} »`).join(', ')} — sans activité dans la mission ; choisir un acteur qui y agit, ou lui donner son activité sur la Cible.`,
     },
     {
       id: 'successMeasurable',

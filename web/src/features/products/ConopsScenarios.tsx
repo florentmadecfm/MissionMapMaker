@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import type { ConopsDecisionPoint, ConopsDecisionShare, ConopsNeed, ConopsScenario, ConopsScenarioKind, ConopsScenarioStep, Product, Project } from '../../api/types'
-import { namesActor } from './conopsSubstance'
+import { actingActors, namesActor } from './conopsSubstance'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { TargetPrerequisite } from './TargetPrerequisite'
 import { ConopsModes } from './ConopsModes'
@@ -897,7 +897,13 @@ function ScenarioPage({
 
         <section className="scenario-block">
           <h4>Point de décision</h4>
-          <DecisionPointFields value={sc.decisionPoint} readOnly={readOnly} listId={`actors-${sc.id}`} actors={actorNames} onChange={(decisionPoint) => updateScenario(sc.id, { decisionPoint })} />
+          <DecisionPointFields
+            value={sc.decisionPoint}
+            readOnly={readOnly}
+            listId={`actors-${sc.id}`}
+            actors={target ? actingActors(target) : []}
+            onChange={(decisionPoint) => updateScenario(sc.id, { decisionPoint })}
+          />
         </section>
 
         <section className="scenario-block">
@@ -969,7 +975,7 @@ function DecisionPointFields({
   value: ConopsDecisionPoint | undefined
   readOnly: boolean
   listId: string
-  // Acteurs de la mission : un décideur qui n'en est pas est signalé (lot I1).
+  // Acteurs qui agissent dans la mission : un décideur qui n'en est pas est signalé (lot I1).
   actors: string[]
   onChange: (value: ConopsDecisionPoint) => void
 }) {
@@ -982,7 +988,7 @@ function DecisionPointFields({
       <label>
         <small>Qui décide</small>
         <input aria-label="Qui décide (point de décision)" list={listId} value={value?.who ?? ''} disabled={readOnly} onChange={(e) => set({ who: e.target.value })} />
-        {stranger && <small className="conops-warning">⚠ « {who} » ne figure pas parmi les acteurs de la mission : choisissez-en un, ou ajoutez-le à la Cible.</small>}
+        {stranger && <small className="conops-warning">⚠ « {who} » n’a aucune activité dans la mission : choisissez un acteur qui y agit, ou ajoutez-lui son activité sur la Cible.</small>}
       </label>
       <label>
         <small>Quand</small>

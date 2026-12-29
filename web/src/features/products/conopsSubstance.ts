@@ -1,4 +1,4 @@
-import type { ConopsScenario, Product, ProductConops, Project } from '../../api/types'
+import type { ConopsScenario, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import { retainedScenarios } from './conopsScenarios'
 import type { ConopsDocument } from './conopsDocument'
 
@@ -10,7 +10,7 @@ import type { ConopsDocument } from './conopsDocument'
 // - un texte rédigé est ancré s'il cite quelque chose du CONOPS : un
 //   acteur, une mission, une activité, une phase, une version, une mesure
 //   d'efficacité, ou un chiffre ;
-// - celui qui décide, dans un scénario, est un acteur de sa mission.
+// - celui qui décide, dans un scénario, agit dans sa mission.
 
 // Champs où un texte générique ne dit rien à l'exploitant. Les lieux, la
 // réglementation, le retrait… peuvent légitimement ne citer aucun acteur.
@@ -97,19 +97,29 @@ export interface MisplacedDecision {
   scenario: ConopsScenario
   mission: Project
   who: string
-  // Acteurs de la Cible (sinon de l'Actuel) de la mission, parmi lesquels choisir.
+  // Acteurs qui agissent dans la Cible (sinon l'Actuel) de la mission,
+  // parmi lesquels choisir.
   actors: string[]
 }
 
-// Scénarios retenus dont le décideur ne figure pas parmi les acteurs de
-// sa mission (la Cible, sinon l'Actuel). Un scénario sans mission, ou
-// sans décideur, relève d'autres contrôles.
+// Acteurs qui agissent dans une variante : au moins une activité. La
+// re-mesure du parcours Express l'a montré : une Cible proposée par l'IA
+// garde « Serveur » dans ses acteurs, sans plus aucune activité — le
+// décideur des scénarios ne faisait plus rien dans la mission.
+export function actingActors(variant: Pick<ProjectVariant, 'actors' | 'activities'>): string[] {
+  const busy = new Set(variant.activities.map((a) => a.actorId))
+  return variant.actors.filter((a) => busy.has(a.id) && a.name.trim()).map((a) => a.name)
+}
+
+// Scénarios retenus dont le décideur n'agit pas dans sa mission (la Cible,
+// sinon l'Actuel). Un scénario sans mission, ou sans décideur, relève
+// d'autres contrôles.
 export function misplacedDecisions(product: Product, missions: Project[]): MisplacedDecision[] {
   return retainedScenarios(product.conops).flatMap((sc) => {
     const who = sc.decisionPoint?.who?.trim()
     const mission = missions.find((m) => m.id === sc.missionId)
     if (!who || !mission) return []
-    const actors = (mission.target ?? mission).actors.map((a) => a.name).filter((n) => n.trim())
+    const actors = actingActors(mission.target ?? mission)
     if (actors.length === 0 || actors.some((a) => namesActor(who, a))) return []
     return [{ scenario: sc, mission, who, actors }]
   })

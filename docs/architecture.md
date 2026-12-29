@@ -1463,3 +1463,28 @@ contrôle `acronyms`) :
   manquent ; scénarios reliés à des exigences existantes) ; texte de
   référence 112 relu ; e2e `conops-norms` (le mode maintenance est
   proposé aussi).
+
+**Re-mesure du parcours Express après les lots I** (brief du restaurant,
+faux fournisseur, `express-ready`) :
+
+- La re-mesure a trouvé un trou dans I1. Le décideur des trois scénarios,
+  « Serveur », figurait toujours parmi les acteurs de la Cible proposée
+  par l'IA, mais sans plus aucune activité : le contrôle le laissait
+  passer. C'est exactement le cas de l'audit. Désormais, le décideur
+  doit *agir* dans la mission, c'est-à-dire y avoir au moins une
+  activité (`conopsSubstance.actingActors`). Le panneau « Qui décide ? »,
+  l'avertissement de la fiche et celui de la file ne proposent que ces
+  acteurs.
+- Résultats :
+  - 11 appels à l'IA, un de plus que la mesure H (l'étape « Modes
+    dégradés » demande la panne qui manquait) ;
+  - en arrivant dans « Vérifier », 7 essentiels manquent : les 6 de la
+    mesure H, plus le décideur à corriger ;
+  - « prêt à valider » est atteint en 46 clics et 12 saisies, contre 39
+    et 8 : 3 décideurs à choisir, la relecture des scénarios en plus. Le
+    mode Expert ne s'ouvre jamais ; la validation suit.
+- Le critère de l'Express (« prêt à valider » sans le mode Expert)
+  reste tenu, avec un document qui couvre maintenant un mode dégradé et
+  dont chaque décideur agit dans la mission.
+- Tests : `conopsQuality.test.ts` (acteur de la Cible sans activité) ;
+  e2e `express-verify` (seuls les acteurs qui agissent sont proposés).

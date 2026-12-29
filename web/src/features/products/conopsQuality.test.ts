@@ -9,7 +9,7 @@ import { buildConopsDocx } from './exportConops'
 import { withoutLabel } from './conopsShared'
 import { applyDrafts, draftableFields, fieldsToRepair } from './conopsDraft'
 import { conopsChecklist } from './conopsChecklist'
-import { citesConops, conopsVocabulary, genericFields, misplacedDecisions, namesActor } from './conopsSubstance'
+import { actingActors, citesConops, conopsVocabulary, genericFields, misplacedDecisions, namesActor } from './conopsSubstance'
 import { reviewQueue } from './aiQueue'
 import { coverageGaps } from './conopsScenarios'
 import { treatByScenario } from './conopsChallenges'
@@ -123,7 +123,7 @@ describe('I1 — la substance plutôt que le remplissage', () => {
     expect(conopsChecklist(example, [mission], buildConops(example, [mission], { document: true })).find((c) => c.id === 'substance')!.ok).toBe(true)
   })
 
-  it('le décideur d’un scénario est un acteur de sa mission : contrôle essentiel, article et pluriel tolérés', () => {
+  it('le décideur d’un scénario agit dans sa mission : contrôle essentiel, article et pluriel tolérés', () => {
     expect(namesActor('le chef de salle', 'Chef de salle')).toBe(true)
     expect(namesActor('Les opérateurs de prise d’appel', 'Opérateur de prise d’appel')).toBe(true)
     expect(namesActor('Serveur', 'Chef de salle')).toBe(false)
@@ -134,7 +134,16 @@ describe('I1 — la substance plutôt que le remplissage', () => {
     expect(found[0].actors).toContain('Chef de salle')
     const check = conopsChecklist(wrong, [mission], buildConops(wrong, [mission], { document: true })).find((c) => c.id === 'decisionMakers')!
     expect([check.ok, check.level]).toEqual([false, 'essential'])
-    expect(check.hint).toBe(`${first.code} : « Serveur » — absent de la mission ; choisir un de ses acteurs, ou l’ajouter à la Cible.`)
+    expect(check.hint).toBe(`${first.code} : « Serveur » — sans activité dans la mission ; choisir un acteur qui y agit, ou lui donner son activité sur la Cible.`)
+  })
+
+  it('un acteur resté dans la Cible sans aucune activité ne décide pas (cas de la re-mesure Express)', () => {
+    const idle = { ...mission, target: { ...mission.target!, activities: mission.target!.activities.filter((a) => a.actorId !== 'a-chef') } } as Project
+    expect(idle.target!.actors.map((a) => a.name)).toContain('Chef de salle')
+    expect(actingActors(idle.target!)).not.toContain('Chef de salle')
+    const found = misplacedDecisions(example, [idle])
+    expect(found.map((d) => d.who)).toEqual(expect.arrayContaining(['Chef de salle']))
+    expect(found[0].actors).toEqual(expect.arrayContaining(['Opérateur de prise d’appel', 'Service de localisation']))
   })
 
   it('la file de relecture signale un texte générique et un décideur absent', () => {
@@ -151,7 +160,7 @@ describe('I1 — la substance plutôt que le remplissage', () => {
     const queue = reviewQueue(pending, [mission])
     const warning = (key: string) => queue.find((i) => i.key === key)?.warning
     expect(warning('field:advantages')).toMatch(/^Texte générique/)
-    expect(warning(`scenario:${first.id}`)).toMatch(/^« Serveur » ne figure pas parmi les acteurs de « Traiter un appel »/)
+    expect(warning(`scenario:${first.id}`)).toMatch(/^« Serveur » n’a aucune activité dans « Traiter un appel » \(y agissent : /)
     expect(warning('field:problem')).toBeUndefined()
   })
 })

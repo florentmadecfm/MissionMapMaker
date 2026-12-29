@@ -71,7 +71,10 @@ test('Vérifier : trancher, chiffrer, décrire, corriger, combler un trou, trait
 
     // Lot I1 : le décideur se choisit parmi les acteurs de la mission.
     const deciders = verify.getByRole('region', { name: 'Décideurs des scénarios' })
-    await expect(deciders).toContainText('« Chef de cuisine » n’est pas un acteur de')
+    await expect(deciders).toContainText('« Chef de cuisine » n’a aucune activité dans')
+    // Seuls les acteurs qui agissent dans la mission se proposent (le
+    // client n'y a aucune activité).
+    await expect(deciders.getByLabel('Qui décide — SCN-001').locator('option')).toHaveText(['Choisir un acteur qui agit dans la mission…', 'Serveur'])
     await missing.locator('[data-check="decisionMakers"]').getByRole('button', { name: 'Régler ci-dessous' }).click()
     await expect(deciders.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
     await deciders.getByLabel('Qui décide — SCN-001').selectOption('Serveur')
