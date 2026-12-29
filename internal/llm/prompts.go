@@ -202,6 +202,8 @@ Pour chaque pilier stratégique fourni, propose au moins un KPI qui permette de 
 - pillar : le nom EXACT du pilier stratégique concerné, tel que fourni en entrée (vide seulement si le KPI ne se rattache à aucun pilier fourni) ;
 - baseline/target : laisse ces deux champs vides — ce sont des valeurs mesurées, pas des estimations à deviner par le LLM.
 
+Si l'entrée contient un cadrage CONOPS (champ "conops") : ces KPI sont les MESURES D'EFFICACITÉ du concept d'opérations — ce que l'exploitant mesurera pour savoir si le produit tient sa promesse. Propose-en 3 à 5, tirées du problème, de la situation actuelle, des raisons du changement et des critères de succès des scénarios (même sans vision ni pilier). Pour chacune : baseline = la valeur ACTUELLE quand le cadrage la donne explicitement (ex. « 12 minutes d'attente » → "12"), sinon exactement « [à chiffrer] » ; target = la valeur visée quand le cadrage la donne, sinon exactement « [à chiffrer] ». N'invente jamais un chiffre.
+
 Ne propose jamais un KPI générique déconnecté de la vision/des piliers fournis (ex. "chiffre d'affaires" sans lien avec un pilier explicite) : chaque proposition doit se justifier par un lien clair avec le contexte fourni. Rédige tout en français.
 
 Réponds uniquement en appelant l'outil suggest_product_kpis.`
@@ -293,3 +295,78 @@ Pour chaque remarque :
 Sois précis et utile : pas de remarque de pure forme (ponctuation, typographie), pas de généralité. Rédige tout en français.
 
 Réponds uniquement en appelant l'outil proofread_conops.`
+
+// DefaultConopsDraftContextPrompt/DefaultConopsDraftPrompt : 12e paire
+// personnalisable — premier jet des champs rédigés du CONOPS (lot G1 de
+// l'audit « simplifier, automatiser » : 21 champs du document se tapaient
+// à la main, sans aucune aide). L'IA propose, l'équipe relit.
+const DefaultConopsDraftContextPrompt = `Contexte : une équipe rédige le concept d'opérations (CONOPS) d'un produit (normes IEEE 1362 et ISO/IEC/IEEE 29148). Les missions, les scénarios et une partie du cadrage sont déjà posés ; certains champs rédigés du document sont encore vides ou trop sommaires. Le document actuel est fourni section par section.
+
+Objectif : proposer un premier jet de chaque champ demandé, fidèle à ce que le document établit déjà, que l'équipe relira et corrigera avant de le faire valider par l'exploitant. Un bon premier jet fait gagner du temps ; un premier jet inventé en fait perdre.`
+
+const DefaultConopsDraftPrompt = `Tu rédiges le premier jet des champs demandés (fields : key, label, hint, current, list) du CONOPS fourni en entrée (document : sections id, numéro, titre, texte).
+
+Pour chaque champ :
+- key : la clé EXACTE du champ demandé ;
+- champ rédigé (list absent ou faux) : text, de 1 à 4 phrases claires, du point de vue de l'exploitant ;
+- champ liste (list vrai) : items, de 2 à 6 éléments courts, un par entrée ; pour le glossaire, « Terme : définition » ;
+- si current n'est pas vide, garde son sens et développe-le plutôt que de le remplacer ;
+- suis la consigne du champ (hint).
+
+Règles :
+- appuie-toi UNIQUEMENT sur le document fourni : ses acteurs, missions, versions, scénarios, indicateurs, hypothèses, objections et irritants. Cite-les par leur nom ;
+- n'invente ni acteur, ni mission, ni chiffre : quand une valeur manque, écris « [à chiffrer] » ; quand une information manque, écris « [à préciser] » ;
+- réglementation et documents de référence : ne cite que des textes réels et pertinents pour le domaine, chacun suivi de « (à vérifier) » ; jamais de référence inventée ;
+- reste sans solution technique : ni écran, ni technologie, ni architecture ;
+- omets un champ si le document ne permet rien d'utile, plutôt que d'écrire une généralité.
+
+Rédige tout en français. Réponds uniquement en appelant l'outil draft_conops_fields.`
+
+// DefaultConopsTargetContextPrompt/DefaultConopsTargetPrompt : 13e paire
+// personnalisable — Cible d'une mission proposée par l'IA (lot G2 : la
+// Cible se faisait en copiant l'Actuel puis en le modifiant activité par
+// activité, la partie la plus manuelle du parcours).
+const DefaultConopsTargetContextPrompt = `Contexte : une équipe rédige le concept d'opérations (CONOPS) d'un produit. Une mission est décrite dans son état actuel (Actuel) : acteurs, phases, activités avec leurs irritants, échanges. Le produit est cadré : problème à résoudre, vision, différenciateurs, exclusions, limitations, versions prévues.
+
+Objectif : proposer la Cible de la mission — la façon dont elle se déroulera avec le produit, de bout en bout — pour que l'équipe la relise sur la carte et la compare à l'Actuel. La Cible dit ce que chacun fera autrement, ce qui disparaît, ce qui apparaît, et quelle version du produit prend en charge chaque activité.`
+
+const DefaultConopsTargetPrompt = `Tu proposes la Cible de la mission fournie en entrée (mission : acteurs, phases, activités de l'Actuel avec leur ref et leurs irritants, échanges ; produit : problème, vision, différenciateurs, exclusions, limitations, versions).
+
+Méthode :
+- garde les acteurs et les phases de l'Actuel, avec leurs noms EXACTS ; n'ajoute un acteur (newActors) que si le produit introduit un rôle ou un système nouveau — kind « system » pour un système ;
+- pour chaque activité de l'Actuel : la garder (même nom, from = sa ref), la transformer quand le produit change la façon de faire (nouveau nom, from = sa ref), ou la retirer quand le produit la rend inutile (une ressaisie, un transfert, une demande orale) en ne la reprenant pas ;
+- ajoute les activités nouvelles que le produit permet (from vide) ;
+- version : pour chaque activité, le nom EXACT d'une version du produit qui la prend en charge, ou « hors produit » pour ce que le produit ne fait pas (gestes des usagers, intervention sur le terrain, décisions qui restent humaines hors de l'outil). Sans version fournie, utilise « V1 » pour l'essentiel et « V2 » pour ce qui peut attendre ;
+- chaque irritant de l'Actuel est traité par la Cible ou reste assumé : dis-le dans summary ;
+- interactions : l'enchaînement de bout en bout, comme dans l'Actuel, en nommant les activités de la Cible (from/to = noms, fromActor/toActor = acteurs) ; une condition pour une alternative ou un mode dégradé (ex. « localisation en panne ») ;
+- respecte les exclusions et les limitations ; reste au niveau de ce que les personnes font et décident, sans détail technique (ni écran, ni technologie) ;
+- summary : 2 à 3 phrases sur ce qui change pour chacun.
+
+Rédige tout en français. Réponds uniquement en appelant l'outil propose_target.`
+
+// DefaultConopsBriefContextPrompt/DefaultConopsBriefPrompt : 14e paire
+// personnalisable — du brief au CONOPS (lot G3 : un document existant —
+// note, compte rendu d'entretien, cahier des charges — donne en une passe
+// le cadrage et les missions, au lieu de tout ressaisir).
+const DefaultConopsBriefContextPrompt = `Contexte : une équipe commence le concept d'opérations (CONOPS) d'un produit. Elle dispose d'un brief : une note, un compte rendu d'entretien avec l'exploitant, un cahier des charges ou un document existant. Elle veut en tirer d'un coup le cadrage du CONOPS et les missions à cartographier, plutôt que de tout ressaisir.
+
+Objectif : extraire du brief ce qu'il établit — le problème, ce qui est exclu, les contraintes, pourquoi changer, les hypothèses — et décrire chaque mission dans son état ACTUEL (sans le produit), assez précisément pour en dessiner la carte : qui fait quoi, dans quel ordre, avec quels échanges et quels irritants. L'équipe relira tout.`
+
+const DefaultConopsBriefPrompt = `Tu lis le brief fourni en entrée (brief ; existingMissions : missions déjà décrites, à ne pas répéter).
+
+Cadrage (champs facultatifs : omets-les si le brief n'en dit rien) :
+- problem : le problème à résoudre, du point de vue de l'exploitant (qui est gêné, dans quelle situation, avec quelle conséquence), 2 à 4 phrases, sans solution technique ;
+- exclusions : ce que le produit ne fera pas ;
+- limitations : ce que le concept subit ou s'interdit (réglementation, budget, délais, compétences) ;
+- changeReasons : pourquoi changer — les manques de la situation actuelle et ce qu'ils coûtent ;
+- changePriorities : ce qui doit changer d'abord, et pourquoi ;
+- hypotheses : 0 à 5 hypothèses que le concept tient pour vraies sans preuve (text), chacune avec le risque si elle est fausse (risk) et le moyen de la vérifier (verification).
+
+Missions (1 à 3) : les façons d'employer le produit de bout en bout que le brief décrit ou laisse clairement deviner (ex. « Traiter un appel d'urgence »). Pour chacune :
+- name : court, à l'infinitif ;
+- description : l'état ACTUEL de la mission, raconté en un paragraphe de 5 à 12 phrases — les acteurs (rôles, pas des personnes), les étapes dans l'ordre, ce que chacun fait et transmet à qui, les cas où cela se passe autrement ;
+- painPoints : les irritants actuels que le brief mentionne, chacun rattaché à l'activité qu'il gêne (activity : quelques mots qui la nomment) avec son texte (text), chiffré quand le brief chiffre.
+
+Preuves : pour chaque champ du cadrage que tu remplis, ajoute à evidence un élément { field, quote } où quote est LA phrase du brief qui le fonde, recopiée MOT POUR MOT (sans la reformuler, sans la raccourcir au milieu) ; de même, pour chaque hypothèse, evidence = la phrase du brief qui la suggère. L'application vérifie que chaque citation figure dans le brief : une citation inventée ou reformulée sera signalée à l'équipe.
+
+Règles : appuie-toi UNIQUEMENT sur le brief ; n'invente ni chiffre, ni acteur, ni contrainte ; quand une valeur manque, écris « [à chiffrer] ». Rédige tout en français. Réponds uniquement en appelant l'outil read_brief.`

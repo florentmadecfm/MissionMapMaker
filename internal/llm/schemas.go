@@ -415,3 +415,104 @@ func proofreadConopsToolSpec() ToolSpec {
 		Required: []string{"remarks"},
 	}
 }
+
+func draftConopsFieldsToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	fieldSchema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"key":   stringProp,
+			"text":  stringProp,
+			"items": map[string]any{"type": "array", "items": stringProp},
+		},
+		"required": []string{"key"},
+	}
+	return ToolSpec{
+		Name:        "draft_conops_fields",
+		Description: "Enregistre le premier jet des champs demandés du CONOPS.",
+		Properties: map[string]any{
+			"fields": map[string]any{"type": "array", "items": fieldSchema},
+		},
+		Required: []string{"fields"},
+	}
+}
+
+func proposeTargetToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	activity := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"name": stringProp, "actor": stringProp, "phase": stringProp,
+			"from": stringProp, "version": stringProp, "description": stringProp,
+		},
+		"required": []string{"name", "actor", "phase"},
+	}
+	interaction := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"from": stringProp, "fromActor": stringProp, "to": stringProp, "toActor": stringProp,
+			"information": stringProp, "condition": stringProp,
+		},
+		"required": []string{"from", "to"},
+	}
+	actor := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"name": stringProp, "kind": map[string]any{"type": "string", "enum": []string{"person", "system"}}, "about": stringProp,
+		},
+		"required": []string{"name"},
+	}
+	return ToolSpec{
+		Name:        "propose_target",
+		Description: "Enregistre la Cible proposée pour la mission.",
+		Properties: map[string]any{
+			"activities":   map[string]any{"type": "array", "items": activity},
+			"interactions": map[string]any{"type": "array", "items": interaction},
+			"newActors":    map[string]any{"type": "array", "items": actor},
+			"summary":      stringProp,
+		},
+		Required: []string{"activities", "interactions"},
+	}
+}
+
+func readBriefToolSpec() ToolSpec {
+	stringProp := map[string]any{"type": "string"}
+	hypothesis := map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"text": stringProp, "risk": stringProp, "verification": stringProp, "evidence": stringProp},
+		"required":   []string{"text"},
+	}
+	evidence := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"field": map[string]any{"type": "string", "enum": []string{"problem", "exclusions", "limitations", "changeReasons", "changePriorities"}},
+			"quote": stringProp,
+		},
+		"required": []string{"field", "quote"},
+	}
+	painPoint := map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"activity": stringProp, "text": stringProp},
+		"required":   []string{"activity", "text"},
+	}
+	mission := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"name": stringProp, "description": stringProp,
+			"painPoints": map[string]any{"type": "array", "items": painPoint},
+		},
+		"required": []string{"name", "description"},
+	}
+	return ToolSpec{
+		Name:        "read_brief",
+		Description: "Enregistre le cadrage et les missions tirés du brief.",
+		Properties: map[string]any{
+			"problem": stringProp, "exclusions": stringProp, "limitations": stringProp,
+			"changeReasons": stringProp, "changePriorities": stringProp,
+			"hypotheses": map[string]any{"type": "array", "items": hypothesis},
+			"missions":   map[string]any{"type": "array", "items": mission},
+			"evidence":   map[string]any{"type": "array", "items": evidence},
+		},
+		Required: []string{"missions"},
+	}
+}

@@ -7,6 +7,8 @@ import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
 import { discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
 import { openChallenges } from './conopsChallenges'
+import { pendingProposals } from './conopsTarget'
+import { aiHoles } from './conopsText'
 
 // --- Liste de vérification (bonnes pratiques) ---
 
@@ -18,7 +20,22 @@ export interface ConopsCheck {
   // Lot B : ne peut se régler qu'une fois la Cible d'une mission créée —
   // affiché « à faire après la Cible » plutôt que comme un simple manque.
   after?: 'target'
+  // Mode Express (audit « simplifier ») : 30 bonnes pratiques en trois
+  // niveaux. « Prêt à valider » ne demande que les essentielles.
+  level?: CheckLevel
 }
+
+export type CheckLevel = 'essential' | 'recommended' | 'advanced'
+
+export const CHECK_LEVEL_LABEL: Record<CheckLevel, string> = { essential: 'Essentiel', recommended: 'Recommandé', advanced: 'Avancé' }
+
+// Essentiel : ce sans quoi l'exploitant ne peut pas valider en confiance —
+// le problème, la Cible et son périmètre, qui fait quoi, des scénarios
+// complets et éprouvés, des mesures d'efficacité, et tout ce que l'IA a
+// proposé relu. Avancé : l'ingénierie (SSS), la finition du document.
+const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'scenarioDetails', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
+const ADVANCED = new Set(['needs', 'references', 'modes', 'figures', 'moeMeasured', 'length', 'systems'])
+export const checkLevel = (id: string): CheckLevel => (ESSENTIAL.has(id) ? 'essential' : ADVANCED.has(id) ? 'advanced' : 'recommended')
 
 // Bonnes pratiques qui portent sur la Cible des missions.
 const NEEDS_TARGET = new Set(['scope', 'coverage', 'moeMeasured'])
@@ -33,19 +50,19 @@ const words = (s: string | undefined) => (s ?? '').split(/\s+/).filter((w) => /[
 // Au moins une phrase complète (sujet, verbe, complément ≈ 6 mots) : un
 // mot-clé ne décrit rien. 8 mots refusaient « Le client attend 10 minutes
 // pour commander. », un énoncé de problème correct.
-export const MIN_SENTENCE_WORDS = 6
+const MIN_SENTENCE_WORDS = 6
 export const isSentence = (s: string | undefined) => words(s) >= MIN_SENTENCE_WORDS
 // Critère vérifiable : un seuil chiffré, ou un quantificateur absolu
 // (« aucun appel bloqué », « chaque commande », « jamais »).
-export const isMeasurable = (s: string | undefined) =>
+const isMeasurable = (s: string | undefined) =>
   /\d/.test(s ?? '') || /(^|[^\p{L}])(aucune?|zéro|tou(te)?s|chaque|jamais)(?=[^\p{L}]|$)/iu.test(s ?? '')
 // Valeur de KPI chiffrée (« 25 », « 4,5 », « 30 % », « 3/5 »).
-const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
+export const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
 
 
 // Nombre de pages estimé du document exporté (≈ 300 mots par page) :
 // « 15 à 30 pages lues valent mieux que 150 ignorées ».
-export function estimatePages(doc: ConopsDocument, conops: ProductConops): number {
+function estimatePages(doc: ConopsDocument, conops: ProductConops): number {
   let words = 0
   const count = (s: string) => (words += s.split(/\s+/).filter(Boolean).length)
   for (const section of doc.sections) {
@@ -81,6 +98,7 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const needs = revealedNeeds(product)
   const modes = (c.modes ?? []).filter((m) => filled(m.name))
   const scenarioIds = new Set(retained.map((sc) => sc.id))
+  const holes = aiHoles(doc, c)
   const checks: ConopsCheck[] = [
     {
       id: 'problem',
@@ -228,6 +246,21 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: 'Annexe C — nommer les relecteurs, « Soumettre en relecture », recueillir les avis.',
     },
     {
+      id: 'aiReviewed',
+      label: 'Aucune proposition de l’IA en attente de relecture',
+      ok: pendingProposals(c, missions, product.kpis).length === 0,
+      hint: 'Chaque texte marqué ✨ se relit : le modifier ou « Valider » le fait sien.',
+    },
+    {
+      id: 'aiHoles',
+      label: 'Aucun trou laissé dans le texte ([à chiffrer], [à préciser], (à vérifier))',
+      ok: holes.length === 0,
+      hint:
+        holes.length === 0
+          ? 'Ce que l’IA écrit quand une information manque : à remplacer par la vraie valeur, ou à retirer.'
+          : `À remplacer par la vraie valeur, ou à retirer : ${holes.map((h) => `§${h.number} (${h.count})`).join(', ')}.`,
+    },
+    {
       id: 'comments',
       label: 'Aucun commentaire de relecture en suspens',
       ok: openComments(c.comments).length === 0,
@@ -236,8 +269,9 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     { id: 'validation', label: 'Validé par l’exploitant', ok: filled(c.validatedBy) && filled(c.validatedAt), hint: 'Annexe C — puis figé pour chaque version du produit.' },
     { id: 'length', label: `Longueur raisonnable (≈ ${pages} page${pages > 1 ? 's' : ''}, 30 au plus)`, ok: pages <= 30, hint: '15 à 30 pages lues valent mieux que 150 ignorées.' },
   ]
-  if (targets.length > 0) return checks
-  return checks.map((check) => {
+  const leveled = checks.map((check) => ({ ...check, level: checkLevel(check.id) }))
+  if (targets.length > 0) return leveled
+  return leveled.map((check) => {
     if (check.id === 'missions' && missions.length > 0)
       return { ...check, hint: 'Créez la Cible d’une mission : étape 2, Cartographier, ou directement depuis Scénariser.' }
     return NEEDS_TARGET.has(check.id) && !check.ok ? { ...check, after: 'target' } : check

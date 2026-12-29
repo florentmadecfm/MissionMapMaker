@@ -2,11 +2,17 @@ import type {
   ActivityRef,
   ActorSummary,
   ConopsHypothesis,
+  ConopsDraftContext,
+  TargetProposalContext,
+  ConopsBriefContext,
   ConopsProofreadContext,
   ConopsReviewContext,
   ConopsScenarioContext,
   ConopsScenarioKind,
   DraftConopsChallenge,
+  DraftConopsField,
+  DraftTarget,
+  DraftBrief,
   DraftConopsRemark,
   DraftConopsScenario,
   DraftKpiSuggestion,
@@ -38,7 +44,7 @@ import type {
 // Si quelqu'un d'autre (un autre onglet, une autre personne) a enregistré
 // entre-temps, le serveur refuse (409) au lieu d'écraser en silence — voir
 // internal/api/concurrency.go.
-export const CLIENT_ID = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Math.random())
+const CLIENT_ID = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Math.random())
 
 // Enregistrement refusé : `current` est la version enregistrée par
 // l'autre, pour choisir entre la recharger et garder la sienne.
@@ -48,6 +54,18 @@ export class ConflictError<T = unknown> extends Error {
     super('Modifié ailleurs (un autre onglet ou une autre personne) depuis votre dernière lecture.')
     this.name = 'ConflictError'
     this.current = current
+  }
+}
+
+// Réponse en erreur du serveur, avec son statut HTTP : l'interface en tire
+// un message lisible (voir features/products/aiErrors.ts) au lieu
+// d'afficher « Error: HTTP 502 ».
+export class ApiError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
   }
 }
 
@@ -73,7 +91,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 409) throw new ConflictError(await res.json().catch(() => null))
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }))
-    throw new Error(body.error ?? `HTTP ${res.status}`)
+    throw new ApiError(res.status, body.error ?? `HTTP ${res.status}`)
   }
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
@@ -218,7 +236,7 @@ export const api = {
     })
     if (!res.ok) {
       const body = await res.json().catch(() => ({ error: res.statusText }))
-      throw new Error(body.error ?? `HTTP ${res.status}`)
+      throw new ApiError(res.status, body.error ?? `HTTP ${res.status}`)
     }
     const filename = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'robot-framework.zip'
     return { blob: await res.blob(), filename }
@@ -282,6 +300,13 @@ export const api = {
   // Lot F : relecture du document (remarques par section).
   proofreadConops: (context: ConopsProofreadContext) =>
     request<DraftConopsRemark[]>('/proofread-conops', { method: 'POST', body: JSON.stringify(context) }),
+  // Lot G1 : premier jet des champs rédigés du CONOPS.
+  draftConopsFields: (context: ConopsDraftContext) =>
+    request<DraftConopsField[]>('/draft-conops-fields', { method: 'POST', body: JSON.stringify(context) }),
+  // Lot G2 : Cible d'une mission proposée par l'IA.
+  proposeTarget: (context: TargetProposalContext) => request<DraftTarget>('/propose-target', { method: 'POST', body: JSON.stringify(context) }),
+  // Lot G3 : cadrage et missions tirés d'un brief.
+  readBrief: (context: ConopsBriefContext) => request<DraftBrief>('/read-brief', { method: 'POST', body: JSON.stringify(context) }),
   getSettings: () => request<Settings>('/settings'),
   saveApiKey: (provider: Provider, apiKey: string, model?: string, baseUrl?: string) =>
     request<Settings>('/settings', { method: 'PUT', body: JSON.stringify({ provider, apiKey, model, baseUrl }) }),

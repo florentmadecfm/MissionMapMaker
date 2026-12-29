@@ -203,7 +203,7 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 		`"modes":[{"id":"m1","name":"Dégradé","description":"Sans localisation","scenarioIds":["scn3"]}],` +
 		`"advantages":"Plus rapide","disadvantages":"Dépend du réseau","alternatives":"Un numéro par service",` +
 		`"glossary":["AML : localisation mobile avancée"],"references":["Directive 2018/1972"],` +
-		`"organizationalImpacts":"Un seul plateau","transitionImpacts":"Double numérotation pendant 3 mois"}}`)
+		`"organizationalImpacts":"Un seul plateau","transitionImpacts":"Double numérotation pendant 3 mois","aiPending":["field:training"]}}`)
 	var p Product
 	if err := json.Unmarshal(raw, &p); err != nil {
 		t.Fatal(err)
@@ -228,6 +228,9 @@ func TestProductConops_NormSectionsRoundTrip(t *testing.T) {
 	}
 	if c.OrganizationalImpacts != "Un seul plateau" || c.TransitionImpacts != "Double numérotation pendant 3 mois" {
 		t.Fatalf("impacts perdus : %+v", c)
+	}
+	if len(c.AIPending) != 1 || c.AIPending[0] != "field:training" {
+		t.Fatalf("propositions IA perdues : %+v", c.AIPending)
 	}
 	if len(c.Glossary) != 1 || len(c.References) != 1 {
 		t.Fatalf("annexes perdues : %+v / %+v", c.Glossary, c.References)

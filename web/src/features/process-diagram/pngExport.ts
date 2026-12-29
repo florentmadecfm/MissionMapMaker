@@ -15,9 +15,9 @@ import { ReadOnlyProcessDiagram } from './ReadOnlyProcessDiagram'
 // fichier, limite de canevas du navigateur) qui prime sur 1/zoom pour un
 // diagramme réellement démesuré ; EXPORT_MAX_PIXEL_RATIO borne le
 // grossissement même pour un tout petit diagramme très zoomé.
-export const EXPORT_MIN_PIXEL_RATIO = 1
-export const EXPORT_MAX_PIXEL_RATIO = 8
-export const EXPORT_ABSOLUTE_MAX_DIMENSION = 8000
+const EXPORT_MIN_PIXEL_RATIO = 1
+const EXPORT_MAX_PIXEL_RATIO = 8
+const EXPORT_ABSOLUTE_MAX_DIMENSION = 8000
 
 // Exclut du PNG capturé les éléments de chrome de l'interface, sans
 // équivalent sur une image destinée à être partagée/imprimée :
@@ -54,7 +54,7 @@ const PNG_EXPORT_EXCLUDED_CLASSES = [
   'react-flow__node-laneGrid',
 ]
 
-export function shouldIncludeInPngExport(node: Element): boolean {
+function shouldIncludeInPngExport(node: Element): boolean {
   const classList = (node as HTMLElement).classList
   if (!classList) return true
   return !PNG_EXPORT_EXCLUDED_CLASSES.some((c) => classList.contains(c))
@@ -67,7 +67,7 @@ export function shouldIncludeInPngExport(node: Element): boolean {
 // même fonction serve aussi bien le canevas interactif que le rendu
 // hors-écran d'une variante non affichée (voir OffscreenExportDiagram,
 // ProcessDiagram.tsx), qui n'a besoin d'aucun de ces deux.
-export function parseZoomFromTransform(transform: string | undefined): number {
+function parseZoomFromTransform(transform: string | undefined): number {
   const match = transform?.match(/scale\(([\d.]+)\)/)
   return match ? Number(match[1]) : 1
 }

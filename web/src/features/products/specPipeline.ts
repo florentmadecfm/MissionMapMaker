@@ -38,7 +38,7 @@ export interface SpecPipelineGenerators {
   generateTestScenarios: (specifications: SpecRef[], userStories: UserStoryRef[]) => Promise<DraftTestScenario[]>
 }
 
-export const apiGenerators: SpecPipelineGenerators = {
+const apiGenerators: SpecPipelineGenerators = {
   generateSpecifications: api.generateSpecifications,
   generateUserStories: api.generateUserStories,
   generateTestScenarios: api.generateTestScenarios,
@@ -54,8 +54,8 @@ export const apiGenerators: SpecPipelineGenerators = {
 // limitent vite le débit, voir ErrRateLimited), bornent chaque appel,
 // donnent une progression visible, et un lot en échec ne fait pas perdre
 // les autres.
-export const USER_STORY_BATCH_SIZE = 3
-export const TEST_BATCH_SIZE = 2
+const USER_STORY_BATCH_SIZE = 3
+const TEST_BATCH_SIZE = 2
 
 // Pourquoi la chaîne s'est arrêtée avant la fin : clé absente (inutile
 // d'insister, chaque lot suivant échouerait pareil) ou limite de débit
@@ -290,7 +290,7 @@ export interface SpecPipelineResult extends ProductCollections {
 // paiement (le système décide) ».
 // Étape sans acteur ni action saisis : ceux de l'activité (row), comme à
 // l'écran (stepActorName/stepActionText).
-export function scenarioHints(scenarios: ConopsScenario[], activityId: string, actorName = '', activityName = ''): string[] {
+function scenarioHints(scenarios: ConopsScenario[], activityId: string, actorName = '', activityName = ''): string[] {
   return scenarios.filter(isRetained).flatMap((sc) =>
     sc.steps
       .filter((st) => st.activityId === activityId)

@@ -344,7 +344,7 @@ export interface ProjectVersion {
 // donné apparaît (voir ActorSummary) — couleur/description propres à
 // cette mission, un même nom d'acteur pouvant être décrit différemment
 // d'une mission à l'autre.
-export interface ActorProjectRef {
+interface ActorProjectRef {
   projectId: string
   projectName: string
   actorId: string
@@ -432,6 +432,14 @@ export interface Product {
   conops: ProductConops
 }
 
+export interface ConopsSource {
+  id: string
+  kind: 'brief' | 'interview'
+  title?: string
+  text: string
+  addedAt?: string
+}
+
 export interface ProductConops {
   problem?: string
   exclusions?: string
@@ -446,6 +454,12 @@ export interface ProductConops {
   // transition (§8).
   organizationalImpacts?: string
   transitionImpacts?: string
+  // Lot G1 : propositions de l'IA pas encore relues (« field:problem »…).
+  aiPending?: string[]
+  // Lot H4 : briefs et comptes rendus d'entretien conservés comme sources ;
+  // pour une proposition tirée d'un brief, la phrase qui la fonde.
+  sources?: ConopsSource[]
+  aiEvidence?: Record<string, string>
   // Anciennes hypothèses en texte libre : reprises dans `hypotheses` à la
   // lecture (client.ts) ; conservé pour les versions figées.
   assumptions: string[]
@@ -497,7 +511,7 @@ export interface ConopsComment {
 
 export type ReviewRole = 'exploitant' | 'moa' | 'moe'
 export type ReviewDecision = 'pending' | 'approved' | 'changes'
-export type ReviewStatus = 'draft' | 'in_review' | 'validated'
+type ReviewStatus = 'draft' | 'in_review' | 'validated'
 
 export interface ConopsReviewer {
   role: ReviewRole
@@ -583,7 +597,7 @@ export interface ConopsSnapshot {
 // exception, panne (mode dégradé), maintenance. Les anciennes valeurs
 // degraded/exceptional sont relues en exception (client.ts).
 export type ConopsScenarioKind = 'nominal' | 'load' | 'exception' | 'failure' | 'maintenance'
-export type ConopsScenarioStatus = 'retained' | 'discarded'
+type ConopsScenarioStatus = 'retained' | 'discarded'
 
 export interface ConopsDecisionPoint {
   who?: string
@@ -676,6 +690,63 @@ export interface ConopsProofreadContext {
   sections: { id: string; number: string; title: string; text: string }[]
 }
 
+// Lot G1 : premier jet des champs rédigés (llm.ConopsDraftContext).
+export interface ConopsDraftContext {
+  productName: string
+  document: ConopsProofreadContext['sections']
+  fields: { key: string; label: string; hint?: string; current?: string; list?: boolean }[]
+}
+
+export interface DraftConopsField {
+  key: string
+  text?: string
+  items?: string[]
+}
+
+// Lot G2 : Cible d'une mission proposée par l'IA (llm.TargetProposalContext).
+export interface TargetProposalContext {
+  productName: string
+  problem?: string
+  vision?: string
+  differentiators?: string[]
+  exclusions?: string
+  limitations?: string
+  versions: string[]
+  mission: {
+    name: string
+    actors: { name: string; kind?: string; about?: string }[]
+    phases: string[]
+    activities: { ref: string; name: string; actor: string; phase: string; painPoints?: string[] }[]
+    interactions?: { from: string; to: string; information?: string; condition?: string }[]
+  }
+}
+
+export interface DraftTarget {
+  activities: { name: string; actor: string; phase: string; from?: string; version?: string; description?: string }[]
+  interactions: { from: string; fromActor?: string; to: string; toActor?: string; information?: string; condition?: string }[]
+  newActors?: { name: string; kind?: string; about?: string }[]
+  summary?: string
+}
+
+// Lot G3 : du brief au CONOPS (llm.ConopsBriefContext / llm.DraftBrief).
+export interface ConopsBriefContext {
+  productName: string
+  brief: string
+  existingMissions?: string[]
+}
+
+export interface DraftBrief {
+  problem?: string
+  exclusions?: string
+  limitations?: string
+  changeReasons?: string
+  changePriorities?: string
+  hypotheses: { text: string; risk?: string; verification?: string; evidence?: string }[]
+  missions: { name: string; description: string; painPoints?: { activity: string; text: string }[] }[]
+  // Lot H4 : pour chaque champ du cadrage, la phrase du brief qui le fonde.
+  evidence?: { field: string; quote: string }[]
+}
+
 export type RemarkCategory = 'clarity' | 'jargon' | 'consistency' | 'vague' | 'missing'
 
 export interface DraftConopsRemark {
@@ -755,6 +826,9 @@ export interface ProductVisionContext {
   visionStatement: string
   differentiators: string[]
   pillars: string[]
+  // Lot H3 : le cadrage du CONOPS, quand les KPI demandés sont ses mesures
+  // d'efficacité (internal/llm/draft.go, KpiConopsContext).
+  conops?: { problem?: string; limitations?: string; changeReasons?: string; missions?: string[]; successCriteria?: string[] }
 }
 
 // DraftVisionRefinement est la vision affinée proposée par l'IA à partir
@@ -778,25 +852,25 @@ export interface DraftKpiSuggestion {
   pillar?: string
 }
 
-export interface DraftActor {
+interface DraftActor {
   name: string
   description?: string
 }
 
-export interface DraftPhase {
+interface DraftPhase {
   name: string
   order: number
   icon?: string
 }
 
-export interface DraftActivity {
+interface DraftActivity {
   name: string
   actorName: string
   phaseName: string
   description?: string
 }
 
-export interface DraftInteraction {
+interface DraftInteraction {
   fromActivityName: string
   fromActorName: string
   toActivityName: string
@@ -872,6 +946,15 @@ export interface PromptSettings {
   // conopsProofread : 11e paire — relecture du document CONOPS (lot F).
   conopsProofread: string
   conopsProofreadContext: string
+  // conopsDraft : 12e paire — premier jet des champs rédigés (lot G1).
+  conopsDraft: string
+  conopsDraftContext: string
+  // conopsTarget : 13e paire — Cible d'une mission proposée (lot G2).
+  conopsTarget: string
+  conopsTargetContext: string
+  // conopsBrief : 14e paire — du brief au CONOPS (lot G3).
+  conopsBrief: string
+  conopsBriefContext: string
 }
 
 export interface PromptSettingsResponse extends PromptSettings {
@@ -898,6 +981,12 @@ export interface PromptSettingsResponse extends PromptSettings {
     conopsReviewContext: boolean
     conopsProofread: boolean
     conopsProofreadContext: boolean
+    conopsDraft: boolean
+    conopsDraftContext: boolean
+    conopsTarget: boolean
+    conopsTargetContext: boolean
+    conopsBrief: boolean
+    conopsBriefContext: boolean
   }
   defaults: PromptSettings
 }
@@ -908,7 +997,7 @@ export interface PromptSettingsResponse extends PromptSettings {
 // phase) plutôt que d'en créer une nouvelle — utilisé quand le texte envoyé
 // au LLM contenait le processus déjà existant en contexte (mise à jour
 // incrémentale, voir mergeDraft.ts).
-export interface DraftActivityChange {
+interface DraftActivityChange {
   activityName: string
   actorName: string
   newName?: string
@@ -950,7 +1039,7 @@ export interface SpecRef {
   text: string
 }
 
-export interface DraftTestStep {
+interface DraftTestStep {
   action: string
   expectedResult: string
 }
@@ -974,7 +1063,7 @@ export interface UserStorySpecRef {
   activities: ActivityRef[]
 }
 
-export interface DraftGherkinScenario {
+interface DraftGherkinScenario {
   title: string
   edgeCase: boolean
   given: string[]

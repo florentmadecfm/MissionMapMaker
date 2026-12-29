@@ -5,6 +5,7 @@ import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { LinesTextarea } from '../../components/LinesTextarea'
 import {
   buildConops,
+  CHECK_LEVEL_LABEL,
   conopsChecklist,
   conopsFingerprint,
   DECISION_LABEL,
@@ -25,6 +26,8 @@ import { ReviewCircuit } from './ReviewCircuit'
 import { SectionComments } from './SectionComments'
 import { openComments } from './conopsReview'
 import { AI_REVIEWER, conopsChanges, conopsProofreadContext, withAiRemarks } from './conopsText'
+import { type DraftableField, applyDrafts, conopsDraftContext, fieldsToRepair, missingFields, sectionPending, withEdit } from './conopsDraft'
+import { AiPendingBadge } from './AiPendingBadge'
 
 interface Props {
   // Brouillon du produit (sauvegarde automatique de l'écran Produits).
@@ -158,6 +161,34 @@ export function ConopsPanel({
       if (mounted.current) setProofreading(false)
     }
   }
+  // Lot G1 : premier jet par l'IA des champs vides (« Combler les
+  // manques ») ou de ceux d'une bonne pratique en échec (« Réparer »).
+  const [drafting, setDrafting] = useState<string | null>(null)
+  async function draft(fields: DraftableField[], origin: string) {
+    if (!missions || fields.length === 0) return
+    setDrafting(origin)
+    setExportError(null)
+    setProofreadInfo(null)
+    const productId = product.id
+    try {
+      const drafts = await api.draftConopsFields(conopsDraftContext(product, missions, fields))
+      const base = latest.current
+      if (!mounted.current || base.id !== productId) return
+      const { conops: next, applied } = applyDrafts(base.conops, fields, drafts)
+      if (applied.length > 0) onChange({ ...base, conops: next })
+      setProofreadInfo(
+        applied.length === 0
+          ? 'L’IA n’a rien proposé : le document ne lui en dit pas assez sur ces champs.'
+          : `${applied.length === 1 ? 'Un champ proposé' : `${applied.length} champs proposés`} par l’IA, marqué${applied.length > 1 ? 's' : ''} ✨ : à relire, puis « Valider » ou modifier.${
+              applied.length < fields.length ? ` ${fields.length - applied.length} laissé${fields.length - applied.length > 1 ? 's' : ''} vide${fields.length - applied.length > 1 ? 's' : ''} faute d’éléments.` : ''
+            }`,
+      )
+    } catch (e) {
+      if (mounted.current) setExportError(String(e))
+    } finally {
+      if (mounted.current) setDrafting(null)
+    }
+  }
   // Lot D : charte de l'export Word, et PDF par l'impression du navigateur
   // — le document entier en aperçu, puis la vue d'avant revient.
   const [charterOpen, setCharterOpen] = useState(false)
@@ -191,7 +222,8 @@ export function ConopsPanel({
   const checks = useMemo(() => (doc && missions ? conopsChecklist(product, missions, doc) : []), [product, missions, doc])
   const conops = product.conops
 
-  const update = (patch: Partial<ProductConops>) => onChange({ ...product, conops: { ...conops, ...patch } })
+  // Lot G1 : une saisie fait sienne une proposition de l'IA.
+  const update = (patch: Partial<ProductConops>) => onChange({ ...product, conops: withEdit(conops, patch) })
   const updateDecision = (id: string, patch: Partial<ConopsDecision>) =>
     update({ decisions: conops.decisions.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
 
@@ -199,6 +231,12 @@ export function ConopsPanel({
   if (!doc) return <p className="placeholder">Chargement des missions liées…</p>
 
   const done = checks.filter((c) => c.ok).length
+  // Mode Express (audit « simplifier ») : avancement par niveau.
+  const byLevel = (['essential', 'recommended', 'advanced'] as const).map((level) => {
+    const of = checks.filter((c) => (c.level ?? 'essential') === level)
+    return { level, done: of.filter((c) => c.ok).length, total: of.length }
+  })
+  const improvements = checks.filter((c) => !c.ok && c.level === 'recommended').length
   const readiness = conopsReadiness(checks)
 
   function renderBlock(b: ConopsBlock, key: string) {
@@ -279,6 +317,7 @@ export function ConopsPanel({
             <div key={key} className="conops-field conops-readonly">
               <span>{b.label}</span>
               {conops[b.field]?.trim() ? <p>{conops[b.field]}</p> : <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>}
+              <AiPendingBadge product={product} field={b.field} onChange={onChange} readOnly={readOnly} />
               {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
             </div>
           )
@@ -291,6 +330,7 @@ export function ConopsPanel({
               ) : (
                 <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>
               )}
+              <AiPendingBadge product={product} field={b.field} onChange={onChange} readOnly={readOnly} />
               {!readOnly && (
                 <button type="button" className="conops-edit-link" onClick={() => setView({ mode: 'complete' })}>
                   Compléter — mode « À compléter »
@@ -311,6 +351,7 @@ export function ConopsPanel({
                 onChange={(e) => update({ [b.field]: e.target.value })}
               />
             )}
+            <AiPendingBadge product={product} field={b.field} onChange={onChange} readOnly={readOnly} />
           </label>
         )
       case 'listField':
@@ -327,6 +368,7 @@ export function ConopsPanel({
               ) : (
                 <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>
               )}
+              <AiPendingBadge product={product} field={b.field} onChange={onChange} readOnly={readOnly} />
               {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
             </div>
           )
@@ -345,6 +387,7 @@ export function ConopsPanel({
               ) : (
                 <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>
               )}
+              <AiPendingBadge product={product} field={b.field} onChange={onChange} readOnly={readOnly} />
               {!readOnly && (
                 <button type="button" className="conops-edit-link" onClick={() => setView({ mode: 'complete' })}>
                   Compléter — mode « À compléter »
@@ -356,6 +399,7 @@ export function ConopsPanel({
           <div key={key} className="conops-field">
             <span>{b.label}</span>
             <LinesTextarea value={conops[b.field] ?? []} onChange={(next) => update({ [b.field]: next })} placeholder={b.placeholder} aria-label={b.label} />
+            <AiPendingBadge product={product} field={b.field} onChange={onChange} readOnly={readOnly} />
           </div>
         )
       case 'review':
@@ -486,6 +530,17 @@ export function ConopsPanel({
           >
             Imprimer / PDF
           </button>
+          {!readOnly && missions && doc && (
+            <button
+              type="button"
+              className="ai-action"
+              title="L’IA rédige un premier jet de chaque champ encore vide, à partir de ce que le document établit déjà ; chaque proposition reste marquée ✨ jusqu’à sa relecture"
+              disabled={drafting !== null || missingFields(doc, conops).length === 0}
+              onClick={() => void draft(missingFields(doc, conops), 'all')}
+            >
+              {drafting === 'all' ? 'Rédaction en cours…' : `✨ Combler les manques (${missingFields(doc, conops).length})`}
+            </button>
+          )}
           {!readOnly && missions && (
             <button
               type="button"
@@ -518,7 +573,8 @@ export function ConopsPanel({
 
       {readiness.ready ? (
         <p className="conops-ready" role="status">
-          ✓ Prêt à valider : toutes les bonnes pratiques sont tenues. Faites-le valider par l’exploitant (annexe C), puis figez la version.
+          ✓ Prêt à valider : les bonnes pratiques essentielles sont tenues. Faites-le valider par l’exploitant (annexe C), puis figez la version.
+          {improvements > 0 && ` ${improvements === 1 ? 'Une amélioration recommandée reste' : `${improvements} améliorations recommandées restent`} possible${improvements > 1 ? 's' : ''} (liste ci-dessous).`}
         </p>
       ) : (
         <div className="conops-not-ready" role="status">
@@ -544,9 +600,11 @@ export function ConopsPanel({
       <details className="conops-checklist" aria-label="Liste de vérification du CONOPS">
         <summary>
           <h4>
-            Bonnes pratiques : {done}/{checks.length}
+            Bonnes pratiques — {byLevel.map((l, i) => `${i > 0 ? ' · ' : ''}${CHECK_LEVEL_LABEL[l.level]} : ${l.done}/${l.total}`).join('')}
           </h4>
-          <span className="conops-hint">par étape du parcours — cliquer pour le détail</span>
+          <span className="conops-hint">
+            {done}/{checks.length} au total, par étape du parcours — « prêt à valider » ne demande que l’essentiel ; cliquer pour le détail
+          </span>
         </summary>
         <div className="checklist-groups">
           {JOURNEY_STEPS.map((st) => {
@@ -563,9 +621,20 @@ export function ConopsPanel({
                 <ul>
                   {items.map((c) => (
                     <li key={c.id} className={c.ok ? 'ok' : c.after ? 'todo after' : 'todo'}>
-                      <span aria-hidden="true">{c.ok ? '✓' : '○'}</span> {c.label}
+                      <span aria-hidden="true">{c.ok ? '✓' : '○'}</span> {c.label}{' '}
+                      <small className={`check-level check-level-${c.level ?? 'essential'}`}>{CHECK_LEVEL_LABEL[c.level ?? 'essential']}</small>
                       {!c.ok && (
                         <span className="conops-hint"> — {c.after === 'target' ? 'à faire après la Cible (étape 2, Cartographier)' : c.hint}</span>
+                      )}
+                      {!c.ok && !readOnly && missions && doc && fieldsToRepair(c.id, doc, conops).length > 0 && (
+                        <button
+                          type="button"
+                          className="conops-edit-link checklist-repair"
+                          disabled={drafting !== null}
+                          onClick={() => void draft(fieldsToRepair(c.id, doc, conops), c.id)}
+                        >
+                          {drafting === c.id ? 'Rédaction…' : '✨ Réparer (IA)'}
+                        </button>
                       )}
                     </li>
                   ))}
@@ -596,12 +665,18 @@ export function ConopsPanel({
               {doc.sections.map((s) => {
                 const todo = sectionTodo(s)
                 const pending = openComments(conops.comments, s.id).length
+                const ai = sectionPending(conops, s.blocks)
                 return (
                   <li key={s.id}>
                     <button type="button" data-toc={s.id} className={view.section === s.id ? 'active' : ''} onClick={() => setView({ section: s.id })}>
                       <span className="toc-title">
                         {s.number}. {s.title}
                       </span>
+                      {ai > 0 && (
+                        <span className="toc-ai" title={`${ai} proposition${ai > 1 ? 's' : ''} de l’IA à relire`}>
+                          ✨{ai}
+                        </span>
+                      )}
                       {pending > 0 && (
                         <span className="toc-comments" title={`${pending} commentaire(s) en suspens`}>
                           💬{pending}

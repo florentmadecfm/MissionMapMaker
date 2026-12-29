@@ -22,7 +22,7 @@ const MIN_NATIVE_CHARS = 5
 // pages sans aucun texte natif, où le coût est déjà accepté.
 const OCR_RENDER_SCALE = 3
 
-export type PdfExtractionMode = 'texte' | 'ocr' | 'schema'
+type PdfExtractionMode = 'texte' | 'ocr' | 'schema'
 
 export interface PdfExtractionProgress {
   page: number

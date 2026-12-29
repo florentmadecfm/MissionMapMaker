@@ -9,7 +9,7 @@ import type { Product, Project } from '../../api/types'
 // pendant la toute première visite (avant qu'aucune vraie mission
 // n'existe). ProjectShell.tsx installe ce projet le temps de la visite et
 // restaure l'état précédent à la fermeture.
-export const TOUR_DEMO_PROJECT_ID = '__tour_demo__'
+const TOUR_DEMO_PROJECT_ID = '__tour_demo__'
 
 const SPEC_ID = 'tour-spec-1'
 
@@ -19,7 +19,7 @@ const SPEC_ID = 'tour-spec-1'
 // `[TOUR_DEMO_PRODUCT]`). Arbre de KPI à 2 niveaux (un KPI parent + un
 // sous-KPI) pour que l'étape "Produits" de la visite ait un vrai exemple
 // de hiérarchie à montrer, pas une liste plate.
-export const TOUR_DEMO_PRODUCT_ID = '__tour_demo_product__'
+const TOUR_DEMO_PRODUCT_ID = '__tour_demo_product__'
 
 const TOUR_KPI_ROOT_ID = 'tour-kpi-temps-service'
 const TOUR_KPI_CHILD_ID = 'tour-kpi-attente-accueil'

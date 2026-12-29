@@ -122,6 +122,16 @@ type Product struct {
 
 // ProductConops : contexte saisi du CONOPS du produit (textes libres,
 // listes, journal des décisions, validation par l'exploitant).
+// ConopsSource : un document dont le CONOPS est tiré (brief, compte rendu
+// d'entretien), tel qu'il a été lu.
+type ConopsSource struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Title   string `json:"title,omitempty"`
+	Text    string `json:"text"`
+	AddedAt string `json:"addedAt,omitempty"`
+}
+
 type ProductConops struct {
 	Problem     string `json:"problem,omitempty"`
 	Exclusions  string `json:"exclusions,omitempty"`
@@ -136,7 +146,16 @@ type ProductConops struct {
 	// compétences, horaires, procédures) et pendant la transition (double
 	// fonctionnement, reprise de données, formation).
 	OrganizationalImpacts string `json:"organizationalImpacts,omitempty"`
-	TransitionImpacts     string `json:"transitionImpacts,omitempty"`
+	// Lot G1 : propositions de l'IA pas encore relues (« field:problem »,
+	// « target:<mission> »…) — retirées dès que l'utilisateur les modifie
+	// ou les valide ; « prêt à valider » exige une liste vide.
+	AIPending []string `json:"aiPending,omitempty"`
+	// Lot H4 : les briefs et comptes rendus d'entretien dont le CONOPS est
+	// tiré, conservés comme sources ; et, pour chaque proposition tirée
+	// d'un brief, le passage qui la fonde, recopié mot pour mot.
+	Sources           []ConopsSource    `json:"sources,omitempty"`
+	AIEvidence        map[string]string `json:"aiEvidence,omitempty"`
+	TransitionImpacts string            `json:"transitionImpacts,omitempty"`
 	// Assumptions : anciennes hypothèses en texte libre, reprises par le
 	// frontend dans Hypotheses (conservé pour les données existantes).
 	Assumptions []string `json:"assumptions"`

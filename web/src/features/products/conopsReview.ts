@@ -7,7 +7,7 @@ import type { ConopsComment, ConopsReview, ConopsReviewer, ProductConops, Review
 // clavier sous son nom : le circuit trace qui a dit quoi, il ne
 // l'authentifie pas (ce sera le rôle des comptes, lot E2).
 
-export const REVIEW_ROLES: ReviewRole[] = ['exploitant', 'moa', 'moe']
+const REVIEW_ROLES: ReviewRole[] = ['exploitant', 'moa', 'moe']
 export const ROLE_LABEL: Record<ReviewRole, string> = {
   exploitant: 'Exploitant',
   moa: 'Maîtrise d’ouvrage (MOA)',
@@ -29,7 +29,7 @@ export function reviewOf(conops: Pick<ProductConops, 'review'>): ConopsReview {
 
 // Relecteurs nommés (seuls ceux-là sont attendus) ; l'exploitant l'est
 // toujours — c'est lui qui valide.
-export const namedReviewers = (review: ConopsReview): ConopsReviewer[] => review.reviewers.filter((r) => r.name?.trim())
+const namedReviewers = (review: ConopsReview): ConopsReviewer[] => review.reviewers.filter((r) => r.name?.trim())
 
 export function canSubmit(review: ConopsReview): boolean {
   return review.status !== 'in_review' && Boolean(review.reviewers.find((r) => r.role === 'exploitant')?.name?.trim())

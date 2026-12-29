@@ -8,7 +8,7 @@ import { effectiveDecision, stepActionText, stepActorName } from '../products/co
 // seulement quoi surligner. Pur et sans React, partagé par le diagramme
 // interactif et le rendu en lecture seule (export PNG/Word).
 
-export interface ScenarioStepOnMap {
+interface ScenarioStepOnMap {
   // Numéro d'étape, à partir de 1.
   number: number
   activityId?: string
@@ -77,7 +77,7 @@ export function computeScenarioOverlay(
 
 // État d'une carte sous scénario : étape courante de la lecture, parcourue
 // par le scénario, ou hors scénario (estompée).
-export type ScenarioCardState = 'current' | 'in' | 'out'
+type ScenarioCardState = 'current' | 'in' | 'out'
 
 export interface ScenarioCardData {
   steps: number[]

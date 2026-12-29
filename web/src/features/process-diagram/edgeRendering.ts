@@ -151,7 +151,7 @@ export function toFlowEdge(
 // Enchaînement de deux étapes d'un scénario sans échange dessiné entre
 // leurs activités : tracé en pointillé orangé, libellé « étape n → n+1 »,
 // pour montrer ce que la carte ne dit pas encore (scenarioOverlay.ts).
-export const SCENARIO_LINK_COLOR = '#d97706'
+const SCENARIO_LINK_COLOR = '#d97706'
 
 export function scenarioLinkEdge(link: { id: string; source: string; target: string; fromStep: number }): Edge {
   return {

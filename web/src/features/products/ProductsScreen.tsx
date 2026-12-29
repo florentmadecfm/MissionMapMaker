@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Maximize2, Menu } from 'lucide-react'
 import { api, ConflictError, normalizeProduct } from '../../api/client'
-import type { Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
+import type { ConopsSource, Product, ProductKpi, Project, ProjectSummary } from '../../api/types'
 import { rebaseOnGeneration, useSpecGeneration } from './specGeneration'
 import { buildKpiTree, excludeSelfAndDescendants } from './kpiTree'
 import { KpiMissionImpact } from './KpiMissionImpact'
@@ -14,6 +14,9 @@ import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
 import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
+import type { QueueItem } from './aiQueue'
+
+const JOURNEY_MODE_KEY = 'mmm-journey-mode'
 import { CartographierStep, itemsOf, JourneyNav, StepFooter, StepIntro, type CartoMode, type MissionsAdmin, type MissionWorkspace } from './ProductJourney'
 import type { SpecVVItemKind } from './traceability'
 import { EprouverStep } from './EprouverStep'
@@ -22,6 +25,16 @@ import { CadragePanel } from './CadragePanel'
 import { clearVersionFromProject, versionUsage } from './productVersions'
 import { loadMissions } from './versionMissions'
 import { useLinkedMissions } from './useLinkedMissions'
+import { acceptTarget, isTargetPending, markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
+import { runAutopilot, type AutopilotStage, type StageResult } from './conopsAutopilot'
+import { applyBrief, mapBriefMissions, mapsStageResult, missionMapText, unplacedComments, withMappedMissions, type BriefMission } from './conopsBrief'
+import { aiErrorMessage } from './aiErrors'
+import { roleOf, setRole, withoutRole, withRoles } from './conopsEssentials'
+import { acceptProposals } from './aiQueue'
+import { nb } from './conopsShared'
+import { generateAndMerge } from '../nl-input/generateUpdate'
+import { AiAssistantBar } from './AiAssistantBar'
+import { ExpressJourney } from './ExpressJourney'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 
 const ALERT_STEPS: JourneyStep[] = ['cadrer', 'eprouver', 'rediger']
@@ -125,6 +138,27 @@ export function ProductsScreen({
   // depuis l'onglet Spécifications d'une mission, ProductSpecVVPanel.tsx)
   // — 'strategie' par défaut, le cas d'usage le plus courant.
   const [productTab, setProductTab] = useState<ProductTab>('cadrer')
+  // Mode Express (audit « simplifier ») par défaut : Décrire → Vérifier →
+  // Exporter ; le parcours en 6 étapes est le mode Expert (choix gardé dans
+  // le navigateur). Aller voir une étape depuis l'Express l'ouvre pour la
+  // session, avec un retour à l'Express.
+  const [journeyMode, setJourneyModeState] = useState<'express' | 'expert'>(() => {
+    try {
+      return localStorage.getItem(JOURNEY_MODE_KEY) === 'expert' ? 'expert' : 'express'
+    } catch {
+      return 'express'
+    }
+  })
+  const [expertVisit, setExpertVisit] = useState(false)
+  const setJourneyMode = (mode: 'express' | 'expert') => {
+    setJourneyModeState(mode)
+    setExpertVisit(false)
+    try {
+      localStorage.setItem(JOURNEY_MODE_KEY, mode)
+    } catch {
+      // Stockage indisponible : le choix vaut pour cette page.
+    }
+  }
   // Sous-onglets de l'étape Cadrer : le cadrage du CONOPS (problème,
   // périmètre, hypothèses, risques) et la stratégie produit (vision,
   // différenciateurs, piliers, versions, KPI). La visite guidée montre le
@@ -235,6 +269,11 @@ export function ProductsScreen({
     if (initialTab) setProductTab(initialTab)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTab])
+  // Lien vers un scénario précis (depuis une mission) : l'étape s'ouvre
+  // en mode Expert pour la session.
+  useEffect(() => {
+    if (initialConopsScenarioId) setExpertVisit(true)
+  }, [initialConopsScenarioId])
 
   // Cartographier : la mission éditée (celle choisie, sinon la première du
   // produit) est chargée dans l'espace de travail du shell à l'ouverture
@@ -473,10 +512,9 @@ export function ProductsScreen({
   // document CONOPS assemblé et état d'avancement des étapes du parcours.
   const missionList = linkedStore.list
   const conopsDoc = useMemo(() => (draft && missionList ? buildConops(draft, missionList) : null), [draft, missionList])
-  const stepStatus = useMemo(
-    () => (draft && missionList && conopsDoc ? journeyStatus(conopsChecklist(draft, missionList, conopsDoc)) : null),
-    [draft, missionList, conopsDoc],
-  )
+  const conopsChecks = useMemo(() => (draft && missionList && conopsDoc ? conopsChecklist(draft, missionList, conopsDoc) : []), [draft, missionList, conopsDoc])
+  const stepStatus = useMemo(() => (draft && missionList && conopsDoc ? journeyStatus(conopsChecks) : null), [draft, missionList, conopsDoc, conopsChecks])
+  const express = journeyMode === 'express' && !expertVisit && demoMissionProjects === undefined
 
   // Marque le brouillon "sale" avant de l'appliquer — à utiliser pour
   // toute modification déclenchée par l'utilisateur (ajout/retrait de
@@ -487,6 +525,183 @@ export function ProductsScreen({
   function setDraftDirty(next: Product) {
     dirtyRef.current = true
     setDraft(next)
+  }
+
+  // Lot G2 : la Cible d'une mission proposée par l'IA — enregistrée sur la
+  // mission, marquée « à relire » sur le produit (avec les versions qu'elle
+  // introduit) jusqu'à ce qu'on la valide. Une mission qui a déjà sa Cible
+  // n'est jamais écrasée.
+  const [targetSummaries, setTargetSummaries] = useState<Record<string, string>>({})
+  async function proposeTarget(missionId: string) {
+    const base = draftRef.current
+    const mission = missionList?.find((m) => m.id === missionId)
+    if (!base || !mission) return
+    if (mission.target) throw new Error(`« ${mission.name} » a déjà sa Cible.`)
+    const proposal = await api.proposeTarget(targetProposalContext(base, mission))
+    const { target, newVersions } = targetFromProposal(base, mission, proposal)
+    if (target.activities.length === 0) throw new Error('L’IA n’a proposé aucune activité : complétez l’état Actuel de la mission, puis réessayez.')
+    await writeMission(missionId, (p) => (p.target ? p : { ...p, target }))
+    const latest = draftRef.current ?? base
+    setDraftDirty({
+      ...latest,
+      versions: [...latest.versions, ...newVersions.filter((v) => !latest.versions.some((x) => x.id === v.id))],
+      conops: markTargetPending(latest.conops, missionId),
+    })
+    if (proposal.summary?.trim()) setTargetSummaries((prev) => ({ ...prev, [missionId]: proposal.summary!.trim() }))
+  }
+
+  // Lot G4 : « Tout préparer par l'IA » — Cible, scénarios, revue, champs,
+  // relecture, enchaînés en tâche de fond sur le produit le plus récent.
+  // Changer de produit arrête d'appliquer les résultats.
+  const [autopilot, setAutopilot] = useState<{ running: boolean; results: StageResult[] } | null>(null)
+  function autopilotIo(productId: string, missions: Project[], before: StageResult[] = []) {
+    return {
+      api,
+      getProduct: () => {
+        const p = draftRef.current
+        if (!p || p.id !== productId) throw new Error('Produit changé : préparation interrompue.')
+        return p
+      },
+      setProduct: (p: Product) => {
+        if (draftRef.current?.id !== productId) return
+        draftRef.current = p
+        setDraftDirty(p)
+      },
+      missions,
+      saveTarget: (missionId: string, target: NonNullable<Project['target']>) => writeMission(missionId, (p) => (p.target ? p : { ...p, target })),
+      saveRoles: async (roles: { key: string; text: string }[]) => {
+        for (const m of missions) if (withRoles(m, roles) !== m) await writeMission(m.id, (p) => withRoles(p, roles))
+      },
+      onProgress: (results: StageResult[]) => setAutopilot({ running: true, results: [...before, ...results] }),
+    }
+  }
+
+  async function prepareAll() {
+    const base = draftRef.current
+    if (!base || !missionList || autopilot?.running) return
+    setAutopilot({ running: true, results: [] })
+    try {
+      await runAutopilot(autopilotIo(base.id, missionList))
+    } finally {
+      setAutopilot((a) => (a ? { ...a, running: false } : a))
+    }
+  }
+
+  // Lot G3 : « Partir d'un brief » — l'IA en tire le cadrage et les
+  // missions ; chaque mission est cartographiée (état Actuel, irritants),
+  // puis la préparation par l'IA (G4) enchaîne le reste.
+  // Lot H1 : une panne ne casse plus rien (la mission n'est créée qu'une
+  // fois sa carte dessinée, une mission existante est complétée), et chaque
+  // étape en échec se réessaie seule.
+  const lastBriefRef = useRef('')
+  const lastBriefKindRef = useRef<ConopsSource['kind']>('brief')
+  const failedMapsRef = useRef<BriefMission[]>([])
+  async function startFromBrief(text: string, kind: ConopsSource['kind'] = 'brief') {
+    const base = draftRef.current
+    if (!base || !missionList || autopilot?.running) return
+    const productId = base.id
+    lastBriefRef.current = text
+    lastBriefKindRef.current = kind
+    const done: StageResult[] = []
+    const show = (r: StageResult) => setAutopilot({ running: true, results: [...done, r] })
+    setAutopilot({ running: true, results: [] })
+    try {
+      show({ stage: 'brief', status: 'running', detail: '' })
+      let brief
+      try {
+        brief = await api.readBrief({ productName: base.name, brief: text, existingMissions: missionList.map((m) => m.name) })
+      } catch (e) {
+        done.push({ stage: 'brief', status: 'error', detail: aiErrorMessage(e) })
+        setAutopilot({ running: true, results: [...done] })
+        return
+      }
+      const latest = draftRef.current
+      if (!latest || latest.id !== productId) return
+      const applied = applyBrief(latest, brief, { kind, text })
+      draftRef.current = applied
+      setDraftDirty(applied)
+      done.push({ stage: 'brief', status: 'done', detail: `${nb(brief.missions.length, 'mission décrite', 'missions décrites')}, ${nb(brief.hypotheses.length, 'hypothèse')}` })
+      await mapThenPrepare(productId, brief.missions, missionList, done, text)
+    } finally {
+      setAutopilot((a) => (a ? { ...a, running: false } : a))
+    }
+  }
+
+  // Cartes des missions du brief, puis le reste de la préparation.
+  async function mapThenPrepare(productId: string, briefMissions: BriefMission[], missions: Project[], done: StageResult[], briefText: string) {
+    setAutopilot({ running: true, results: [...done, { stage: 'maps', status: 'running', detail: '' }] })
+    const r = await mapBriefMissions(
+      {
+        generateMap: async (mission, text) => (await generateAndMerge(mission, missionMapText(mission.name, text, briefText))).project,
+        createProject: (name) => api.createProject(name),
+        saveProject: (p) => api.saveProject(p),
+        errorMessage: aiErrorMessage,
+        onProgress: (finished, total) => {
+          if (total > 1) setAutopilot({ running: true, results: [...done, { stage: 'maps', status: 'running', detail: `${finished}/${total}` }] })
+        },
+      },
+      briefMissions,
+      missions,
+      productId,
+    )
+    failedMapsRef.current = r.failed.map((f) => f.mission)
+    done.push(mapsStageResult(r))
+    // Lot H4 : un irritant que la carte ne reconnaît pas devient un commentaire.
+    const holder = draftRef.current
+    if (r.unplaced.length > 0 && holder && holder.id === productId) {
+      const next = { ...holder, conops: { ...holder.conops, comments: [...(holder.conops.comments ?? []), ...unplacedComments(r.unplaced)] } }
+      draftRef.current = next
+      setDraftDirty(next)
+    }
+    if (r.created.length > 0 || r.enriched.length > 0) onMissionsChanged()
+    setAutopilot({ running: true, results: [...done] })
+    await runAutopilot(autopilotIo(productId, withMappedMissions(missions, r), done))
+  }
+
+  // « Réessayer » sur une étape en échec : elle seule, sauf les cartes, qui
+  // relancent ensuite la suite pour les missions rattrapées.
+  async function retryStage(stage: AutopilotStage) {
+    const base = draftRef.current
+    if (!base || !missionList || autopilot?.running) return
+    if (stage === 'brief') return startFromBrief(lastBriefRef.current, lastBriefKindRef.current)
+    const before = (autopilot?.results ?? []).filter((r) => r.stage !== stage && (stage !== 'maps' || r.stage === 'brief'))
+    setAutopilot({ running: true, results: before })
+    try {
+      if (stage === 'maps') await mapThenPrepare(base.id, failedMapsRef.current, missionList, [...before], lastBriefRef.current)
+      else await runAutopilot({ ...autopilotIo(base.id, missionList, before), only: [stage] })
+    } finally {
+      setAutopilot((a) => (a ? { ...a, running: false } : a))
+    }
+  }
+
+  // Mode Express : ouvre une étape du parcours (mode Expert, pour la
+  // session), sur l'élément visé s'il y en a un.
+  function goExpert(step: JourneyStep, item?: QueueItem) {
+    if (item?.kind === 'scenario') setLocalScenarioFocus(item.ref)
+    if (item?.kind === 'target') setCartoMissionId(item.ref)
+    setExpertVisit(true)
+    setProductTab(step)
+  }
+
+  // Lot H3 : le rôle d'un acteur s'écrit sur toutes ses missions ; l'écrire
+  // ou le corriger le fait sien (plus « à relire »).
+  async function writeRole(key: string, text: string) {
+    for (const m of missionList ?? []) if (setRole(m, key, text) !== m) await writeMission(m.id, (p) => setRole(p, key, text))
+    const latest = draftRef.current
+    if (latest) setDraftDirty({ ...latest, conops: acceptProposals(latest.conops, [key]) })
+  }
+  async function rejectRole(key: string) {
+    const latest = draftRef.current
+    const text = latest && missionList ? (roleOf(latest, missionList, key)?.role ?? '') : ''
+    for (const m of missionList ?? []) if (withoutRole(m, key, text) !== m) await writeMission(m.id, (p) => withoutRole(p, key, text))
+    const now = draftRef.current
+    if (now) setDraftDirty({ ...now, conops: acceptProposals(now.conops, [key]) })
+  }
+
+  async function rejectTarget(missionId: string) {
+    await writeMission(missionId, (p) => ({ ...p, target: undefined }))
+    const latest = draftRef.current
+    if (latest) setDraftDirty({ ...latest, conops: acceptTarget(latest.conops, missionId) })
   }
 
   async function handleDelete(id: string, name: string) {
@@ -817,6 +1032,52 @@ export function ProductsScreen({
         <>
           {draft.name.trim() === '' && <p className="error">Le nom du produit ne peut pas être vide.</p>}
 
+          {/* Mode Express (audit « simplifier ») ; la visite guidée montre
+              toujours le parcours en 6 étapes. */}
+          {express ? (
+            <ExpressJourney
+              key={draft.id}
+              product={draft}
+              missions={missionList}
+              onChange={setDraftDirty}
+              readOnly={demoMissionProjects !== undefined}
+              checks={conopsChecks}
+              autopilot={autopilot}
+              onPrepareAll={() => void prepareAll()}
+              onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
+              onRetryStage={(stage) => void retryStage(stage)}
+              onRejectTarget={rejectTarget}
+              onSetRole={writeRole}
+              onRejectRole={rejectRole}
+              onGoExpert={goExpert}
+              onSwitchToExpert={() => setJourneyMode('expert')}
+              exporter={
+                <ConopsPanel
+                  product={draft}
+                  onChange={setDraftDirty}
+                  missions={missionList}
+                  missionsError={missionsError}
+                  refreshing={linkedStore.loading && missionList !== null}
+                  onGoToStep={(step) => goExpert(step)}
+                  readOnly={demoMissionProjects !== undefined}
+                />
+              }
+            />
+          ) : (
+            <>
+          {demoMissionProjects === undefined && (
+            <div className="express-return">
+              {journeyMode === 'express' ? (
+                <button type="button" className="conops-edit-link" onClick={() => setExpertVisit(false)}>
+                  ← Retour au mode express
+                </button>
+              ) : (
+                <button type="button" className="conops-edit-link" onClick={() => setJourneyMode('express')} title="Décrire → Vérifier → Exporter : l’IA prépare, vous vérifiez">
+                  Mode express (3 écrans)
+                </button>
+              )}
+            </div>
+          )}
           <JourneyNav
             current={productTab}
             onSelect={setProductTab}
@@ -847,6 +1108,24 @@ export function ProductsScreen({
             alerts={fallen ? { cadrer: fallen } : undefined}
           />
           <StepIntro step={productTab} />
+          <AiAssistantBar
+            product={draft}
+            missions={missionList}
+            onChange={setDraftDirty}
+            readOnly={demoMissionProjects !== undefined}
+            autopilot={autopilot}
+            onPrepareAll={() => void prepareAll()}
+            onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
+            onRetryStage={(stage) => void retryStage(stage)}
+            onRejectTarget={rejectTarget}
+            onSaveRole={writeRole}
+            onRejectRole={rejectRole}
+            onGoTo={(item) => {
+              if ('kind' in item && item.kind === 'scenario') setLocalScenarioFocus(item.ref)
+              if ('kind' in item && item.kind === 'target') setCartoMissionId(item.ref)
+              setProductTab(item.step)
+            }}
+          />
           {/* Hypothèse tombée : en entier là où elle se traite (Cadrer),
               s'éprouve (Éprouver) et se lit (Rédiger) ; ailleurs, une
               pastille rouge sur le nœud 1 du parcours suffit. */}
@@ -861,6 +1140,25 @@ export function ProductsScreen({
             </p>
           )}
           {missionsError && <p className="error">Missions liées illisibles : {missionsError}</p>}
+          {/* Lot G2 : Cible proposée par l'IA, à relire puis valider. */}
+          {productTab === 'cartographier' && (missionList ?? [])
+            .filter((m) => m.target && isTargetPending(draft.conops, m.id))
+            .map((m) => (
+              <div key={m.id} className="ai-target-banner" role="status" data-ai-target={m.id}>
+                <p>
+                  ✨ <strong>La Cible de « {m.name} » a été proposée par l’IA</strong> — relisez-la sur la carte (étape 2, Cartographier : état actuel / avec le
+                  produit), modifiez ce qui ne convient pas, puis validez-la.
+                </p>
+                {targetSummaries[m.id] && <p className="conops-hint">{targetSummaries[m.id]}</p>}
+                <div className="ai-target-actions">
+                  {demoMissionProjects === undefined && (
+                    <button type="button" className="btn-primary" onClick={() => setDraftDirty({ ...draft, conops: acceptTarget(draft.conops, m.id) })}>
+                      Valider la Cible
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
 
           {productTab === 'cartographier' && (
             <CartographierStep
@@ -890,6 +1188,7 @@ export function ProductsScreen({
               }
               admin={missionsAdmin}
               onCreateMission={demoMissionProjects ? undefined : handleCreateMission}
+              proposeTarget={demoMissionProjects ? undefined : proposeTarget}
             />
           )}
 
@@ -904,6 +1203,7 @@ export function ProductsScreen({
                   focusScenarioId={localScenarioFocus ?? initialConopsScenarioId}
                   onGoToCartographier={() => setProductTab('cartographier')}
                   createTarget={missionWorkspace?.createTarget}
+                  proposeTarget={demoMissionProjects ? undefined : proposeTarget}
                 />
               ) : (
                 <p className="placeholder">Chargement des missions liées…</p>
@@ -922,6 +1222,7 @@ export function ProductsScreen({
                 setProductTab('scenariser')
               }}
               createTarget={missionWorkspace?.createTarget}
+              proposeTarget={demoMissionProjects ? undefined : proposeTarget}
               onGoToStep={setProductTab}
             />
           )}
@@ -1209,6 +1510,8 @@ export function ProductsScreen({
           )}
 
           <StepFooter step={productTab} onSelect={setProductTab} />
+            </>
+          )}
 
           {/* Pas de bouton "Enregistrer" (demande utilisateur) : toute
               modification d'un champ est enregistrée automatiquement après

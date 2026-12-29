@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "eval": "vitest run --config eval/vitest.config.ts"
   },
   "dependencies": {
     "@xyflow/react": "^12.11.6",

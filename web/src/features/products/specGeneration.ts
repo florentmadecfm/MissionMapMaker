@@ -34,7 +34,7 @@ export type SpecJob =
   // Tests des spécifications / User Stories sans test.
   | { kind: 'tests'; productId: string; specIds: string[]; storyIds: string[] }
 
-export type SpecLinks = Map<string, Map<string, string[]>>
+type SpecLinks = Map<string, Map<string, string[]>>
 
 export interface SpecJobDeps {
   getProduct: (id: string) => Promise<Product>

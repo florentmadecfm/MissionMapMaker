@@ -25,7 +25,7 @@ export const bare = (s: string) => s.trim().replace(/[.;]+$/, '')
 // Lot F (audit : « et Position de l'appelant », « , Attente de 25 s ») :
 // un texte saisi repris au milieu d'une phrase perd sa majuscule initiale
 // — sauf un sigle ou un mot tout en capitales (SAMU, AML, V1).
-export function lowerFirst(s: string): string {
+function lowerFirst(s: string): string {
   const t = s.trim()
   const first = t.split(/\s/)[0] ?? ''
   if (first.length > 1 && first === first.toLocaleUpperCase('fr')) return t
@@ -46,3 +46,8 @@ export const deName = (name: string) => (/^[aeiouyàâäéèêëîïôöûüœæ
 
 // Champ saisi non vide.
 export const filled = (s: string | undefined) => Boolean(s?.trim())
+
+// Lot H3 : clés « à relire » des mesures d'efficacité et des rôles
+// d'acteurs proposés par l'IA (rôle : par nom d'acteur, sans casse).
+export const AI_KPI = (id: string) => `kpi:${id}`
+export const AI_ROLE = (name: string) => `role:${name.trim().toLowerCase()}`

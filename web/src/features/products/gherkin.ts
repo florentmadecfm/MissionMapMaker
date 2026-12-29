@@ -10,7 +10,7 @@ import type { GherkinScenario, GherkinUserStory } from '../../api/types'
 // copie vers un fichier .feature, l'export Excel et le contexte envoyé au
 // LLM pour générer les tests — et relue à l'import Excel.
 
-export const EDGE_CASE_TAG = '@cas-limite'
+const EDGE_CASE_TAG = '@cas-limite'
 
 const VOWEL_START = /^[aeiouyàâäéèêëîïôöùûüœæh]/i
 
@@ -63,7 +63,7 @@ function stepLines(keyword: string, steps: string[], indent: string): string[] {
     .map((step, i) => `${indent}${i === 0 ? keyword : 'Et'} ${lowerFirst(step)}`)
 }
 
-export function formatScenarioGherkin(scenario: GherkinScenario, indent = ''): string[] {
+function formatScenarioGherkin(scenario: GherkinScenario, indent = ''): string[] {
   const lines: string[] = []
   if (scenario.edgeCase) lines.push(`${indent}${EDGE_CASE_TAG}`)
   lines.push(`${indent}Scénario: ${scenario.title.trim() || '(sans titre)'}`)

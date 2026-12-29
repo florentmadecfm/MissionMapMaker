@@ -14,6 +14,7 @@ export function TargetPrerequisite({
   missions,
   why,
   createTarget,
+  proposeTarget,
   onGoToCartographier,
 }: {
   // Missions du produit encore sans Cible.
@@ -21,18 +22,21 @@ export function TargetPrerequisite({
   // Ce que la Cible débloque ici (une phrase).
   why: string
   createTarget?: (missionId: string) => Promise<void>
+  // Lot G2 : la Cible proposée par l'IA, à relire sur la carte.
+  proposeTarget?: (missionId: string) => Promise<void>
   onGoToCartographier?: () => void
 }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   if (missions.length === 0) return null
 
-  async function create(missionId: string) {
-    if (!createTarget) return
-    setBusy(missionId)
+  async function create(missionId: string, how: 'copy' | 'ai' = 'copy') {
+    const run = how === 'ai' ? proposeTarget : createTarget
+    if (!run) return
+    setBusy(`${how}:${missionId}`)
     setError(null)
     try {
-      await createTarget(missionId)
+      await run(missionId)
     } catch (e) {
       setError(String(e))
     } finally {
@@ -45,14 +49,23 @@ export function TargetPrerequisite({
       <p>
         <strong>À faire après la Cible.</strong> {why}
       </p>
-      {createTarget && (
+      {(createTarget || proposeTarget) && (
         <ul className="target-prereq-list">
           {missions.map((m) => (
             <li key={m.id}>
-              <button type="button" disabled={busy !== null} onClick={() => void create(m.id)}>
-                {busy === m.id ? 'Création…' : `Créer la Cible de « ${m.name} »`}
-              </button>
-              <span className="conops-hint"> copie de son état Actuel, à faire évoluer ensuite</span>
+              {proposeTarget && (
+                <button type="button" className="ai-action" disabled={busy !== null || m.activities.length === 0} onClick={() => void create(m.id, 'ai')}>
+                  {busy === `ai:${m.id}` ? 'L’IA propose la Cible…' : `✨ Proposer la Cible de « ${m.name} » (IA)`}
+                </button>
+              )}
+              {createTarget && (
+                <button type="button" disabled={busy !== null} onClick={() => void create(m.id)}>
+                  {busy === `copy:${m.id}` ? 'Création…' : `Créer la Cible de « ${m.name} »`}
+                </button>
+              )}
+              <span className="conops-hint">
+                {proposeTarget ? ' l’IA part de l’Actuel, des irritants et du cadrage ; ou une copie de l’Actuel, à faire évoluer' : ' copie de son état Actuel, à faire évoluer ensuite'}
+              </span>
             </li>
           ))}
         </ul>

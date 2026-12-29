@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -13,8 +14,8 @@ import (
 // generateTimeout borne la durée totale d'un appel de génération (y compris
 // les tentatives de retry du client LLM sous-jacent), indépendamment du
 // fournisseur actif. Sans cette limite, une boucle de retry (ex. Mistral :
-// jusqu'à 4 tentatives) combinée à un timeout HTTP client de 60s par
-// tentative pourrait bloquer la requête plusieurs minutes.
+// jusqu'à 4 tentatives) combinée au timeout HTTP client par tentative
+// pourrait bloquer la requête plusieurs minutes.
 const generateTimeout = 90 * time.Second
 
 // Limites de taille des entrées envoyées au LLM : défense en profondeur pour
@@ -28,11 +29,12 @@ const (
 	maxUserStoryRefs = 300
 )
 
-// longGenerateTimeout remplace generateTimeout pour les générations de User
-// Stories et de tests : leur réponse est nettement plus volumineuse (récit
-// + plusieurs scénarios Gherkin + critères par story, tests par story en
-// plus des tests par spécification), donc plus longue à produire, même
-// découpée en petits lots par l'appelant (specPipeline.ts).
+// longGenerateTimeout remplace generateTimeout pour les générations dont la
+// réponse est volumineuse : User Stories et tests (récit + scénarios
+// Gherkin + critères), mais aussi la carte d'une mission et tout le CONOPS
+// (brief, Cible, scénarios, revue, champs, relecture — jusqu'à 16 000
+// jetons en sortie). Lot H1 de l'audit « mission CONOPS » : à 90 s, une
+// réponse longue d'un modèle lent était coupée et la préparation échouait.
 const longGenerateTimeout = 180 * time.Second
 
 // GenerateService encapsule le générateur LLM utilisé pour la génération
@@ -89,6 +91,12 @@ type GenerateService struct {
 	promptConopsReviewContext    string
 	promptConopsProofread        string
 	promptConopsProofreadContext string
+	promptConopsDraft            string
+	promptConopsDraftContext     string
+	promptConopsTarget           string
+	promptConopsTargetContext    string
+	promptConopsBrief            string
+	promptConopsBriefContext     string
 }
 
 // PromptInfo est le texte actuellement utilisé pour un skill ou un prompt
@@ -139,6 +147,12 @@ type PromptOverrides struct {
 	ConopsReviewContext    string
 	ConopsProofread        string
 	ConopsProofreadContext string
+	ConopsDraft            string
+	ConopsDraftContext     string
+	ConopsTarget           string
+	ConopsTargetContext    string
+	ConopsBrief            string
+	ConopsBriefContext     string
 }
 
 // PromptSet est l'état actuel (texte effectif + personnalisé ou non) des 4
@@ -164,6 +178,12 @@ type PromptSet struct {
 	ConopsReviewContext       PromptInfo
 	ConopsProofread           PromptInfo
 	ConopsProofreadContext    PromptInfo
+	ConopsDraft               PromptInfo
+	ConopsDraftContext        PromptInfo
+	ConopsTarget              PromptInfo
+	ConopsTargetContext       PromptInfo
+	ConopsBrief               PromptInfo
+	ConopsBriefContext        PromptInfo
 }
 
 // effectiveSystemPrompt concatène la couche "Prompt" (contexte + objectif)
@@ -265,6 +285,12 @@ func (s *GenerateService) SetPrompts(overrides PromptOverrides) {
 	s.promptConopsReviewContext = overrides.ConopsReviewContext
 	s.promptConopsProofread = overrides.ConopsProofread
 	s.promptConopsProofreadContext = overrides.ConopsProofreadContext
+	s.promptConopsDraft = overrides.ConopsDraft
+	s.promptConopsDraftContext = overrides.ConopsDraftContext
+	s.promptConopsTarget = overrides.ConopsTarget
+	s.promptConopsTargetContext = overrides.ConopsTargetContext
+	s.promptConopsBrief = overrides.ConopsBrief
+	s.promptConopsBriefContext = overrides.ConopsBriefContext
 }
 
 // Prompts renvoie l'état actuel (texte effectif + personnalisé ou non) des
@@ -293,6 +319,12 @@ func (s *GenerateService) Prompts() PromptSet {
 		ConopsReviewContext:       resolvePrompt(s.promptConopsReviewContext, llm.DefaultConopsReviewContextPrompt),
 		ConopsProofread:           resolvePrompt(s.promptConopsProofread, llm.DefaultConopsProofreadPrompt),
 		ConopsProofreadContext:    resolvePrompt(s.promptConopsProofreadContext, llm.DefaultConopsProofreadContextPrompt),
+		ConopsDraft:               resolvePrompt(s.promptConopsDraft, llm.DefaultConopsDraftPrompt),
+		ConopsDraftContext:        resolvePrompt(s.promptConopsDraftContext, llm.DefaultConopsDraftContextPrompt),
+		ConopsTarget:              resolvePrompt(s.promptConopsTarget, llm.DefaultConopsTargetPrompt),
+		ConopsTargetContext:       resolvePrompt(s.promptConopsTargetContext, llm.DefaultConopsTargetContextPrompt),
+		ConopsBrief:               resolvePrompt(s.promptConopsBrief, llm.DefaultConopsBriefPrompt),
+		ConopsBriefContext:        resolvePrompt(s.promptConopsBriefContext, llm.DefaultConopsBriefContextPrompt),
 	}
 }
 
@@ -308,7 +340,7 @@ func (s *GenerateService) Generate(ctx context.Context, text string) (*llm.Draft
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	return generator.GenerateProcess(ctx, text, effectiveSystemPrompt(prompts.ProcessContext, prompts.Process))
 }
@@ -429,7 +461,7 @@ func (s *GenerateService) GenerateVisionRefinement(ctx context.Context, productC
 // GenerateKpiSuggestions (Phase 2 du plan Produit/Vision/KPI) propose des
 // KPI à partir de la vision/des piliers déjà définis (productContext).
 func (s *GenerateService) GenerateKpiSuggestions(ctx context.Context, productContext llm.ProductVisionContext) ([]llm.DraftKpiSuggestion, error) {
-	if strings.TrimSpace(productContext.VisionStatement) == "" && len(productContext.Differentiators) == 0 && len(productContext.Pillars) == 0 {
+	if !productContext.HasContent() {
 		return nil, errEmptyProductContext
 	}
 	generator := s.currentGenerator()
@@ -460,7 +492,7 @@ func (s *GenerateService) GenerateConopsScenarios(ctx context.Context, conopsCon
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	return generator.GenerateConopsScenarios(ctx, conopsContext, effectiveSystemPrompt(prompts.ConopsScenariosContext, prompts.ConopsScenarios))
 }
@@ -476,7 +508,7 @@ func (s *GenerateService) ReviewConops(ctx context.Context, reviewContext llm.Co
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	return generator.ReviewConops(ctx, reviewContext, effectiveSystemPrompt(prompts.ConopsReviewContext, prompts.ConopsReview))
 }
@@ -500,7 +532,7 @@ func (s *GenerateService) ProofreadConops(ctx context.Context, proofreadContext 
 		return nil, llm.ErrNotConfigured
 	}
 	prompts := s.Prompts()
-	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
 	defer cancel()
 	remarks, err := generator.ProofreadConops(ctx, proofreadContext, effectiveSystemPrompt(prompts.ConopsProofreadContext, prompts.ConopsProofread))
 	if err != nil {
@@ -514,6 +546,167 @@ func (s *GenerateService) ProofreadConops(ctx context.Context, proofreadContext 
 	}
 	return kept, nil
 }
+
+// DraftConopsFields rédige le premier jet des champs demandés (lot G1).
+// Une réponse est gardée seulement pour un champ demandé, une seule fois,
+// et non vide (texte pour un champ rédigé, éléments pour une liste).
+func (s *GenerateService) DraftConopsFields(ctx context.Context, draftContext llm.ConopsDraftContext) ([]llm.DraftConopsField, error) {
+	asked := map[string]bool{}
+	for _, f := range draftContext.Fields {
+		if strings.TrimSpace(f.Key) != "" {
+			asked[f.Key] = f.List
+		}
+	}
+	if len(asked) == 0 {
+		return nil, errEmptyDraftRequest
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
+	defer cancel()
+	drafts, err := generator.DraftConopsFields(ctx, draftContext, effectiveSystemPrompt(prompts.ConopsDraftContext, prompts.ConopsDraft))
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]llm.DraftConopsField, 0, len(drafts))
+	seen := map[string]bool{}
+	for _, d := range drafts {
+		list, ok := asked[d.Key]
+		if !ok || seen[d.Key] {
+			continue
+		}
+		if list {
+			items := make([]string, 0, len(d.Items))
+			for _, it := range d.Items {
+				if strings.TrimSpace(it) != "" {
+					items = append(items, strings.TrimSpace(it))
+				}
+			}
+			if len(items) == 0 {
+				continue
+			}
+			d = llm.DraftConopsField{Key: d.Key, Items: items}
+		} else {
+			if strings.TrimSpace(d.Text) == "" {
+				continue
+			}
+			d = llm.DraftConopsField{Key: d.Key, Text: strings.TrimSpace(d.Text)}
+		}
+		seen[d.Key] = true
+		kept = append(kept, d)
+	}
+	return kept, nil
+}
+
+// ProposeTarget propose la Cible d'une mission (lot G2) : il faut au moins
+// une activité dans son Actuel. Une activité sans nom, acteur ou phase, et
+// un échange sans extrémités, sont écartés.
+func (s *GenerateService) ProposeTarget(ctx context.Context, targetContext llm.TargetProposalContext) (*llm.DraftTarget, error) {
+	if len(targetContext.Mission.Activities) == 0 {
+		return nil, errEmptyTargetContext
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
+	defer cancel()
+	draft, err := generator.ProposeTarget(ctx, targetContext, effectiveSystemPrompt(prompts.ConopsTargetContext, prompts.ConopsTarget))
+	if err != nil {
+		return nil, err
+	}
+	if draft == nil {
+		draft = &llm.DraftTarget{}
+	}
+	activities := make([]llm.DraftTargetActivity, 0, len(draft.Activities))
+	for _, a := range draft.Activities {
+		if strings.TrimSpace(a.Name) != "" && strings.TrimSpace(a.Actor) != "" && strings.TrimSpace(a.Phase) != "" {
+			activities = append(activities, a)
+		}
+	}
+	interactions := make([]llm.DraftTargetInteraction, 0, len(draft.Interactions))
+	for _, i := range draft.Interactions {
+		if strings.TrimSpace(i.From) != "" && strings.TrimSpace(i.To) != "" {
+			interactions = append(interactions, i)
+		}
+	}
+	newActors := make([]llm.TargetActor, 0, len(draft.NewActors))
+	for _, a := range draft.NewActors {
+		if strings.TrimSpace(a.Name) != "" {
+			newActors = append(newActors, a)
+		}
+	}
+	return &llm.DraftTarget{Activities: activities, Interactions: interactions, NewActors: newActors, Summary: strings.TrimSpace(draft.Summary)}, nil
+}
+
+// ReadBrief tire du brief le cadrage et les missions (lot G3). Brief vide
+// ou trop long refusé ; missions sans nom ou sans description, hypothèses
+// sans texte et irritants incomplets écartés ; champs nettoyés.
+func (s *GenerateService) ReadBrief(ctx context.Context, briefContext llm.ConopsBriefContext) (*llm.DraftBrief, error) {
+	if strings.TrimSpace(briefContext.Brief) == "" {
+		return nil, errEmptyBrief
+	}
+	if len(briefContext.Brief) > maxTextLength {
+		return nil, errTextTooLong
+	}
+	generator := s.currentGenerator()
+	if generator == nil {
+		return nil, llm.ErrNotConfigured
+	}
+	prompts := s.Prompts()
+	ctx, cancel := context.WithTimeout(ctx, longGenerateTimeout)
+	defer cancel()
+	d, err := generator.ReadBrief(ctx, briefContext, effectiveSystemPrompt(prompts.ConopsBriefContext, prompts.ConopsBrief))
+	if err != nil {
+		return nil, err
+	}
+	if d == nil {
+		d = &llm.DraftBrief{}
+	}
+	out := &llm.DraftBrief{
+		Problem:          strings.TrimSpace(d.Problem),
+		Exclusions:       strings.TrimSpace(d.Exclusions),
+		Limitations:      strings.TrimSpace(d.Limitations),
+		ChangeReasons:    strings.TrimSpace(d.ChangeReasons),
+		ChangePriorities: strings.TrimSpace(d.ChangePriorities),
+		Hypotheses:       []llm.DraftBriefHypothesis{},
+		Missions:         []llm.DraftBriefMission{},
+		Evidence:         []llm.DraftBriefEvidence{},
+	}
+	for _, e := range d.Evidence {
+		if strings.TrimSpace(e.Field) != "" && strings.TrimSpace(e.Quote) != "" {
+			out.Evidence = append(out.Evidence, llm.DraftBriefEvidence{Field: strings.TrimSpace(e.Field), Quote: strings.TrimSpace(e.Quote)})
+		}
+	}
+	for _, h := range d.Hypotheses {
+		if strings.TrimSpace(h.Text) != "" {
+			out.Hypotheses = append(out.Hypotheses, h)
+		}
+	}
+	for _, m := range d.Missions {
+		if strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.Description) == "" {
+			continue
+		}
+		pains := []llm.DraftBriefPainPoint{}
+		for _, p := range m.PainPoints {
+			if strings.TrimSpace(p.Activity) != "" && strings.TrimSpace(p.Text) != "" {
+				pains = append(pains, p)
+			}
+		}
+		out.Missions = append(out.Missions, llm.DraftBriefMission{Name: strings.TrimSpace(m.Name), Description: strings.TrimSpace(m.Description), PainPoints: pains})
+	}
+	return out, nil
+}
+
+var errEmptyBrief = &validationError{"brief vide : collez ou importez un texte (note, compte rendu, cahier des charges)"}
+
+var errEmptyTargetContext = &validationError{"mission sans activité : décrivez d'abord son état Actuel (étape 2, Cartographier)"}
+
+var errEmptyDraftRequest = &validationError{"aucun champ à rédiger"}
 
 var errEmptyProofreadContext = &validationError{"document vide : rédigez au moins une section avant de le faire relire"}
 
@@ -535,3 +728,12 @@ var errTooManyUserStories = &validationError{fmt.Sprintf("trop de User Stories �
 type validationError struct{ msg string }
 
 func (e *validationError) Error() string { return e.msg }
+
+// IsValidation dit si l'erreur vient d'une demande invalide (texte vide,
+// rien à traiter, trop long…) plutôt que du fournisseur : l'API répond
+// alors 400, pas 502 — passe « code mort et couverture » (constaté au
+// lot F3 : une demande invalide passait pour une panne du fournisseur).
+func IsValidation(err error) bool {
+	var v *validationError
+	return errors.As(err, &v)
+}

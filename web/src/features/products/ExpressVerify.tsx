@@ -1,0 +1,260 @@
+import { useState } from 'react'
+import type { ChallengeStatus, Product, ProductKpi, Project } from '../../api/types'
+import { openChallenges } from './conopsChallenges'
+import { hasFigure } from './conopsChecklist'
+import { actorRows, buildConops } from './conopsDocument'
+import { fillHole, holeSpots, type HoleSpot } from './conopsEssentials'
+import { countAiHoles } from './conopsText'
+import { openComments } from './conopsReview'
+import { ReviewCircuit } from './ReviewCircuit'
+import { acceptProposals } from './aiQueue'
+import { AI_KPI, AI_ROLE, nb } from './conopsShared'
+
+// Lot H3 de l'audit « mission CONOPS » : ce que l'IA ne peut pas trancher
+// à la place de l'équipe se règle ici, dans l'écran « Vérifier », sans
+// passer par le mode Expert — trancher les objections, chiffrer les
+// mesures d'efficacité, décrire les rôles qui manquent.
+
+const DECISIONS: { status: Exclude<ChallengeStatus, 'open'>; label: string }[] = [
+  { status: 'retained', label: 'Retenue — le concept change' },
+  { status: 'risk', label: 'Acceptée comme risque' },
+  { status: 'discarded', label: 'Écartée' },
+]
+
+export function ChallengeTriage({ product, onChange, readOnly }: { product: Product; onChange: (p: Product) => void; readOnly: boolean }) {
+  const [reasons, setReasons] = useState<Record<string, string>>({})
+  const open = openChallenges(product.conops)
+  if (open.length === 0) return null
+  const decide = (id: string, status: ChallengeStatus, reason: string) =>
+    onChange({ ...product, conops: { ...product.conops, challenges: (product.conops.challenges ?? []).map((ch) => (ch.id === id ? { ...ch, status, reason } : ch)) } })
+  return (
+    <section id="express-review" className="express-panel" aria-label="Objections à trancher">
+      <h4>Objections à trancher ({open.length})</h4>
+      <p className="conops-hint">Pour chacune : la retenir (le concept change), l’accepter comme risque ou l’écarter — avec sa raison, qui figurera dans le document.</p>
+      <ul>
+        {open.map((ch) => {
+          const reason = reasons[ch.id] ?? ch.reason ?? ''
+          return (
+            <li key={ch.id} data-challenge={ch.code}>
+              <strong>
+                {ch.code} — {ch.title?.trim() || 'objection'}
+              </strong>
+              {ch.text && <p>{ch.text}</p>}
+              {ch.suggestion && <p className="conops-hint">Piste : {ch.suggestion}</p>}
+              {!readOnly && (
+                <>
+                  <input
+                    aria-label={`Raison — ${ch.code}`}
+                    placeholder="Raison, ou ce qui change"
+                    value={reason}
+                    onChange={(e) => setReasons({ ...reasons, [ch.id]: e.target.value })}
+                  />
+                  <span className="ai-queue-actions">
+                    {DECISIONS.map((d) => (
+                      <button key={d.status} type="button" disabled={!reason.trim()} title={reason.trim() ? undefined : 'Donnez d’abord la raison'} onClick={() => decide(ch.id, d.status, reason.trim())}>
+                        {d.label}
+                      </button>
+                    ))}
+                  </span>
+                </>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+const newKpi = (): ProductKpi => ({ id: `kpi_${crypto.randomUUID().slice(0, 8)}`, name: '' })
+
+export function KpiFigures({ product, onChange, readOnly }: { product: Product; onChange: (p: Product) => void; readOnly: boolean }) {
+  const toFill = product.kpis.filter((k) => !hasFigure(k.baseline) || !hasFigure(k.target))
+  if (product.kpis.length > 0 && toFill.length === 0) return null
+  // Chiffrer une mesure proposée par l'IA la fait sienne.
+  const update = (id: string, patch: Partial<ProductKpi>) =>
+    onChange({ ...product, kpis: product.kpis.map((k) => (k.id === id ? { ...k, ...patch } : k)), conops: acceptProposals(product.conops, [AI_KPI(id)]) })
+  return (
+    <section id="express-moe" className="express-panel" aria-label="Mesures d’efficacité">
+      <h4>Mesures d’efficacité à chiffrer{toFill.length > 0 ? ` (${toFill.length})` : ''}</h4>
+      <p className="conops-hint">
+        La valeur de départ (mesurée aujourd’hui) et la cible (ce que le produit doit atteindre). Un indicateur qualitatif se chiffre sur une échelle (note
+        sur 5…).
+      </p>
+      {product.kpis.length === 0 && <p className="conops-hint">Aucune mesure : « Tout préparer par l’IA » en propose à partir du cadrage, ou ajoutez-en une.</p>}
+      {toFill.length > 0 && (
+        <table className="express-kpis">
+          <thead>
+            <tr>
+              <th>Mesure</th>
+              <th>Unité</th>
+              <th>Départ</th>
+              <th>Cible</th>
+            </tr>
+          </thead>
+          <tbody>
+            {toFill.map((k) => (
+              <tr key={k.id} data-kpi={k.name}>
+                <td>
+                  <input aria-label="Mesure" value={k.name} disabled={readOnly} onChange={(e) => update(k.id, { name: e.target.value })} />
+                </td>
+                <td>
+                  <input aria-label={`Unité — ${k.name}`} value={k.unit ?? ''} disabled={readOnly} onChange={(e) => update(k.id, { unit: e.target.value })} />
+                </td>
+                <td>
+                  <input aria-label={`Départ — ${k.name}`} value={k.baseline ?? ''} disabled={readOnly} onChange={(e) => update(k.id, { baseline: e.target.value })} />
+                </td>
+                <td>
+                  <input aria-label={`Cible — ${k.name}`} value={k.target ?? ''} disabled={readOnly} onChange={(e) => update(k.id, { target: e.target.value })} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {!readOnly && (
+        <button type="button" className="conops-edit-link" onClick={() => onChange({ ...product, kpis: [...product.kpis, newKpi()] })}>
+          + Ajouter une mesure
+        </button>
+      )}
+    </section>
+  )
+}
+
+export function ActorRoles({
+  product,
+  missions,
+  readOnly,
+  onSetRole,
+}: {
+  product: Product
+  missions: Project[]
+  readOnly: boolean
+  onSetRole: (key: string, text: string) => Promise<void>
+}) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [error, setError] = useState<string | null>(null)
+  const missing = actorRows(product, missions).filter((a) => !a.role.trim())
+  if (missing.length === 0) return null
+  async function save(key: string) {
+    setError(null)
+    try {
+      await onSetRole(key, (drafts[key] ?? '').trim())
+    } catch (e) {
+      setError(String(e instanceof Error ? e.message : e))
+    }
+  }
+  return (
+    <section id="express-roles" className="express-panel" aria-label="Rôles des acteurs">
+      <h4>Rôles à décrire ({nb(missing.length, 'acteur')})</h4>
+      <p className="conops-hint">Une à deux phrases : ce que fait chacun dans les missions, ce qu’il décide.</p>
+      <ul>
+        {missing.map((a) => {
+          const key = AI_ROLE(a.name)
+          return (
+            <li key={key} data-actor={a.name}>
+              <label>
+                <strong>{a.name}</strong> ({[...a.missions].join(', ')})
+                <textarea aria-label={`Rôle — ${a.name}`} rows={2} disabled={readOnly} value={drafts[key] ?? ''} onChange={(e) => setDrafts({ ...drafts, [key]: e.target.value })} />
+              </label>
+              {!readOnly && (
+                <button type="button" disabled={!(drafts[key] ?? '').trim()} onClick={() => void save(key)}>
+                  Enregistrer le rôle
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {error && <p className="error">{error}</p>}
+    </section>
+  )
+}
+
+// Mesure finale des lots H : un trou laissé par l'IA dans un texte déjà
+// validé se comble ici, là où il est — sans le mode Expert.
+export function HolesToFill({
+  product,
+  missions,
+  onChange,
+  readOnly,
+  onSetRole,
+}: {
+  product: Product
+  missions: Project[]
+  onChange: (p: Product) => void
+  readOnly: boolean
+  onSetRole: (key: string, text: string) => Promise<void>
+}) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const spots = holeSpots(product, missions)
+  if (spots.length === 0) return null
+  async function save(spot: HoleSpot) {
+    const text = (drafts[spot.id] ?? spot.text).trim()
+    if (spot.where.kind === 'role') await onSetRole(spot.where.key, text)
+    else onChange(fillHole(product, spot, text))
+    setDrafts(({ [spot.id]: _done, ...rest }) => rest)
+  }
+  return (
+    <section id="express-holes" className="express-panel" aria-label="Trous à combler">
+      <h4>Trous à combler ({spots.length})</h4>
+      <p className="conops-hint">Là où l’IA n’avait pas l’information : remplacez « [à chiffrer] », « [à préciser] » ou « (à vérifier) » par la vraie valeur, ou retirez la phrase.</p>
+      <ul>
+        {spots.map((spot) => {
+          const value = drafts[spot.id] ?? spot.text
+          return (
+            <li key={spot.id} data-hole={spot.id}>
+              <label>
+                <strong>{spot.label}</strong>
+                <textarea aria-label={`Trou — ${spot.label}`} rows={2} disabled={readOnly} value={value} onChange={(e) => setDrafts({ ...drafts, [spot.id]: e.target.value })} />
+              </label>
+              {!readOnly && (
+                <button type="button" disabled={countAiHoles(value) > 0} title={countAiHoles(value) > 0 ? 'Le texte contient encore un trou' : undefined} onClick={() => void save(spot)}>
+                  Enregistrer
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+// Les commentaires de relecture en suspens (relecteur IA, lecture du brief,
+// relecteurs humains), traités sur place.
+export function OpenComments({ product, missions, onChange, readOnly }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean }) {
+  const open = openComments(product.conops.comments)
+  if (open.length === 0) return null
+  const sections = new Map(buildConops(product, missions, { document: true }).sections.map((s) => [s.id, `§${s.number} ${s.title}`]))
+  const resolve = (id: string) => onChange({ ...product, conops: { ...product.conops, comments: (product.conops.comments ?? []).map((c) => (c.id === id ? { ...c, resolved: true } : c)) } })
+  return (
+    <section id="express-comments" className="express-panel" aria-label="Commentaires en suspens">
+      <h4>Commentaires en suspens ({open.length})</h4>
+      <ul>
+        {open.map((c) => (
+          <li key={c.id} data-comment={c.id}>
+            <strong>{c.author ?? 'Relecteur'}</strong> — {sections.get(c.sectionId) ?? c.sectionId}
+            <p>{c.text}</p>
+            {!readOnly && (
+              <button type="button" onClick={() => resolve(c.id)}>
+                Marquer comme traité
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+// Relecture et validation (annexe C) : la dernière marche, dans le même écran.
+export function ApprovalCircuit({ product, onChange, readOnly }: { product: Product; onChange: (p: Product) => void; readOnly: boolean }) {
+  return (
+    <section id="express-approval" className="express-panel" aria-label="Relecture et validation">
+      <h4>Relecture et validation</h4>
+      <p className="conops-hint">Nommez l’exploitant (et, s’ils sont sollicités, la maîtrise d’ouvrage et la maîtrise d’œuvre), soumettez en relecture, recueillez les avis, puis validez.</p>
+      <ReviewCircuit product={product} onChange={onChange} readOnly={readOnly} />
+    </section>
+  )
+}

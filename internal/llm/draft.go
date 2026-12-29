@@ -5,6 +5,8 @@
 // docs/decisions-log.md, ADR-002).
 package llm
 
+import "strings"
+
 // DraftProcess est la structure extraite du texte libre, référencée par nom
 // (et non par ID) puisqu'elle ne connaît pas encore le projet cible : c'est
 // au frontend de la fusionner avec le projet ouvert.
@@ -385,6 +387,31 @@ type ProductVisionContext struct {
 	VisionStatement string   `json:"visionStatement"`
 	Differentiators []string `json:"differentiators"`
 	Pillars         []string `json:"pillars"`
+	// Conops : le cadrage du CONOPS, quand les KPI demandés sont ses
+	// mesures d'efficacité (lot H3 de l'audit « mission CONOPS ») — la
+	// valeur de départ vient alors du cadrage s'il la donne.
+	Conops *KpiConopsContext `json:"conops,omitempty"`
+}
+
+// KpiConopsContext : ce que le CONOPS établit déjà — problème, situation
+// actuelle, raisons du changement, missions, critères de succès des
+// scénarios — pour en tirer des mesures d'efficacité.
+type KpiConopsContext struct {
+	Problem         string   `json:"problem,omitempty"`
+	Limitations     string   `json:"limitations,omitempty"`
+	ChangeReasons   string   `json:"changeReasons,omitempty"`
+	Missions        []string `json:"missions,omitempty"`
+	SuccessCriteria []string `json:"successCriteria,omitempty"`
+}
+
+func (c *KpiConopsContext) empty() bool {
+	return c == nil || (strings.TrimSpace(c.Problem) == "" && strings.TrimSpace(c.Limitations) == "" && strings.TrimSpace(c.ChangeReasons) == "" && len(c.Missions) == 0)
+}
+
+// HasContent : la vision, ou à défaut le cadrage du CONOPS, donne de quoi
+// proposer des KPI.
+func (c ProductVisionContext) HasContent() bool {
+	return strings.TrimSpace(c.VisionStatement) != "" || len(c.Differentiators) > 0 || len(c.Pillars) > 0 || !c.Conops.empty()
 }
 
 // DraftVisionRefinement est la vision affinée proposée par l'IA à partir
@@ -569,6 +596,193 @@ type DraftConopsRemark struct {
 	Excerpt    string `json:"excerpt,omitempty"`
 	Remark     string `json:"remark"`
 	Suggestion string `json:"suggestion,omitempty"`
+}
+
+// ConopsDraftContext : les champs du CONOPS à rédiger (clé, libellé,
+// consigne, texte actuel, liste ou non) et le document tel qu'il est,
+// section par section — la matière dont l'IA doit partir (lot G1).
+type ConopsDraftContext struct {
+	ProductName string                   `json:"productName"`
+	Document    []ConopsProofreadSection `json:"document"`
+	Fields      []ConopsDraftFieldSpec   `json:"fields"`
+}
+
+type ConopsDraftFieldSpec struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Hint    string `json:"hint,omitempty"`
+	Current string `json:"current,omitempty"`
+	List    bool   `json:"list,omitempty"`
+}
+
+// DraftConopsField : premier jet d'un champ — Text pour un champ rédigé,
+// Items pour une liste (un élément par ligne).
+type DraftConopsField struct {
+	Key   string   `json:"key"`
+	Text  string   `json:"text,omitempty"`
+	Items []string `json:"items,omitempty"`
+}
+
+// TargetProposalContext : ce que l'IA reçoit pour proposer la Cible d'une
+// mission (lot G2) — le cadrage du produit, ses versions, et la mission
+// dans son état Actuel (activités avec leur ref et leurs irritants).
+type TargetProposalContext struct {
+	ProductName     string        `json:"productName"`
+	Problem         string        `json:"problem,omitempty"`
+	Vision          string        `json:"vision,omitempty"`
+	Differentiators []string      `json:"differentiators,omitempty"`
+	Exclusions      string        `json:"exclusions,omitempty"`
+	Limitations     string        `json:"limitations,omitempty"`
+	Versions        []string      `json:"versions"`
+	Mission         TargetMission `json:"mission"`
+}
+
+type TargetMission struct {
+	Name         string                  `json:"name"`
+	Actors       []TargetActor           `json:"actors"`
+	Phases       []string                `json:"phases"`
+	Activities   []TargetCurrentActivity `json:"activities"`
+	Interactions []TargetInteraction     `json:"interactions,omitempty"`
+}
+
+type TargetActor struct {
+	Name  string `json:"name"`
+	Kind  string `json:"kind,omitempty"`
+	About string `json:"about,omitempty"`
+}
+
+type TargetCurrentActivity struct {
+	Ref        string   `json:"ref"`
+	Name       string   `json:"name"`
+	Actor      string   `json:"actor"`
+	Phase      string   `json:"phase"`
+	PainPoints []string `json:"painPoints,omitempty"`
+}
+
+type TargetInteraction struct {
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Information string `json:"information,omitempty"`
+	Condition   string `json:"condition,omitempty"`
+}
+
+// DraftTarget : la Cible proposée. Une activité reprend (From = ref) ou
+// transforme une activité de l'Actuel, ou est nouvelle (From vide) ; une
+// activité de l'Actuel absente est retirée. Version : nom d'une version
+// du produit, ou « hors produit ».
+type DraftTarget struct {
+	Activities   []DraftTargetActivity    `json:"activities"`
+	Interactions []DraftTargetInteraction `json:"interactions"`
+	NewActors    []TargetActor            `json:"newActors,omitempty"`
+	Summary      string                   `json:"summary,omitempty"`
+}
+
+type DraftTargetActivity struct {
+	Name        string `json:"name"`
+	Actor       string `json:"actor"`
+	Phase       string `json:"phase"`
+	From        string `json:"from,omitempty"`
+	Version     string `json:"version,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+type DraftTargetInteraction struct {
+	From        string `json:"from"`
+	FromActor   string `json:"fromActor,omitempty"`
+	To          string `json:"to"`
+	ToActor     string `json:"toActor,omitempty"`
+	Information string `json:"information,omitempty"`
+	Condition   string `json:"condition,omitempty"`
+}
+
+// ConopsBriefContext : un brief collé ou importé (note, compte rendu
+// d'entretien, cahier des charges), dont on tire le cadrage et les
+// missions du CONOPS (lot G3).
+type ConopsBriefContext struct {
+	ProductName      string   `json:"productName"`
+	Brief            string   `json:"brief"`
+	ExistingMissions []string `json:"existingMissions,omitempty"`
+}
+
+// DraftBrief : le cadrage tiré du brief et les missions à cartographier —
+// Description raconte l'état ACTUEL de la mission (qui fait quoi, dans
+// quel ordre), assez pour en générer la carte ; PainPoints rattache les
+// irritants aux activités qu'elle nomme.
+type DraftBrief struct {
+	Problem          string                 `json:"problem,omitempty"`
+	Exclusions       string                 `json:"exclusions,omitempty"`
+	Limitations      string                 `json:"limitations,omitempty"`
+	ChangeReasons    string                 `json:"changeReasons,omitempty"`
+	ChangePriorities string                 `json:"changePriorities,omitempty"`
+	Hypotheses       []DraftBriefHypothesis `json:"hypotheses"`
+	Missions         []DraftBriefMission    `json:"missions"`
+	Evidence         []DraftBriefEvidence   `json:"evidence"`
+}
+
+type DraftBriefHypothesis struct {
+	Text         string `json:"text"`
+	Risk         string `json:"risk,omitempty"`
+	Verification string `json:"verification,omitempty"`
+	// Evidence : la phrase du brief qui fonde l'hypothèse, mot pour mot.
+	Evidence string `json:"evidence,omitempty"`
+}
+
+// DraftBriefEvidence : pour un champ du cadrage, la phrase du brief qui le
+// fonde, recopiée mot pour mot (lot H4) — l'application vérifie qu'elle
+// figure bien dans le brief.
+type DraftBriefEvidence struct {
+	Field string `json:"field"`
+	Quote string `json:"quote"`
+}
+
+type DraftBriefMission struct {
+	Name        string                `json:"name"`
+	Description string                `json:"description"`
+	PainPoints  []DraftBriefPainPoint `json:"painPoints,omitempty"`
+}
+
+type DraftBriefPainPoint struct {
+	Activity string `json:"activity"`
+	Text     string `json:"text"`
+}
+
+func normalizeDraftBrief(d *DraftBrief) *DraftBrief {
+	if d == nil {
+		d = &DraftBrief{}
+	}
+	if d.Hypotheses == nil {
+		d.Hypotheses = []DraftBriefHypothesis{}
+	}
+	if d.Missions == nil {
+		d.Missions = []DraftBriefMission{}
+	}
+	if d.Evidence == nil {
+		d.Evidence = []DraftBriefEvidence{}
+	}
+	return d
+}
+
+func normalizeDraftTarget(d *DraftTarget) *DraftTarget {
+	if d == nil {
+		d = &DraftTarget{}
+	}
+	if d.Activities == nil {
+		d.Activities = []DraftTargetActivity{}
+	}
+	if d.Interactions == nil {
+		d.Interactions = []DraftTargetInteraction{}
+	}
+	if d.NewActors == nil {
+		d.NewActors = []TargetActor{}
+	}
+	return d
+}
+
+func normalizeConopsFields(list []DraftConopsField) []DraftConopsField {
+	if list == nil {
+		return []DraftConopsField{}
+	}
+	return list
 }
 
 func normalizeConopsRemarks(list []DraftConopsRemark) []DraftConopsRemark {

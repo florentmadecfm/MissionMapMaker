@@ -49,6 +49,7 @@ interface Props {
   // Crée la Cible d'une mission sur place (copie de son Actuel) — lot B :
   // l'étape propose de le faire plutôt que de renvoyer ailleurs.
   createTarget?: (missionId: string) => Promise<void>
+  proposeTarget?: (missionId: string) => Promise<void>
 }
 
 const DECISIONS = Object.keys(DECISION_LABEL) as ConopsDecisionShare[]
@@ -78,6 +79,7 @@ export function ConopsScenarios({
   missionId,
   onGoToCartographier,
   createTarget,
+  proposeTarget,
 }: Props) {
   const [openId, setOpenId] = useState<string | null>(focusScenarioId ?? null)
   const [panel, setPanel] = useState<Panel>(null)
@@ -118,7 +120,16 @@ export function ConopsScenarios({
   const missionOf = (sc: ConopsScenario) => missions.find((m) => m.id === sc.missionId)
 
   const setScenarios = (next: ConopsScenario[], base: Product = product) => onChange({ ...base, conops: { ...base.conops, scenarios: next } })
-  const updateScenario = (id: string, patch: Partial<ConopsScenario>) => setScenarios(scenarios.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+  // Lot G4 : modifier un scénario proposé par l'IA le fait sien.
+  const updateScenario = (id: string, patch: Partial<ConopsScenario>) =>
+    onChange({
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: scenarios.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+        ...(product.conops.aiPending?.includes(`scenario:${id}`) ? { aiPending: product.conops.aiPending.filter((k) => k !== `scenario:${id}`) } : {}),
+      },
+    })
   const updateStep = (sc: ConopsScenario, stepId: string, patch: Partial<ConopsScenarioStep>) =>
     updateScenario(sc.id, { steps: sc.steps.map((st) => (st.id === stepId ? { ...st, ...patch } : st)) })
   const moveStep = (sc: ConopsScenario, index: number, delta: number) => {
@@ -164,7 +175,15 @@ export function ConopsScenarios({
         ...sc,
         specificationIds: suggestedSpecIds(sc, missionOf(sc), base),
       }))
-      setScenarios([...base.conops.scenarios, ...created], base)
+      // Lot G4 : chaque scénario proposé arrive « à relire » (file « À valider »).
+      onChange({
+        ...base,
+        conops: {
+          ...base.conops,
+          scenarios: [...base.conops.scenarios, ...created],
+          aiPending: [...(base.conops.aiPending ?? []), ...created.map((sc) => `scenario:${sc.id}`)],
+        },
+      })
       setGenInfo(
         `${created.length} scénario(s) proposé(s)${
           focus ? ` (${SCENARIO_KIND_LABEL[focus.kind]}, mission « ${missions.find((m) => m.id === focus.missionId)?.name ?? '?'} »)` : ''
@@ -199,6 +218,7 @@ export function ConopsScenarios({
           setConsultOpen={setConsultOpen}
           onShowOnMap={onShowOnMap}
           createTarget={readOnly ? undefined : createTarget}
+          proposeTarget={readOnly ? undefined : proposeTarget}
           onGoToCartographier={onGoToCartographier}
           updateScenario={updateScenario}
           updateStep={updateStep}
@@ -281,6 +301,7 @@ export function ConopsScenarios({
           missions={missions}
           why="Les scénarios se déroulent sur la carte Cible d’une mission (avec le produit), et aucune mission n’en a encore. Vous pouvez déjà écrire un scénario : ses étapes se relieront aux activités de la Cible."
           createTarget={readOnly ? undefined : createTarget}
+          proposeTarget={readOnly ? undefined : proposeTarget}
           onGoToCartographier={onGoToCartographier}
         />
       )}
@@ -523,6 +544,7 @@ function ScenarioPage({
   setConsultOpen,
   onShowOnMap,
   createTarget,
+  proposeTarget,
   onGoToCartographier,
   updateScenario,
   updateStep,
@@ -545,6 +567,7 @@ function ScenarioPage({
   setConsultOpen: (open: boolean) => void
   onShowOnMap?: (missionId: string, scenarioId: string) => void
   createTarget?: (missionId: string) => Promise<void>
+  proposeTarget?: (missionId: string) => Promise<void>
   onGoToCartographier?: () => void
   updateScenario: (id: string, patch: Partial<ConopsScenario>) => void
   updateStep: (sc: ConopsScenario, stepId: string, patch: Partial<ConopsScenarioStep>) => void
@@ -639,6 +662,7 @@ function ScenarioPage({
           missions={[mission]}
           why={`Ce scénario n’est pas encore relié à une carte : la mission « ${mission.name} » n’a pas de Cible. Ses étapes se relieront à ses activités une fois la Cible créée.`}
           createTarget={createTarget}
+          proposeTarget={proposeTarget}
           onGoToCartographier={onGoToCartographier}
         />
       )}

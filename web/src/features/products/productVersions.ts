@@ -111,7 +111,7 @@ export const ALL_VERSIONS = 'all'
 // - unset : non précisée (à qualifier).
 export type CoverageStatus = 'covered' | 'later' | 'out' | 'unset'
 
-export function coverageStatus(state: VersionState, selectedIndex: number): CoverageStatus {
+function coverageStatus(state: VersionState, selectedIndex: number): CoverageStatus {
   if (state.kind === 'unset') return 'unset'
   if (state.kind === 'out') return 'out'
   return state.index <= selectedIndex ? 'covered' : 'later'

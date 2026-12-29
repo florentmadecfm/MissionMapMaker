@@ -6337,6 +6337,275 @@ button.us-chip.chip-link:hover:not(:disabled) {
   font-size: 0.75rem;
 }
 
+/* Lot G1 — propositions de l'IA, signalées jusqu'à leur relecture. */
+.toc-ai {
+  margin-left: 0.3rem;
+  font-size: 0.75rem;
+  color: #7c3aed;
+}
+.ai-pending {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #f3e8ff;
+  color: #5b21b6;
+  font-size: 0.8rem;
+}
+.ai-action {
+  border-color: #c4b5fd;
+}
+.checklist-repair {
+  margin-left: 0.4rem;
+}
+.check-level {
+  font-size: 0.7rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  opacity: 0.75;
+}
+.check-level-essential {
+  color: #b45309;
+}
+.check-level-advanced {
+  color: #64748b;
+}
+.ai-target-banner {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #c4b5fd;
+  border-radius: 6px;
+  background: #faf5ff;
+}
+.ai-target-banner p {
+  margin: 0 0 0.3rem;
+}
+/* Mode Express (audit « simplifier ») : Décrire → Vérifier → Exporter. */
+.express-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.4rem 0 0.8rem;
+}
+.express-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.express-step > .btn-primary,
+.express-missions > .ai-action {
+  align-self: flex-start;
+}
+.express-missions ul,
+.express-missing {
+  margin: 0.3rem 0 0.5rem;
+  padding-left: 1.1rem;
+}
+.express-missions li,
+.express-missing li {
+  margin-bottom: 0.25rem;
+}
+.express-missions li .conops-edit-link,
+.express-missing li .conops-edit-link {
+  margin-left: 0.5rem;
+}
+.express-count {
+  font-weight: 600;
+}
+.express-return {
+  display: flex;
+  justify-content: flex-end;
+}
+/* Lot G4 — barre de l'IA du parcours : tout préparer, file « À valider ». */
+.ai-brief {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #c4b5fd;
+  border-radius: 6px;
+  background: #faf5ff;
+}
+.ai-brief textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.ai-brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 0.4rem;
+}
+/* Lot G5 — entretien avec l'exploitant. */
+.ai-interview-who {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  max-width: 32rem;
+  margin: 0.3rem 0 0.6rem;
+}
+.ai-interview-questions {
+  padding-left: 1.2rem;
+  margin: 0;
+}
+.ai-interview-questions li {
+  margin-bottom: 0.7rem;
+}
+.ai-interview-questions textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.25rem;
+}
+.ai-brief-file {
+  cursor: pointer;
+  text-decoration: underline;
+}
+.ai-bar {
+  margin: 0.4rem 0 0.6rem;
+}
+.ai-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.ai-bar-progress {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+}
+.ai-stage-error {
+  color: var(--color-danger);
+}
+.ai-queue {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #c4b5fd;
+  border-radius: 6px;
+  background: #faf5ff;
+}
+.ai-queue ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.ai-queue li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.35rem 0;
+  border-top: 1px solid #e9d5ff;
+}
+.ai-queue li p {
+  margin: 0.15rem 0 0;
+}
+.ai-queue-actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  flex-shrink: 0;
+}
+/* Lot H3 — Vérifier : trancher, chiffrer, décrire sur place. */
+.express-panel {
+  margin-top: 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 6px;
+}
+.express-panel h4 {
+  margin: 0 0 0.3rem;
+}
+.express-panel ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0 0;
+}
+.express-panel li {
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--color-border, #e2e8f0);
+}
+.express-panel li p {
+  margin: 0.15rem 0;
+}
+.express-panel input,
+.express-panel textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.3rem 0;
+}
+.express-kpis {
+  width: 100%;
+  border-collapse: collapse;
+}
+.express-kpis th {
+  text-align: left;
+  font-weight: 600;
+  padding: 0.2rem 0.3rem;
+}
+.express-kpis td {
+  padding: 0.1rem 0.3rem;
+}
+.ai-queue-correct label {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.9em;
+}
+.ai-queue-correct input,
+.ai-queue-correct textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ai-hole-badge {
+  color: var(--color-danger, #b5342b);
+  font-size: 0.88em;
+  font-weight: 600;
+}
+
+/* Lot H4 — la phrase du brief qui fonde une proposition. */
+.ai-evidence {
+  margin: 0.2rem 0 0;
+  font-size: 0.88em;
+  font-style: italic;
+  color: #475569;
+}
+.ai-evidence-missing {
+  color: var(--color-danger, #b5342b);
+  font-style: normal;
+}
+
+/* Lot H2 — la file se relit groupe par groupe. */
+.ai-queue-group {
+  border-top: 1px solid #e9d5ff;
+  padding: 0.3rem 0;
+}
+.ai-queue-group-toggle {
+  background: none;
+  border: none;
+  padding: 0.2rem 0;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.ai-queue-group li p {
+  white-space: pre-line;
+}
+.ai-queue-group-accept {
+  margin: 0.3rem 0 0.2rem;
+}
+.ai-stage-retry {
+  margin-left: 0.5rem;
+}
+.ai-target-actions {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
 /* Lot E1 — circuit de relecture (annexe C). */
 .review-circuit {
   display: flex;

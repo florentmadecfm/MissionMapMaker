@@ -53,9 +53,13 @@ func newMistralClient(apiKey, model, baseURL string) *mistralClient {
 		baseURL = mistralEndpoint
 	}
 	return &mistralClient{
-		apiKey:  apiKey,
-		model:   model,
-		http:    &http.Client{Timeout: 60 * time.Second},
+		apiKey: apiKey,
+		model:  model,
+		// Filet de sécurité par tentative, aligné sur la plus longue
+		// génération du service (180 s) : c'est le contexte de l'appelant
+		// qui borne la durée totale. À 60 s, une réponse longue (CONOPS)
+		// échouait systématiquement — lot H1 de l'audit « mission CONOPS ».
+		http:    &http.Client{Timeout: 180 * time.Second},
 		baseURL: baseURL,
 		backoff: mistralBaseBackoff,
 	}
@@ -464,4 +468,60 @@ func (c *mistralClient) ProofreadConops(ctx context.Context, proofreadContext Co
 		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
 	}
 	return normalizeConopsRemarks(result.Remarks), nil
+}
+
+func (c *mistralClient) DraftConopsFields(ctx context.Context, draftContext ConopsDraftContext, systemPrompt string) ([]DraftConopsField, error) {
+	input, err := json.Marshal(draftContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation des champs à rédiger : %w", err)
+	}
+
+	spec := draftConopsFieldsToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Fields []DraftConopsField `json:"fields"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeConopsFields(result.Fields), nil
+}
+
+func (c *mistralClient) ProposeTarget(ctx context.Context, targetContext TargetProposalContext, systemPrompt string) (*DraftTarget, error) {
+	input, err := json.Marshal(targetContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation de la mission : %w", err)
+	}
+
+	spec := proposeTargetToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result DraftTarget
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeDraftTarget(&result), nil
+}
+
+func (c *mistralClient) ReadBrief(ctx context.Context, briefContext ConopsBriefContext, systemPrompt string) (*DraftBrief, error) {
+	input, err := json.Marshal(briefContext)
+	if err != nil {
+		return nil, fmt.Errorf("sérialisation du brief : %w", err)
+	}
+
+	spec := readBriefToolSpec()
+	raw, err := c.call(ctx, systemPrompt, string(input), spec)
+	if err != nil {
+		return nil, err
+	}
+	var result DraftBrief
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, fmt.Errorf("parsing des arguments de l'outil : %w", err)
+	}
+	return normalizeDraftBrief(&result), nil
 }

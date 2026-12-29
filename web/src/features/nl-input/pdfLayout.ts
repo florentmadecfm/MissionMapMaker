@@ -39,7 +39,7 @@ export function extractPositionedItems(content: TextContent): PositionedItem[] {
 // soit la taille de police du document). Lignes triées de haut en bas (Y
 // décroissant, repère PDF), fragments triés de gauche à droite (X
 // croissant) à l'intérieur de chaque ligne.
-export function groupIntoLines(items: PositionedItem[]): PositionedItem[][] {
+function groupIntoLines(items: PositionedItem[]): PositionedItem[][] {
   if (items.length === 0) return []
   const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x)
   const lines: PositionedItem[][] = []
@@ -78,7 +78,7 @@ export function groupIntoLines(items: PositionedItem[]): PositionedItem[][] {
 // d'écart, comparé au même seuil.
 const COLUMN_GAP_RATIO = 1.8
 
-export function lineToCells(line: PositionedItem[]): string[] {
+function lineToCells(line: PositionedItem[]): string[] {
   if (line.length === 0) return []
   const cells: string[] = []
   let current = ''

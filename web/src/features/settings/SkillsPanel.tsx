@@ -49,6 +49,24 @@ const SKILL_FIELDS: PromptFieldDef[] = [
       'Relit le document tel que l’exploitant le lira : 3 à 12 remarques (clarté, jargon, cohérence entre sections, affirmations invérifiables, manques), déposées en commentaires de section.',
   },
   {
+    key: 'conopsDraft',
+    title: 'Rédiger un premier jet des champs (CONOPS)',
+    description:
+      'Propose un premier jet des champs vides ou trop sommaires (« Combler les manques », « Réparer ») à partir du document, sans inventer de chiffre (« [à chiffrer] ») ni de référence ; chaque proposition reste marquée jusqu’à sa relecture.',
+  },
+  {
+    key: 'conopsTarget',
+    title: 'Proposer la Cible d’une mission (CONOPS)',
+    description:
+      'À partir de l’Actuel, des irritants et du cadrage : activités gardées, transformées, retirées ou nouvelles, version du produit qui prend en charge chacune (ou « hors produit »), enchaînement de bout en bout.',
+  },
+  {
+    key: 'conopsBrief',
+    title: 'Lire un brief (CONOPS)',
+    description:
+      'Tire d’un brief le problème, les exclusions, les limitations, la justification du changement, les hypothèses, et 1 à 3 missions décrites dans leur état actuel avec leurs irritants — sans rien inventer.',
+  },
+  {
     key: 'testScenario',
     title: 'Construire les scénarios de test',
     description:

@@ -679,3 +679,528 @@ Impacts, versions, glossaire et PDF (F4-F5) :
   diffusion de la charte) et pied de page (mention, « Page n / N »)
   injectés le temps de l'impression (`printPageCss`, boîtes de marge
   `@page` — Chromium ≥ 131, Firefox ≥ 138).
+
+### Aller vite avec l'IA (lots G de l'audit « simplifier, automatiser »)
+
+Audit : l'IA écrivait des morceaux (carte Actuel, scénarios, objections,
+relecture, SSS…) derrière 9 boutons sur 6 écrans ; les 21 champs rédigés du
+document et la Cible se faisaient à la main. Principe retenu : l'IA rédige
+le brouillon, la personne relit et décide.
+
+**G1 — premier jet des champs** (`conopsDraft.ts`,
+`POST /api/draft-conops-fields`, outil `draft_conops_fields`, 12e paire de
+prompts `conopsDraft` / `conopsDraftContext`) :
+
+- « ✨ Combler les manques (n) » (Rédiger) : tous les champs du document
+  encore vides ; « ✨ Réparer (IA) » sur une bonne pratique en échec : ses
+  champs, vides ou trop sommaires (`CHECK_FIELDS`, `fieldsToRepair`).
+- L'IA part du texte du document (même rendu que la relecture) : elle cite
+  acteurs, missions, scénarios, KPI ; elle n'invente ni chiffre (« [à
+  chiffrer] ») ni information (« [à préciser] ») ; une référence
+  réglementaire porte « (à vérifier) » ; elle omet un champ plutôt que
+  d'écrire une généralité. Le serveur ne garde que les champs demandés,
+  non vides, une fois.
+- **Marquage** : `ProductConops.aiPending` (« field:<clé> », déclaré côté
+  Go) — badge « ✨ Proposé par l'IA — à relire » sous le champ (Rédiger et
+  Cadrer), ✨n au sommaire. Modifier le champ ou « Valider » le fait sien.
+  Bonne pratique `aiReviewed` : « prêt à valider » exige qu'il n'en reste
+  aucune.
+- Jamais rédigés par l'IA : la validation (Validé par / Le) et les
+  anciennes hypothèses en texte libre.
+
+**G2 — Cible proposée par l'IA** (`conopsTarget.ts`, `POST /api/propose-target`,
+outil `propose_target`, 13e paire de prompts `conopsTarget`) :
+
+- « ✨ Proposer la Cible de « … » (IA) » dans Cartographier (mission sans
+  Cible), Scénariser et Éprouver (à côté de « Créer la Cible », la copie de
+  l'Actuel). L'IA reçoit l'Actuel (activités avec leur `ref` et leurs
+  irritants, échanges), le cadrage (problème, vision, différenciateurs,
+  exclusions, limitations) et les versions ; elle garde, transforme
+  (`from` = ref), retire ou ajoute des activités, donne à chacune sa
+  version ou « hors produit », et l'enchaînement.
+- `targetFromProposal` : une activité reprise garde son identifiant (liens
+  KPI, traçabilité, comparaison Actuel → Cible), ses irritants seulement si
+  elle est inchangée ; « V1 » se rapproche de « V1 — … » ; une version
+  inconnue est créée sur le produit ; un acteur nouveau (`kind` système)
+  est ajouté ; un échange non résolu est écarté. Une mission qui a déjà sa
+  Cible n'est jamais écrasée.
+- Marquage `target:<mission>` dans `aiPending` : bandeau « La Cible de … a
+  été proposée par l'IA » (avec le résumé de l'IA) sur le parcours, « Voir
+  la carte », « Valider la Cible ». Une Cible proposée puis supprimée ne
+  bloque plus (`pendingProposals`).
+- Arbitrage : la chaîne SSS → User Stories → tests que lance « Créer la
+  cible » n'est pas déclenchée ici (la Cible doit d'abord être relue).
+
+**G4 — tout préparer par l'IA, et une file « À valider »**
+(`conopsAutopilot.ts`, `aiQueue.ts`, `AiAssistantBar.tsx`) :
+
+- « ✨ Tout préparer par l'IA » (barre de l'IA, en tête de chaque étape) :
+  Cible des missions → scénarios opérationnels → revue contradictoire →
+  champs du document → relecture, en tâche de fond, dans l'ordre où elles
+  dépendent les unes des autres. Chaque étape ne tourne que si elle a un
+  sens (mission sans Cible ; moins de 5 scénarios retenus ; pas encore de
+  revue ; champs vides) ; une étape en erreur n'arrête pas les suivantes.
+  Avancement affiché étape par étape. Résultats appliqués au produit le
+  plus récent ; changer de produit interrompt.
+- **File « ✨ À valider (n) »** : chaque proposition encore à relire —
+  champs (« field:… »), Cibles (« target:… »), scénarios (« scenario:… »,
+  aussi ceux de « Proposer des scénarios ») — avec « Voir » (l'étape où
+  elle se relit), « Valider », « Rejeter » (champ vidé, scénario supprimé,
+  Cible retirée de la mission après confirmation) et « Tout valider ».
+  À côté : objections à trancher et remarques du relecteur IA, avec leur
+  lien. Modifier un scénario proposé le fait sien.
+- Le bandeau de la Cible proposée (G2) ne s'affiche plus qu'à l'étape
+  Cartographier : la file le remplace ailleurs.
+
+**G3 — du brief au CONOPS** (`conopsBrief.ts`, `POST /api/read-brief`,
+outil `read_brief`, 14e paire de prompts `conopsBrief`) :
+
+- « ✨ Partir d'un brief » (barre de l'IA) : un texte collé ou importé
+  (.txt, .md, .pdf — texte natif ou OCR, `nl-input/pdfText.ts`), 20 000
+  caractères au plus. L'IA en tire le cadrage (problème, exclusions,
+  limitations, pourquoi changer, priorités), 0 à 5 hypothèses (risque,
+  vérification) et 1 à 3 missions décrites dans leur état ACTUEL avec
+  leurs irritants ; elle n'invente rien (« [à chiffrer] »).
+- Chaque mission est créée, rattachée, cartographiée par la génération
+  existante (`generateAndMerge`) ; ses irritants se rattachent aux
+  activités par nom puis par racine de mot (`attachPainPoints`) — un
+  irritant sans activité reconnue est perdu plutôt que mal placé.
+- Puis l'enchaînement de G4 (Cible, scénarios, revue, champs, relecture) ;
+  l'avancement montre aussi « Lecture du brief » et « Cartes des
+  missions ».
+- Le cadrage tiré du brief ne remplace jamais un champ déjà saisi ; une
+  hypothèse déjà présente n'est pas dupliquée ; champs et hypothèses
+  arrivent « à valider » (« hypothesis:<id> », modifiée = faite sienne,
+  rejetée = supprimée).
+
+**Mode Express et simplification** (`ExpressJourney.tsx`) :
+
+- **Express par défaut** : trois écrans — *Décrire* (le brief, les
+  missions du produit, « Tout préparer par l'IA », l'avancement),
+  *Vérifier* (ce qui manque encore pour valider, avec « Régler — étape n » ;
+  la file « À valider » ; objections et remarques), *Exporter* (le
+  document : Word, PDF, relecture, validation). Ouverture sur « Vérifier »
+  pour un produit qui a déjà des missions.
+- **Mode Expert** : le parcours en 6 étapes, à un clic (« Mode expert
+  (6 étapes) », choix gardé dans le navigateur, `mmm-journey-mode`). Aller
+  voir une étape depuis l'Express l'ouvre pour la session, avec « ← Retour
+  au mode express ». La visite guidée et un lien vers un scénario précis
+  ouvrent le mode Expert. L'étape 6 (SSS, User Stories, tests, Robot
+  Framework) n'est que dans le mode Expert : hors du chemin du CONOPS.
+- **Bonnes pratiques en trois niveaux** (`checkLevel`) : *essentiel* (le
+  problème, la Cible et son périmètre, les rôles, des fiches de scénario
+  complètes, la revue tranchée, aucune hypothèse tombée, des mesures
+  d'efficacité, les propositions de l'IA et les commentaires relus, l'avis
+  des relecteurs), *recommandé*, *avancé* (SSS, références, modes, chiffres
+  de l'Actuel, mesures rattachées, longueur, systèmes voisins). « Prêt à
+  valider » ne demande que l'essentiel ; les autres restent affichés comme
+  améliorations (étiquette par contrôle, avancement par niveau).
+- **Paramètres** : les 28 textes de prompts et de skills sous un seul
+  onglet « Avancé ».
+- Arbitrage : un CONOPS peut être validé sans les sections recommandées
+  (justification, soutien, impacts, analyse…) — « Combler les manques »
+  les rédige en un clic ; l'exemple 112 n'attend plus que l'avis des
+  relecteurs.
+- e2e : les tests du parcours ouvrent le mode Expert (`seedExpertMode`,
+  sans écraser un choix posé par le test) ; `express-mode.spec.ts` couvre
+  l'Express.
+
+**G5 — entretien avec l'exploitant** (`interview.ts`, `InterviewPanel.tsx`) :
+
+- Dans « Partir d'un brief » (Express : Décrire ; Expert : barre de l'IA),
+  « Mener un entretien » à côté de « Coller un brief » : dix questions dans
+  l'ordre d'un entretien (rôle, mission racontée de bout en bout, qui fait
+  quoi, irritants, cas dégradés, ce qui doit changer ou pas, contraintes,
+  mesures de réussite, priorités, ce qu'on tient pour acquis), chacune
+  avec sa consigne pour l'animateur.
+- Réponses gardées dans le navigateur, produit par produit
+  (`mmm-interview-<produit>`) : l'entretien se mène en plusieurs fois.
+- Prêt dès que la mission est racontée et deux autres réponses données ;
+  le compte rendu (question, réponse ; questions vides omises) passe par
+  le même chemin que le brief (G3) — rien de nouveau côté serveur.
+
+### Passe « code mort et tests » (après G5)
+
+Objectif : plus de code mort, et chaque fonction vérifiée par un test qui
+passe — unitaire quand la logique est pure, e2e quand elle dépend du
+navigateur.
+
+**Code mort** (détecté par `knip`, côté web) :
+
+- Retirés car jamais appelés : `selectProduct` (helpers e2e),
+  `pickVariantCollections`, `VARIANT_COLLECTIONS` et `VariantCollections`
+  (`activeVariant.ts`), `SpecVVFocus` (`traceability.ts`).
+- 70 exports utilisés seulement dans leur propre module ne sont plus
+  exportés (types `Draft*` de `api/types.ts`, aides de `conops*.ts`,
+  `pdfLayout.ts`, `layout.ts`, `client.ts`…). L'interface publique de
+  chaque module se lit désormais d'un coup d'œil.
+- `knip` ne signale plus que `public/tesseract/*`, chargés à l'exécution
+  par leur URL (`pdfText.ts`, OCR des PDF scannés) : gardés.
+- `SettingsModal` : le dernier avertissement de lint (dépendance d'effet)
+  est levé (`onSettingsChangeRef`) ; le lint ne signale plus rien.
+
+**Correction trouvée en route** : une demande invalide adressée à une
+route de génération répondait 502, comme une panne du fournisseur.
+`service.IsValidation` la distingue : 400 avec le message
+(`writeGenerateError`).
+
+**Tests ajoutés** :
+
+- Go :
+  - les 12 méthodes de génération des deux clients (Mistral et Anthropic)
+    sont testées contre un faux fournisseur HTTP. Chaque test vérifie
+    l'outil demandé, le prompt système, le contexte transmis, la lecture et
+    la normalisation de la réponse. Sont aussi couverts : réponse
+    illisible, outil non appelé, limite de débit (`ErrRateLimited`), clé
+    refusée ;
+  - la génération d'image Mistral (agent puis téléchargement, nouvelles
+    tentatives, erreurs, URL des fichiers) ;
+  - les routes des Paramètres (connexion texte et image enregistrée,
+    appliquée aussitôt, jamais renvoyée en clair, puis retirée), la
+    résolution d'un point de friction, le portrait et le sketch, les
+    prompts (chacune des 14 paires servie et personnalisable — garde-fou
+    contre l'oubli de câblage constaté au lot G3), les listes, suppressions
+    et versions de mission ;
+  - `config`, `domain.Validate` et les magasins (`storage`).
+  - Plus aucune fonction Go à 0 %. Couverture mesurée sur tous les
+    paquets : 86 % (`llm` : 22 → 88 %, `api` : 62 → 76 %).
+- Web (vitest) :
+  - fusion d'une ébauche de carte, mise en page du texte d'un PDF,
+    différences entre versions d'une mission, variante active, rendu des
+    flèches du diagramme ;
+  - résolution d'un point de friction (les 5 changements de la Cible, SSS
+    et test créés) ;
+  - texte envoyé à la génération d'une carte (contexte puis demande,
+    troncatures), retrait d'une version dans les missions, contexte de
+    vision.
+  - Fonctions couvertes : 78 → 82 %.
+- e2e :
+  - `ai-fullstack.spec.ts` : « Partir d'un brief » à travers le vrai
+    serveur, branché sur le faux fournisseur (`fakeLlm.ts`). Les 7 outils
+    du parcours sont appelés dans l'ordre (brief, carte, Cible, scénarios,
+    revue, champs, relecture) et leurs propositions sont enregistrées, « à
+    valider » ;
+  - import d'un brief : texte d'un vrai PDF (pdf.js), puis d'un fichier
+    Markdown ajouté à la suite ;
+  - Paramètres › Avancé : prompts et skills des 14 tâches, textes par
+    défaut servis.
+- Arbitrages :
+  - ce qui dépend du navigateur reste vérifié par l'e2e plutôt que par
+    des tests unitaires à coups de simulations : client HTTP, lecture et
+    OCR des PDF, export PNG, hooks d'enregistrement automatique, Word et
+    Excel ;
+  - l'e2e des Paramètres consulte sans enregistrer : la configuration du
+    serveur est partagée par toute la suite e2e.
+
+### Un CONOPS validable, vite (lots H de l'audit « mission CONOPS »)
+
+L'audit a rejoué le parcours Express de bout en bout, avec un faux
+fournisseur, dans trois cas : nominal, panne de l'IA, mission déjà
+existante. Constat : un premier jet complet en 4 clics, mais pas un
+CONOPS validable. Après la préparation par l'IA, l'essentiel n'était qu'à
+4/12, avec 29 propositions à relire, et des failles laissaient passer un
+document faux ou incomplet. Les lots H visent un seul critère : obtenir
+vite un CONOPS au bon niveau de qualité, prêt à faire valider. Le mode
+Express est gardé à une condition : qu'il mène jusqu'au « prêt à
+valider » sans passer par le mode Expert ; sinon on le retire. La mesure
+se fait après les lots.
+
+**H1 — préparation sans casse** (`conopsBrief.mapBriefMissions`,
+`aiErrors.ts`) :
+
+- La carte d'une mission du brief est dessinée avant que la mission ne
+  soit créée. Avant, une panne de l'IA laissait une mission vide « Sans
+  produit » et arrêtait les suivantes. Désormais, une panne ne concerne
+  que sa mission ; les autres continuent.
+- Une mission que le brief cite et qui existe déjà (nom comparé sans
+  casse) est complétée, jamais recréée :
+  - si sa carte est vide, l'IA la dessine ;
+  - si elle est déjà dessinée, peut-être à la main, on n'y touche pas et
+    on y place seulement les irritants du brief.
+- « Réessayer » sur chaque étape en échec. Elle se relance seule, sauf
+  les cartes : la mission rattrapée reprend ensuite la suite (sa Cible,
+  etc.). Le brief se relit en entier.
+- Erreurs lisibles (`ApiError` porte le statut HTTP) : fournisseur non
+  configuré, débit limité, délai dépassé, réponse incorrecte (avec le
+  détail en fin de phrase), serveur injoignable.
+- Délais : la carte et toutes les générations du CONOPS ont 180 s au lieu
+  de 90 s. Elles peuvent produire jusqu'à 16 000 jetons. Le client
+  Mistral ne coupe plus chaque tentative à 60 s : il s'aligne sur 180 s,
+  et c'est le contexte du service qui borne la durée totale.
+- Un fichier de brief de plus de 20 000 caractères est toujours coupé,
+  mais un message dit combien de caractères ont été perdus et quoi
+  faire.
+- Arbitrages :
+  - Malgré une carte en échec, la préparation continue sur les autres
+    missions : un document partiel, mais signalé et rattrapable, vaut
+    mieux qu'une préparation arrêtée.
+  - Pas de lecture des longs documents par morceaux : la limite reste
+    celle du serveur, désormais annoncée.
+- Tests : `mapBriefMissions` (panne isolée, rien de créé avant la carte,
+  missions existantes complétées, doublons du brief, carte vide),
+  `aiErrorMessage` ; e2e `ai-resilience.spec.ts` (panne, aucune mission
+  orpheline ni en double, « Réessayer » rattrape la mission).
+
+**H2 — relecture honnête** (`aiQueue.queueGroups`, `conopsText.aiHoles`,
+`aiPendingInDocument`, `exportConops`) :
+
+- Plus de « Tout valider » : c'était le bouton principal de la file. Il
+  soldait 29 propositions en un clic et cochait le contrôle essentiel de
+  relecture. La file se relit maintenant groupe par groupe, dans l'ordre
+  du document : section, hypothèses, Cibles, scénarios. Un groupe est
+  fermé par défaut ; une fois ouvert, ses propositions sont sous les yeux,
+  en entier (jusqu'à 600 caractères), et il se valide d'un coup
+  (« Valider ces n propositions relues »).
+- Nouveau contrôle essentiel « Aucun trou laissé dans le texte ». Les
+  prompts font écrire « [à chiffrer] », « [à préciser] » et « (à
+  vérifier) » quand une information manque ; aucun contrôle ne les
+  voyait, et un document « prêt à valider » pouvait en contenir. L'indice
+  cite les sections concernées. « [À compléter] » n'en est pas un : c'est
+  la marque d'un champ vide, mesurée par les autres contrôles.
+- Le Word signale le texte de l'IA que personne n'a relu :
+  - en tête du document, un avis compte les propositions à relire (champs,
+    hypothèses, Cibles, scénarios) ;
+  - dans le texte, « ✨ Proposition de l’IA, à relire » est surligné à côté
+    de chaque champ, scénario ou Cible concerné.
+
+  Les hypothèses, rendues en tableau, ne sont comptées que dans l'avis.
+  Une clé obsolète (élément supprimé, champ vidé) ne compte pas.
+- Arbitrages :
+  - Pas de case « J'ai relu » par proposition : ouvrir un groupe et voir
+    le texte entier suffit, sans multiplier les clics.
+  - Le Word n'est pas bloqué : il sert justement à faire relire, et il dit
+    ce qui ne l'a pas encore été.
+- Tests : `conopsHonesty.test.ts`, qui couvre :
+  - la détection des trous et le contrôle essentiel ;
+  - le décompte des propositions présentes ;
+  - l'ordre des groupes ;
+  - le Word lu dans l'archive (avis en tête, marques dans le texte, rien
+    quand tout est relu).
+
+  E2e : la file se relit et se valide groupe par groupe (autopilot, brief,
+  Express).
+
+**H3 — l'IA va jusqu'au validable** (`conopsEssentials.ts`,
+`ExpressVerify.tsx`, `aiQueue.correctProposal`) :
+
+- Trois étapes de préparation de plus, chacune seulement si elle a un
+  sens :
+  - *Fiches des scénarios*, après les scénarios : déclencheur, point de
+    décision (qui, quand, sur quelle information), résultat et critère de
+    succès, pour les seuls champs vides des scénarios retenus.
+  - *Rôles des acteurs*, après la revue : une à deux phrases par acteur
+    sans rôle, écrites dans la description de l'acteur sur chacune de ses
+    missions ; une fiche « à propos » prime et n'est jamais écrasée.
+  - *Mesures d'efficacité*, quand le produit n'en a aucune : tirées du
+    cadrage du CONOPS. La valeur de départ vient du cadrage s'il la donne,
+    sinon « [à chiffrer] » — un trou, que le contrôle du lot H2 rend
+    visible.
+- Pas de nouvel outil côté IA pour les fiches et les rôles : la rédaction
+  de champs (`draft_conops_fields`) sert, avec des clés `scn:<id>:<partie>`
+  et `role:<acteur>`. Les mesures d'efficacité passent par
+  `suggest_product_kpis`, dont le contexte accepte désormais le cadrage du
+  CONOPS (`KpiConopsContext`, sans vision ni pilier). Le prompt dit alors
+  de ne jamais inventer un chiffre.
+- Tout arrive « à relire » : nouveaux genres de proposition `kpi:` et
+  `role:`, avec leurs groupes « Mesures d’efficacité » et « Rôles des
+  acteurs ». Rejeter une mesure la retire ; rejeter un rôle efface la
+  description posée par l'IA.
+- Corriger sur place, dans la file : « Corriger » ouvre le texte d'un
+  champ (une ligne par élément pour une liste), d'une hypothèse, la fiche
+  d'un scénario, les chiffres d'une mesure ou un rôle. Enregistrer la
+  correction fait sienne la proposition.
+- Écran « Vérifier » du mode Express : ce que l'IA ne tranche pas se règle
+  sur place, « Régler ci-dessous » y mène :
+  - trancher chaque objection (retenue, risque accepté, écartée), raison
+    obligatoire ;
+  - chiffrer les mesures d'efficacité (départ, cible), en ajouter une ;
+  - décrire les rôles qui manquent.
+- Critère (décision de l'utilisateur) : l'Express est gardé s'il mène
+  jusqu'au « prêt à valider » sans passer par le mode Expert ; sinon on le
+  retire. Après H3, les essentiels se règlent tous hors du mode Expert,
+  sauf deux cas : un trou laissé dans un champ déjà validé (il se corrige
+  dans « Exporter », qui contient le document) et une Cible à corriger
+  (sur sa carte). La mesure se fait en fin de lots.
+- Arbitrages :
+  - Les mesures d'efficacité ne sont proposées que si le produit n'en a
+    aucune : des mesures existantes sans chiffres attendent l'exploitant,
+    pas l'IA.
+  - Une objection ne se tranche qu'avec sa raison, y compris « retenue » :
+    le document dira ce qui change.
+- Tests : `conopsEssentials.test.ts`, qui couvre :
+  - les fiches (seuls les vides, à relire) ;
+  - les rôles (écrits, corrigés, rejetés, comptés) ;
+  - les mesures (« [à chiffrer] », pas de doublon, chiffrées sur place,
+    rejetées) ;
+  - les corrections sur place ;
+  - les nouvelles étapes de la préparation.
+
+  Côté Go, la route des KPI accepte le seul cadrage. E2e :
+  `express-verify.spec.ts` (objection, mesure, rôle et proposition réglés
+  sans le mode Expert) ; `ai-fullstack` et `ai-autopilot` passent par les
+  nouvelles étapes.
+
+**H5 — préparation en parallèle** (`pool.ts`, `runPool`,
+`AI_CONCURRENCY = 3`) :
+
+- Les cartes des missions du brief et les Cibles partent en parallèle,
+  trois à la fois. Avant, elles partaient mission par mission ; avec un
+  vrai modèle (30 à 60 s par appel), 5 missions faisaient 10 appels
+  d'affilée. Les résultats gardent l'ordre du brief.
+- L'avancement s'affiche mission par mission (« 2/5 ») pour les cartes et
+  pour les Cibles.
+- Une Cible en échec n'arrête plus les autres : l'étape est en erreur avec
+  ce qui a abouti, la mission concernée et « Réessayer ». Avant, la
+  première panne coupait les suivantes.
+- Les rôles et les mesures d'efficacité, indépendants l'un de l'autre,
+  partent en même temps. L'ordre des autres étapes ne change pas : la revue
+  lit les fiches complétées, et les champs du document lisent rôles et
+  mesures.
+- Garde-fou : la lecture du produit, le calcul de la Cible et son
+  application se font d'un seul tenant. Deux réponses arrivées ensemble ne
+  créent pas deux fois la même version du produit.
+- Arbitrage : trois appels à la fois, pas plus. Au-delà, les fournisseurs
+  limitent le débit (429), et les nouvelles tentatives coûteraient plus
+  que le parallélisme ne rapporte.
+- Tests : `pool.test.ts`, qui couvre :
+  - l'ordre et la limite du pool ;
+  - les cartes en parallèle, avec leur avancement ;
+  - les Cibles en parallèle (une seule version, une panne isolée,
+    l'avancement) ;
+  - les rôles et mesures en même temps.
+
+**H4 — ancré dans la source** (`conopsBrief` : `applyBrief`,
+`quoteFound`, `placePainPoints`, `missionMapText`, `unplacedComments`) :
+
+- Le brief, ou le compte rendu d'entretien, est gardé comme source du
+  CONOPS (`conops.sources` : genre, titre daté, texte intégral). Avant, il
+  disparaissait une fois lu. Il figure en annexe E (documents de
+  référence), avec sa taille et son début.
+- Chaque proposition tirée du brief porte la phrase qui la fonde
+  (`conops.aiEvidence`, par clé « à relire »). Le prompt demande la
+  citation mot pour mot pour chaque champ du cadrage et chaque hypothèse.
+  L'application la vérifie contre les sources, à la casse, aux espaces,
+  aux apostrophes et aux guillemets près. La file affiche « D’après le
+  brief : « … » », ou « ⚠ Citation introuvable dans le brief, à
+  vérifier » : une citation inventée ou reformulée saute aux yeux.
+- La carte de chaque mission se dessine d'après sa description et d'après
+  le brief d'origine, avec la consigne de ne dessiner que cette mission.
+  Avant, elle partait d'un résumé d'une ligne qui perdait le détail. Le
+  texte est borné à 19 000 caractères.
+- Un irritant du brief qu'aucune activité de la carte ne reconnaît n'est
+  plus perdu en silence. Il devient un commentaire de relecture en §2,
+  signé « Lecture du brief », à placer ou à écarter : l'essentiel
+  « aucun commentaire en suspens » le garde visible. L'étape le compte
+  (« 1 irritant à placer »).
+- Côté serveur : `ConopsSource`, `AIEvidence` dans `ProductConops` ;
+  `evidence` (champ, citation) et `hypotheses[].evidence` dans l'outil
+  `read_brief`, avec les citations vides retirées.
+- Arbitrages :
+  - Une citation introuvable ne bloque pas : elle est signalée, et
+    l'équipe tranche en relisant. La vérification est textuelle, à la
+    casse et à la ponctuation près : une paraphrase fidèle apparaît
+    « introuvable », ce qui pousse à la vérifier plutôt qu'à la croire.
+  - Pas de citation pour les missions ni pour les champs rédigés plus
+    tard (G1) : ils se fondent sur le document lui-même, pas sur le
+    brief.
+- Tests : `conopsBrief.test.ts` (source gardée, citations stockées et
+  vérifiées, file, annexe E, texte de la carte, irritant non placé →
+  commentaire) ; Go : citations transmises par le service, vides
+  retirées ; e2e `ai-fullstack` (citation retrouvée et introuvable,
+  source, carte dessinée d'après le brief, commentaire « Lecture du
+  brief »).
+
+**H6 — mesurer la qualité de l'IA** (`web/eval/` : `cases.ts`,
+`score.ts`, `conops.eval.ts`) :
+
+- Jusqu'ici, tous les tests de l'IA passaient par un faux fournisseur. Ils
+  vérifiaient la plomberie, pas la qualité. Changer de modèle, ou modifier
+  l'un des 28 prompts depuis les Paramètres, n'était vérifié par rien.
+- Trois briefs de référence, trois domaines et trois formes :
+  - un compte rendu d'atelier chiffré : commande à table ;
+  - une note d'exploitation critique : centre d'appels d'urgence 112 ;
+  - un extrait de cahier des charges : tournée de livraison.
+
+  Chacun liste les rôles qu'un lecteur attentif en tire.
+- Le parcours complet, brief par brief, contre le serveur de l'application
+  branché sur un vrai fournisseur : lecture du brief, cartes, puis
+  préparation entière (mêmes modules que l'interface). Il se lance à la
+  demande, jamais par `npm test`, car chaque lancement coûte des appels :
+  `MMM_EVAL_BASE_URL=http://localhost:8080 npm run eval`. Options :
+  `MMM_EVAL_ONLY=restaurant` pour un seul brief, `MMM_EVAL_KEEP=1` pour
+  garder les produits et les ouvrir dans l'outil.
+- La note vient des contrôles de l'application elle-même, sans note
+  inventée :
+  - essentiels préparables par l'IA, c'est-à-dire hors relecture, revue,
+    commentaires et validation ;
+  - essentiels et recommandés ;
+  - trous restants, propositions à relire ;
+  - citations retrouvées dans le brief ;
+  - rôles attendus retrouvés, acteurs sans appui dans le brief ;
+  - irritants non placés ;
+  - étapes (statut, détail), nombre d'appels, durée.
+- Rapport Markdown et JSON dans `web/eval/results/` (non versionné), un
+  par lancement, nommé par date, fournisseur et modèle. On le joint à une
+  décision quand il la motive : choix de modèle, prompt modifié.
+- Vérifié à blanc contre un faux fournisseur générique : 12 appels par
+  brief, et la note signale bien les rôles attendus absents, l'acteur sans
+  appui et les trous. Les produits créés sont supprimés.
+- Arbitrages :
+  - Pas de seuil bloquant ni d'intégration continue : sans clé dans
+    l'environnement de CI, l'évaluation reste un outil de décision, pas
+    une barrière.
+  - Pas de note globale : des comptes comparables d'un lancement à
+    l'autre, plutôt qu'un chiffre unique qui masquerait où le modèle
+    faiblit.
+  - Le rapport n'est pas versionné : il dépend du modèle et du jour.
+- Tests : `eval/score.test.ts`, qui tourne avec les tests unitaires. Il
+  note l'exemple 112 sans fournisseur et vérifie les briefs de référence.
+
+**Mesure finale et sort du mode Express** (décision de l'utilisateur : « si
+l'Express ne sert à rien, on l'enlève » ; but : un CONOPS au bon niveau de
+qualité, rapidement) :
+
+- Parcours rejoué de bout en bout dans le navigateur, avec un faux
+  fournisseur réaliste (brief de restaurant) et 600 ms de latence par
+  appel. Le parcours : créer le produit, coller le brief, « Préparer le
+  CONOPS », puis tout régler dans « Vérifier ».
+- La mesure a révélé trois manques, comblés avant de conclure :
+  - le critère de succès d'un scénario n'apparaissait pas dans la file,
+    donc un « [à chiffrer] » y passait inaperçu : la fiche affiche
+    désormais décision et critère de succès, et chaque proposition
+    signale ses trous (« ⚠ un trou à combler ») ;
+  - un trou dans un texte déjà validé, un commentaire en suspens et le
+    circuit de relecture renvoyaient au mode Expert. « Vérifier » a
+    désormais trois panneaux de plus : *Trous à combler* (chaque trou à sa
+    place, comblé sur place, enregistrement refusé tant qu'il en reste un),
+    *Commentaires en suspens* et *Relecture et validation* (le circuit de
+    l'annexe C).
+
+  « Régler ci-dessous » mène à chacun.
+- Résultat :
+  - en arrivant dans « Vérifier », 6 essentiels manquent, tous humains
+    (relecture des propositions, objections, avis, commentaires) ou
+    chiffrés (valeur cible, trous). Les rôles, les fiches de scénario et
+    le périmètre sont déjà préparés par l'IA ;
+  - « prêt à valider » est atteint en 39 clics et 8 saisies, sans que le
+    mode Expert ne s'ouvre ; la validation par l'exploitant suit en
+    2 clics ;
+  - 10 appels à l'IA pour une mission. Avec un vrai modèle (30 à 60 s par
+    appel, 9 tours successifs), on estime la préparation à 5 à 9 minutes ;
+    ce n'est pas mesuré, `npm run eval` le mesure ;
+  - aucune proposition ne reste à relire, aucun trou, le brief est gardé
+    en source, et le document est validé.
+- Décision : le mode Express est gardé. Il remplit le critère fixé : on
+  atteint « prêt à valider », puis la validation, sans le mode Expert. Il
+  reste le parcours par défaut. Le mode Expert (6 étapes) sert à
+  approfondir : cartes, Cibles et scénarios en détail, SSS et tests.
+- Arbitrages :
+  - Les 39 clics sont surtout des relectures (ouvrir un groupe, le
+    valider, trancher une objection). Les réduire reviendrait à relire
+    moins, ce que le lot H2 a précisément refusé.
+  - La Cible d'une mission se corrige encore sur sa carte, en mode
+    Expert : le parcours l'accepte telle quelle ou la rejette, il ne
+    l'édite pas.
+- Test : `express-verify.spec.ts` couvre tout « Vérifier » : objection,
+  mesure, rôle, proposition corrigée, trou comblé, commentaire traité,
+  relecture approuvée.

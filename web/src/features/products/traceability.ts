@@ -12,7 +12,7 @@ export interface Trace {
   tests: TestScenario[]
 }
 
-export const EMPTY_TRACE: Trace = { specs: [], userStories: [], tests: [] }
+const EMPTY_TRACE: Trace = { specs: [], userStories: [], tests: [] }
 
 export function traceForSpecIds(
   product: Pick<Product, 'specifications' | 'userStories' | 'testScenarios'> | null | undefined,
@@ -35,11 +35,6 @@ export function traceForSpecIds(
 // Élément du produit à ouvrir depuis une autre vue (puce cliquable) : le
 // sous-onglet de "Spécification et VV" où il vit, et son id.
 export type SpecVVItemKind = 'specifications' | 'stories' | 'tests'
-
-export interface SpecVVFocus {
-  tab: SpecVVItemKind
-  id: string
-}
 
 export type OpenProductItem = (tab: SpecVVItemKind, id: string) => void
 
