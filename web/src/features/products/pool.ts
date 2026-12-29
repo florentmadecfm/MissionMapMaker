@@ -17,3 +17,23 @@ export async function runPool<T, R>(items: T[], limit: number, worker: (item: T,
   await Promise.all(lanes)
   return results
 }
+
+// Lot J1 de l'audit « mutualiser les appels » : un seul plafond pour des
+// appels lancés de plusieurs endroits à la fois (les cartes du brief, et la
+// Cible de chaque mission qui part dès que sa carte est prête) — le
+// fournisseur ne voit jamais plus de `limit` demandes en même temps.
+export type Limiter = <T>(task: () => Promise<T>) => Promise<T>
+export function createLimiter(limit: number): Limiter {
+  let active = 0
+  const waiting: (() => void)[] = []
+  return async <T,>(task: () => Promise<T>): Promise<T> => {
+    while (active >= Math.max(1, limit)) await new Promise<void>((resolve) => waiting.push(resolve))
+    active++
+    try {
+      return await task()
+    } finally {
+      active--
+      waiting.shift()?.()
+    }
+  }
+}

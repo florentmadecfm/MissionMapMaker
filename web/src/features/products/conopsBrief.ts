@@ -123,6 +123,9 @@ export interface BriefMapsIo {
   errorMessage: (e: unknown) => string
   // Lot H5 : avancement, carte par carte.
   onProgress?: (done: number, total: number) => void
+  // Lot J1 : une mission vient d'être cartographiée (créée ou complétée) —
+  // sa Cible peut partir sans attendre les autres cartes.
+  onMapped?: (project: Project) => void
 }
 
 export interface BriefMapsResult {
@@ -166,10 +169,16 @@ export async function mapBriefMissions(io: BriefMapsIo, missions: BriefMission[]
       const generated = await io.generateMap(current ?? emptyMission(m.name), m.description)
       if (generated.activities.length === 0) throw new Error('la carte proposée par l’IA ne contient aucune activité')
       const { project: mapped, unplaced } = placePainPoints(generated, m.painPoints ?? [])
-      if (current) return { kind: 'enriched', project: await io.saveProject({ ...mapped, productId }), unplaced }
+      if (current) {
+        const enriched = await io.saveProject({ ...mapped, productId })
+        io.onMapped?.(enriched)
+        return { kind: 'enriched', project: enriched, unplaced }
+      }
       const created = await io.createProject(m.name)
       const { actors, phases, activities, interactions } = mapped
-      return { kind: 'created', project: await io.saveProject({ ...created, actors, phases, activities, interactions, productId }), unplaced }
+      const saved = await io.saveProject({ ...created, actors, phases, activities, interactions, productId })
+      io.onMapped?.(saved)
+      return { kind: 'created', project: saved, unplaced }
     } catch (e) {
       return { kind: 'failed', mission: m, error: io.errorMessage(e) }
     } finally {

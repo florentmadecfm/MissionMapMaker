@@ -191,6 +191,10 @@ type ProductConops struct {
 	// Modes de fonctionnement (normal, dégradé, maintenance…), chacun
 	// illustré par des scénarios (liens tolérants) — §5.
 	Modes []ConopsMode `json:"modes,omitempty"`
+	// Lot I3 de l'audit qualité : vue d'ensemble du concept proposé (§5),
+	// en quelques phrases — comment les missions se déroulent avec le
+	// produit, qui fait quoi, ce qui change par rapport à aujourd'hui.
+	ConceptOverview string `json:"conceptOverview,omitempty"`
 	// Analyse du système proposé (IEEE 1362 §8) : avantages, inconvénients
 	// et limites, alternatives au niveau du concept et compromis — §10.
 	Advantages    string `json:"advantages,omitempty"`

@@ -2,13 +2,14 @@ import type { Product, ProductConops, Project, ProjectVariant } from '../../api/
 import { OUT_OF_PRODUCT, versionState } from './productVersions'
 import { filled, targetOf } from './conopsShared'
 import { allApproved, openComments, reviewOf } from './conopsReview'
-import { type ConopsDocument, actorRows } from './conopsDocument'
+import { type ConopsDocument, acronymsToDefine, actorRows, effectiveModes } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
-import { discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
+import { coverageGaps, discardedScenarios, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
 import { openChallenges } from './conopsChallenges'
 import { pendingProposals } from './conopsTarget'
 import { aiHoles } from './conopsText'
+import { genericFields, misplacedDecisions } from './conopsSubstance'
 
 // --- Liste de vérification (bonnes pratiques) ---
 
@@ -33,7 +34,13 @@ export const CHECK_LEVEL_LABEL: Record<CheckLevel, string> = { essential: 'Essen
 // le problème, la Cible et son périmètre, qui fait quoi, des scénarios
 // complets et éprouvés, des mesures d'efficacité, et tout ce que l'IA a
 // proposé relu. Avancé : l'ingénierie (SSS), la finition du document.
-const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'scenarioDetails', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
+// Lot I1 : le décideur de chaque scénario est un acteur de sa mission
+// (essentiel) ; les textes rédigés citent le CONOPS (recommandé : une
+// heuristique ne bloque pas la validation, la file de relecture la signale).
+// Lot I2 : un nominal et un mode dégradé (exception ou panne) par mission
+// — un CONOPS qui ne dit pas ce qui se passe quand ça tourne mal n'est pas
+// validable.
+const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'coverage', 'scenarioDetails', 'decisionMakers', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
 const ADVANCED = new Set(['needs', 'references', 'modes', 'figures', 'moeMeasured', 'length', 'systems'])
 export const checkLevel = (id: string): CheckLevel => (ESSENTIAL.has(id) ? 'essential' : ADVANCED.has(id) ? 'advanced' : 'recommended')
 
@@ -95,10 +102,15 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const pages = estimatePages(doc, c)
   const retained = retainedScenarios(c)
   const coverage = scenarioCoverage(product, missions)
+  const gaps = coverageGaps(product, missions)
   const needs = revealedNeeds(product)
-  const modes = (c.modes ?? []).filter((m) => filled(m.name))
+  // Lot I3 : les modes saisis, sinon ceux que les familles des scénarios établissent.
+  const modes = effectiveModes(product).modes
   const scenarioIds = new Set(retained.map((sc) => sc.id))
   const holes = aiHoles(doc, c)
+  const misplaced = misplacedDecisions(product, missions)
+  const generic = genericFields(product, missions, doc)
+  const acronyms = acronymsToDefine(doc.sections, c)
   const checks: ConopsCheck[] = [
     {
       id: 'problem',
@@ -157,6 +169,12 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: '§7.',
     },
     {
+      id: 'concept',
+      label: 'Concept proposé présenté dans son ensemble (une phrase au moins)',
+      ok: isSentence(c.conceptOverview),
+      hint: '§5 — comment les missions se déroulent avec le produit, qui fait quoi, ce qui change par rapport à aujourd’hui.',
+    },
+    {
       id: 'scenarios',
       label: `5 à 10 scénarios opérationnels retenus (${retained.length})`,
       ok: retained.length >= 5 && retained.length <= 10,
@@ -165,8 +183,11 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     {
       id: 'coverage',
       label: 'Chaque mission : un nominal et au moins une exception ou une panne',
-      ok: coverage.length > 0 && coverage.every((row) => row.cells.nominal.length > 0 && row.cells.exception.length + row.cells.failure.length > 0),
-      hint: 'Étape 3 — grille de couverture mission × famille.',
+      ok: coverage.length > 0 && gaps.length === 0,
+      hint:
+        gaps.length === 0
+          ? 'Étape 3 — grille de couverture mission × famille.'
+          : `Manque : ${gaps.map((g) => `« ${g.mission.name} » — ${g.kind === 'nominal' ? 'nominal' : 'panne ou exception'}`).join(' ; ')}.`,
     },
     {
       id: 'scenarioDetails',
@@ -176,6 +197,15 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
         retained.every((sc) => filled(sc.trigger) && filled(sc.decisionPoint?.who) && filled(sc.outcome) && filled(sc.successCriterion)) &&
         discardedScenarios(c).every((sc) => filled(sc.discardReason)),
       hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
+    },
+    {
+      id: 'decisionMakers',
+      label: 'Dans chaque scénario, celui qui décide agit dans la mission',
+      ok: misplaced.length === 0,
+      hint:
+        misplaced.length === 0
+          ? 'Étape 3 — « Qui décide (point de décision) » : un acteur qui a une activité dans la Cible de la mission.'
+          : `${misplaced.map((d) => `${d.scenario.code} : « ${d.who} »`).join(', ')} — sans activité dans la mission ; choisir un acteur qui y agit, ou lui donner son activité sur la Cible.`,
     },
     {
       id: 'successMeasurable',
@@ -237,6 +267,24 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       label: 'Système proposé analysé (avantages et limites argumentés, alternatives)',
       ok: isSentence(c.advantages) && isSentence(c.disadvantages) && filled(c.alternatives),
       hint: '§10 — y compris les autres concepts envisagés et les compromis retenus.',
+    },
+    {
+      id: 'substance',
+      label: 'Textes rédigés ancrés dans les missions (ils citent un acteur, une mission, une activité ou un chiffre)',
+      ok: generic.length === 0,
+      hint:
+        generic.length === 0
+          ? 'Un texte qui vaudrait pour n’importe quel produit ne dit rien à l’exploitant.'
+          : `Génériques : ${generic.map((f) => f.label).join(', ')} — à réécrire avec les acteurs, les activités ou les chiffres du CONOPS.`,
+    },
+    {
+      id: 'acronyms',
+      label: 'Sigles du document définis au glossaire',
+      ok: acronyms.length === 0,
+      hint:
+        acronyms.length === 0
+          ? 'Annexe D — chaque sigle employé, avec sa forme développée.'
+          : `À définir (annexe D, une ligne « Sigle : définition » chacun) : ${acronyms.join(', ')}.`,
     },
     { id: 'references', label: 'Documents de référence listés', ok: (c.references ?? []).some((r) => filled(r)), hint: 'Annexe E — textes applicables et documents cités.' },
     {

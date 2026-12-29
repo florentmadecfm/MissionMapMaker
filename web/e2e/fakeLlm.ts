@@ -55,12 +55,23 @@ export async function startFakeLlm(handler: FakeLlmHandler, { delayMs = 0 }: { d
       }
     })
   })
+  // Connexions gardées ouvertes plus longtemps que l'intervalle entre deux
+  // appels du serveur de l'app : Node les ferme par défaut après 5 s
+  // d'inactivité, et le client Go pouvait réutiliser une connexion à
+  // l'instant où elle se fermait.
+  server.keepAliveTimeout = 60_000
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
   return {
     url: `http://127.0.0.1:${port}/v1/chat/completions`,
     calls,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    // Fermeture franche : une connexion encore ouverte ne retient pas la
+    // fin du test.
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      }),
   }
 }
 

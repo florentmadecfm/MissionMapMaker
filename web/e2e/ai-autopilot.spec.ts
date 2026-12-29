@@ -34,7 +34,10 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     })
   })
   await page.route('**/api/generate-conops-scenarios', (route) => {
-    calls.push('scenarios')
+    // Lot I2 : la case manquante de la grille (focus) est demandée à part.
+    const focus = (route.request().postDataJSON() as { focus?: { kind: string } }).focus
+    calls.push(focus ? `coverage:${focus.kind}` : 'scenarios')
+    if (focus) return route.fulfill({ json: [{ title: focus.kind === 'failure' ? 'Wifi en panne au service' : 'Commande à table', kind: focus.kind, mission: missionName, steps: [], needs: [] }] })
     return route.fulfill({ json: [{ title: 'Commande à l’heure de pointe', kind: 'load', mission: missionName, trigger: '30 tables en 10 minutes', steps: [], needs: [] }] })
   })
   await page.route('**/api/review-conops', (route) => {
@@ -61,10 +64,22 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     const bar = page.locator('.ai-bar')
     await bar.getByRole('button', { name: '✨ Tout préparer par l’IA' }).click()
     const progress = bar.locator('.ai-bar-progress')
-    for (const stage of ['target', 'scenarios', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
+    for (const stage of ['target', 'scenarios', 'coverage', 'details', 'review', 'roles', 'kpis', 'fields', 'proofread'])
       await expect(progress.locator(`[data-stage="${stage}"]`)).toHaveClass(/ai-stage-done/)
-    // Rôles et mesures d'efficacité partent en même temps (lot H5) : ordre libre entre eux.
-    expect([...calls.slice(0, 4), ...calls.slice(4, 6).sort(), ...calls.slice(6)]).toEqual(['target', 'scenarios', 'details', 'review', 'kpis', 'roles', 'fields', 'proofread'])
+    // Les cases manquantes de la grille partent ensemble (lot I2), comme la
+    // revue, les rôles et les mesures d'efficacité (lot J1) : ordre libre.
+    expect([...calls.slice(0, 2), ...calls.slice(2, 4).sort(), calls[4], ...calls.slice(5, 8).sort(), ...calls.slice(8)]).toEqual([
+      'target',
+      'scenarios',
+      'coverage:failure',
+      'coverage:nominal',
+      'details',
+      'kpis',
+      'review',
+      'roles',
+      'fields',
+      'proofread',
+    ])
     await expect(bar.getByRole('button', { name: '1 objection à trancher' })).toBeVisible()
     await expect(bar.getByRole('button', { name: '1 remarque du relecteur IA' })).toBeVisible()
     await expect.poll(async () => ((await apiGetProject(mission.id)).target?.activities ?? []).map((a: { id: string }) => a.id), { timeout: 5000 }).toEqual(['a1', 'a2'])
@@ -76,7 +91,8 @@ test('« Tout préparer par l’IA » puis file « À valider » : voir, rejeter
     await expect(queue.getByRole('button', { name: /Tout valider/ })).toHaveCount(0)
     for (const group of ['Cibles des missions', 'Scénarios opérationnels', '§7 Soutien']) await queue.locator('.ai-queue-group-toggle', { hasText: group }).click()
     await expect(queue.locator(`[data-queue="target:${mission.id}"]`)).toContainText(`Cible de « ${missionName} »`)
-    await expect(queue.locator('[data-queue^="scenario:"]')).toContainText('Commande à l’heure de pointe')
+    await expect(queue.locator('[data-queue^="scenario:"]')).toHaveCount(3)
+    await expect(queue.locator('[data-queue^="scenario:"]', { hasText: 'Commande à l’heure de pointe' })).toBeVisible()
     // « Voir » mène à l'étape où la proposition se relit.
     await queue.locator('[data-queue="field:training"]').getByRole('button', { name: 'Voir' }).click()
     await expect(page.locator('.journey-nav button.active')).toContainText('Rédiger')

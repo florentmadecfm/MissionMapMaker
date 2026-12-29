@@ -44,6 +44,8 @@ test('CONOPS conforme : justification, modes, analyse, annexes, charte et PDF', 
     await modes.getByRole('button', { name: /Proposer depuis les familles des scénarios/ }).click()
     await expect(modes.locator('[data-mode="Normal"]')).toBeVisible()
     await expect(modes.locator('[data-mode="Dégradé"] .conops-chip[aria-pressed="true"]')).toHaveText('SCN-003')
+    // Lot I6 : l'exemple a aussi un scénario de maintenance (SCN-006).
+    await expect(modes.locator('[data-mode="Maintenance"] .conops-chip[aria-pressed="true"]')).toHaveText('SCN-006')
 
     // Étape 5 : le document les reprend.
     await step('Rédiger')
@@ -67,10 +69,11 @@ test('CONOPS conforme : justification, modes, analyse, annexes, charte et PDF', 
         const c = (await apiGetProduct(productId)).conops
         return [c.changeReasons?.slice(0, 16), c.modes?.length, c.advantages, c.references?.[0]]
       }, { timeout: 5000 })
-      .toEqual(['Trois transferts', 2, 'Un seul décroché, sans transfert.', 'Directive (UE) 2018/1972, art. 109'])
+      .toEqual(['Trois transferts', 3, 'Un seul décroché, sans transfert.', 'Directive (UE) 2018/1972, art. 109'])
 
     // Charte de l'export : gardée dans le navigateur.
     await page.getByRole('radio', { name: 'Aperçu' }).click()
+    await page.getByRole('button', { name: 'Actions du document' }).click()
     await page.getByRole('button', { name: 'Charte de l’export…' }).click()
     const charter = page.getByRole('dialog', { name: 'Charte de l’export' })
     await charter.getByLabel('Organisation').fill('SDIS 99')
@@ -78,13 +81,14 @@ test('CONOPS conforme : justification, modes, analyse, annexes, charte et PDF', 
     await charter.getByRole('button', { name: 'Enregistrer la charte' }).click()
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mmm-export-charter') ?? '{}').organisation)).toBe('SDIS 99')
     const download = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()
+    await page.getByRole('button', { name: 'Exporter (Word)' }).click()
     // Nom non ASCII ignoré par Chromium sans interface (voir
     // exportConopsToWord) : on vérifie le contenu, un .docx (zip).
     expect(readFileSync((await (await download).path())!).subarray(0, 2).toString()).toBe('PK')
 
     // PDF : le document entier part à l'impression, la vue d'avant revient.
     await conops.locator('.redige-toc [data-toc="analysis"]').click()
+    await page.getByRole('button', { name: 'Actions du document' }).click()
     await page.getByRole('button', { name: 'Imprimer / PDF' }).click()
     await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __printed: number }).__printed)).toBe(1)
     const pageCss = await page.evaluate(() => (globalThis as unknown as { __pageCss: string | null }).__pageCss)

@@ -70,6 +70,7 @@ export const CHECK_STEP: Record<string, JourneyStep> = {
   degraded: 'scenariser',
   coverage: 'scenariser',
   scenarioDetails: 'scenariser',
+  decisionMakers: 'scenariser',
   successMeasurable: 'scenariser',
   modes: 'scenariser',
   review: 'eprouver',
@@ -85,6 +86,9 @@ export const CHECK_STEP: Record<string, JourneyStep> = {
   comments: 'rediger',
   aiReviewed: 'rediger',
   aiHoles: 'rediger',
+  substance: 'rediger',
+  concept: 'rediger',
+  acronyms: 'rediger',
   needs: 'exiger',
 }
 

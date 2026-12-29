@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import type { ConopsDecisionPoint, ConopsDecisionShare, ConopsNeed, ConopsScenario, ConopsScenarioKind, ConopsScenarioStep, Product, Project } from '../../api/types'
+import { actingActors, namesActor } from './conopsSubstance'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
 import { TargetPrerequisite } from './TargetPrerequisite'
 import { ConopsModes } from './ConopsModes'
@@ -845,7 +846,8 @@ function ScenarioPage({
                           disabled={readOnly}
                           onChange={(e) => updateStep(sc, st.id, { decision: (e.target.value || undefined) as ConopsDecisionShare | undefined })}
                         >
-                          <option value="">Selon l’acteur ({DECISION_LABEL[effectiveDecision({ ...st, decision: undefined }, mission)]})</option>
+                          {/* Lot I4 : non saisi, le partage n'est pas écrit dans le document ; la carte et la lecture pas à pas suivent le type de l'acteur. */}
+                          <option value="">Non précisé (selon l’acteur : {DECISION_LABEL[effectiveDecision({ ...st, decision: undefined }, mission)]})</option>
                           {DECISIONS.map((d) => (
                             <option key={d} value={d}>
                               {DECISION_LABEL[d]}
@@ -895,7 +897,13 @@ function ScenarioPage({
 
         <section className="scenario-block">
           <h4>Point de décision</h4>
-          <DecisionPointFields value={sc.decisionPoint} readOnly={readOnly} listId={`actors-${sc.id}`} onChange={(decisionPoint) => updateScenario(sc.id, { decisionPoint })} />
+          <DecisionPointFields
+            value={sc.decisionPoint}
+            readOnly={readOnly}
+            listId={`actors-${sc.id}`}
+            actors={target ? actingActors(target) : []}
+            onChange={(decisionPoint) => updateScenario(sc.id, { decisionPoint })}
+          />
         </section>
 
         <section className="scenario-block">
@@ -961,20 +969,26 @@ function DecisionPointFields({
   value,
   readOnly,
   listId,
+  actors,
   onChange,
 }: {
   value: ConopsDecisionPoint | undefined
   readOnly: boolean
   listId: string
+  // Acteurs qui agissent dans la mission : un décideur qui n'en est pas est signalé (lot I1).
+  actors: string[]
   onChange: (value: ConopsDecisionPoint) => void
 }) {
   const set = (patch: Partial<ConopsDecisionPoint>) => onChange({ ...value, ...patch })
+  const who = value?.who?.trim() ?? ''
+  const stranger = who !== '' && actors.length > 0 && !actors.some((a) => namesActor(who, a))
   return (
     <fieldset className="conops-decision-point">
       <legend className="visually-hidden">Point de décision</legend>
       <label>
         <small>Qui décide</small>
         <input aria-label="Qui décide (point de décision)" list={listId} value={value?.who ?? ''} disabled={readOnly} onChange={(e) => set({ who: e.target.value })} />
+        {stranger && <small className="conops-warning">⚠ « {who} » n’a aucune activité dans la mission : choisissez un acteur qui y agit, ou ajoutez-lui son activité sur la Cible.</small>}
       </label>
       <label>
         <small>Quand</small>

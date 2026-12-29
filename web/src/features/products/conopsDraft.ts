@@ -2,6 +2,7 @@ import type { ConopsDraftContext, DraftConopsField, Product, ProductConops, Proj
 import { type ConopsDocument, type ConopsListField, type ConopsTextField, buildConops } from './conopsDocument'
 import { sectionPlainText } from './conopsText'
 import { isSentence } from './conopsChecklist'
+import { withoutLabel } from './conopsShared'
 
 // Lot G1 de l'audit « simplifier, automatiser, favoriser l'IA » : 21 champs
 // rédigés du document se tapaient à la main, sans aucune aide. L'IA en
@@ -49,6 +50,7 @@ export const missingFields = (doc: ConopsDocument, c: ProductConops) => draftabl
 // revue, SSS…) ou par une personne (validation).
 const CHECK_FIELDS: Record<string, string[]> = {
   problem: ['problem'],
+  concept: ['conceptOverview'],
   justification: ['changeReasons', 'changePriorities'],
   exclusions: ['exclusions'],
   environment: ['places', 'regulations', 'safety'],
@@ -56,13 +58,20 @@ const CHECK_FIELDS: Record<string, string[]> = {
   impacts: ['organizationalImpacts', 'transitionImpacts'],
   analysis: ['advantages', 'disadvantages', 'alternatives'],
   references: ['references'],
+  acronyms: ['glossary'],
   risks: ['risks'],
 }
 
 // Champs qu'un contrôle en échec fait rédiger : vides, ou trop sommaires
 // pour un contrôle qui exige une phrase.
-const SENTENCE_FIELDS = new Set(['problem', 'changeReasons', 'advantages', 'disadvantages', 'organizationalImpacts'])
-export function fieldsToRepair(checkId: string, doc: ConopsDocument, c: ProductConops): DraftableField[] {
+const SENTENCE_FIELDS = new Set(['problem', 'conceptOverview', 'changeReasons', 'advantages', 'disadvantages', 'organizationalImpacts'])
+// generic : champs jugés génériques (lot I1, contrôle « substance ») — à
+// réécrire en citant le document, ce que leur consigne dit à l'IA.
+export function fieldsToRepair(checkId: string, doc: ConopsDocument, c: ProductConops, generic: string[] = []): DraftableField[] {
+  if (checkId === 'substance')
+    return draftableFields(doc)
+      .filter((f) => generic.includes(f.key))
+      .map((f) => ({ ...f, hint: `${f.hint} Le texte actuel ne cite rien du document : réécris-le en nommant ses acteurs, missions, activités ou chiffres.` }))
   const keys = new Set(CHECK_FIELDS[checkId] ?? [])
   return draftableFields(doc).filter(
     (f) => keys.has(f.key) && (isEmptyField(c, f) || (SENTENCE_FIELDS.has(f.key) && !isSentence(valueOf(c, f)))),
@@ -88,11 +97,11 @@ export function applyDrafts(c: ProductConops, fields: DraftableField[], drafts: 
     const f = byKey.get(d.key)
     if (!f || applied.includes(d.key)) continue
     if (f.list) {
-      const items = (d.items ?? []).map((x) => x.trim().replace(/^[-•*]\s*/, '')).filter(Boolean)
+      const items = (d.items ?? []).map((x) => withoutLabel(x.trim().replace(/^[-•*]\s*/, ''), [f.label])).filter(Boolean)
       if (items.length === 0) continue
       patch[f.key] = items
     } else {
-      const text = d.text?.trim()
+      const text = d.text?.trim() && withoutLabel(d.text, [f.label])
       if (!text) continue
       patch[f.key] = text
     }

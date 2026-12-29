@@ -484,6 +484,8 @@ export interface ProductConops {
   changesNotRetained?: string
   // Modes de fonctionnement, illustrés par des scénarios (§5).
   modes?: ConopsMode[]
+  // Lot I3 : vue d'ensemble du concept proposé (§5).
+  conceptOverview?: string
   // Analyse du système proposé (§8 de l'IEEE 1362, §10 du document).
   advantages?: string
   disadvantages?: string
@@ -1089,4 +1091,31 @@ export interface UserStoryRef {
   title: string
   gherkin: string
   acceptanceCriteria: string[]
+}
+
+// Import d'un dossier data d'une version précédente (POST /api/import/legacy,
+// internal/service/legacy_import.go) : le contenu brut des fichiers, ce
+// qu'on en reprend, et le produit qui le reçoit (existant ou nouveau).
+export interface LegacyImportRequest {
+  productsJson: string
+  projects: string[]
+  sourceProductId: string
+  missionIds: string[]
+  targetProductId?: string
+  newProductName?: string
+}
+
+interface LegacyImportMission {
+  id: string
+  name: string
+  reason?: string
+}
+
+export interface LegacyImportResult {
+  product: Product
+  imported: LegacyImportMission[]
+  skipped: LegacyImportMission[]
+  added: Record<string, number>
+  filled: string[]
+  dropped: string[]
 }

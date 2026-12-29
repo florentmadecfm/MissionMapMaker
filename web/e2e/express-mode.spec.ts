@@ -67,7 +67,7 @@ test('mode express : décrire (brief), vérifier (file, essentiel), exporter ; b
 
     // 3. Exporter : le document, son export Word.
     await express.getByRole('tab', { name: '3. Exporter' }).click()
-    await expect(express.getByRole('button', { name: 'Exporter le CONOPS (Word)' })).toBeVisible()
+    await expect(express.getByRole('button', { name: 'Exporter (Word)' })).toBeVisible()
 
     // Mode expert : choix gardé ; retour au mode express à un clic.
     await express.getByRole('button', { name: 'Mode expert (6 étapes)' }).click()

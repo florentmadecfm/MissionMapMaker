@@ -30,13 +30,15 @@ type Handler struct {
 	// products : produits (vision, différenciateurs, piliers, KPI) —
 	// entité indépendante des missions, voir service.ProductService.
 	products *service.ProductService
+	// legacy : import d'un dossier data d'une version précédente.
+	legacy *service.LegacyImportService
 	// guard : protection contre l'écrasement silencieux (lot E1, voir
 	// concurrency.go).
 	guard *writeGuard
 }
 
-func NewRouter(projects *service.ProjectService, generate *service.GenerateService, images *service.ImageService, products *service.ProductService) http.Handler {
-	h := &Handler{projects: projects, generate: generate, images: images, products: products, guard: newWriteGuard()}
+func NewRouter(projects *service.ProjectService, generate *service.GenerateService, images *service.ImageService, products *service.ProductService, legacy *service.LegacyImportService) http.Handler {
+	h := &Handler{projects: projects, generate: generate, images: images, products: products, legacy: legacy, guard: newWriteGuard()}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/projects", h.listProjects)
@@ -47,6 +49,7 @@ func NewRouter(projects *service.ProjectService, generate *service.GenerateServi
 	mux.HandleFunc("GET /api/products/{id}", h.getProduct)
 	mux.HandleFunc("PUT /api/products/{id}", h.updateProduct)
 	mux.HandleFunc("DELETE /api/products/{id}", h.deleteProduct)
+	mux.HandleFunc("POST /api/import/legacy", h.importLegacy)
 	mux.HandleFunc("GET /api/products/{id}/robot-export", h.robotExport)
 	mux.HandleFunc("POST /api/products/{id}/robot-export", h.robotExport)
 	mux.HandleFunc("POST /api/products/{id}/robot-sync", h.robotSync)
@@ -208,6 +211,37 @@ func (h *Handler) createProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, p)
+}
+
+// importLegacy : dossier data d'une version précédente → un produit
+// (existant ou nouveau), ses missions et ses informations (voir
+// service.LegacyImportService). Sous le verrou des écritures : une
+// sauvegarde automatique concurrente du même produit attend la fin.
+func (h *Handler) importLegacy(w http.ResponseWriter, r *http.Request) {
+	var body service.LegacyImportRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	h.guard.mu.Lock()
+	defer h.guard.mu.Unlock()
+	res, err := h.legacy.Import(body)
+	if err != nil {
+		switch {
+		case errors.Is(err, storage.ErrProductNotFound):
+			writeError(w, http.StatusNotFound, err)
+		case errors.Is(err, domain.ErrInvalidProduct):
+			writeError(w, http.StatusBadRequest, err)
+		default:
+			writeError(w, http.StatusInternalServerError, err)
+		}
+		return
+	}
+	// Le produit a changé hors de tout onglet : un onglet resté sur la
+	// version d'avant l'import reçoit le bandeau « modifié ailleurs » au
+	// lieu d'écraser l'import en silence (voir concurrency.go).
+	h.guard.writers["product:"+res.Product.ID] = "import-ancienne-version"
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (h *Handler) getProduct(w http.ResponseWriter, r *http.Request) {

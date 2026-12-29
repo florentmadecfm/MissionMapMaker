@@ -143,7 +143,7 @@ function scenarios(missionId: string): ConopsScenario[] {
       steps: [
         step('s1-1', 't-decrocher'),
         step('s1-2', 't-qualifier'),
-        step('s1-3', 't-localiser'),
+        step('s1-3', 't-localiser', { decision: 'system' }),
         step('s1-4', 't-confirmer', { decision: 'shared' }),
         step('s1-5', 't-fiche'),
         step('s1-6', 't-engager', { decision: 'human' }),
@@ -151,8 +151,8 @@ function scenarios(missionId: string): ConopsScenario[] {
       decisionPoint: { who: 'Chef de salle', when: 'à la réception de la fiche', information: 'gravité, position confirmée, moyens disponibles' },
       outcome: 'Les moyens partent avec la position exacte, sans que le témoin ait répété son récit.',
       successCriterion: 'Mise en alerte des moyens en moins de 2 minutes après le décroché.',
-      needs: [{ id: 'need-loc', text: 'Obtenir la position du téléphone sans la demander à l’appelant' }],
-      specificationIds: [],
+      needs: [{ id: 'need-loc', text: 'Obtenir la position du téléphone sans la demander à l’appelant', specificationId: 'sss-loc' }],
+      specificationIds: ['sss-loc'],
     },
     {
       id: 'scn-charge',
@@ -166,8 +166,8 @@ function scenarios(missionId: string): ConopsScenario[] {
       decisionPoint: { who: 'Chef de salle', when: 'au 5e appel pour un même lieu', information: 'appels regroupés par position' },
       outcome: 'Les appels redondants sont rattachés ; les autres urgences restent décrochées à temps.',
       successCriterion: 'Délai de décroché des autres appels inférieur à 15 s pendant le pic.',
-      needs: [{ id: 'need-regroup', text: 'Regrouper les appels qui portent sur le même événement' }],
-      specificationIds: [],
+      needs: [{ id: 'need-regroup', text: 'Regrouper les appels qui portent sur le même événement', specificationId: 'sss-regroup' }],
+      specificationIds: ['sss-regroup'],
     },
     {
       id: 'scn-panne',
@@ -182,7 +182,41 @@ function scenarios(missionId: string): ConopsScenario[] {
       outcome: 'L’appel est traité comme avant la V2, sans délai supplémentaire.',
       successCriterion: 'Aucun appel bloqué en attente de position.',
       needs: [],
-      specificationIds: [],
+      specificationIds: ['sss-loc'],
+    },
+    {
+      id: 'scn-silence',
+      code: 'SCN-005',
+      title: 'Un appel silencieux : l’appelant ne peut pas parler',
+      kind: 'exception',
+      missionId,
+      rationale: 'Une victime d’agression ou de malaise ne peut pas répondre : son appel ne doit pas passer pour un appel abusif.',
+      trigger: 'Un appel arrive et personne ne répond aux questions de l’opérateur.',
+      steps: [
+        step('s5-1', 't-decrocher'),
+        step('s5-2', 't-localiser', { decision: 'system' }),
+        step('s5-3', 't-engager', { decision: 'human' }),
+      ],
+      decisionPoint: { who: 'Chef de salle', when: 'après 30 s sans réponse de l’appelant', information: 'position du téléphone et bruits entendus pendant l’appel' },
+      outcome: 'Une équipe part vérifier à la position, ou l’opérateur rappelle le numéro et consigne la réponse sur la fiche.',
+      successCriterion: 'Aucun appel silencieux clos sans rappel ni vérification sur place.',
+      needs: [],
+      specificationIds: ['sss-loc'],
+    },
+    {
+      id: 'scn-maj',
+      code: 'SCN-006',
+      title: 'Mise à jour du questionnaire commun',
+      kind: 'maintenance',
+      missionId,
+      rationale: 'Le questionnaire commun évolue avec les pratiques des trois services ; sa mise à jour ne doit pas arrêter la salle.',
+      trigger: 'Les trois services valident une nouvelle version du questionnaire commun.',
+      steps: [step('s6-1', 't-qualifier', { action: 'Qualifie avec la nouvelle version ; l’ancienne reste consultable' })],
+      decisionPoint: { who: 'Chef de salle', when: 'avant la relève suivante', information: 'version validée par les trois services' },
+      outcome: 'La nouvelle version s’applique à la relève, sans interrompre la prise d’appel.',
+      successCriterion: 'Aucun appel perdu pendant la bascule, faite en moins de 5 minutes.',
+      needs: [{ id: 'need-version', text: 'Changer de version du questionnaire commun sans arrêter la prise d’appel', specificationId: 'sss-version' }],
+      specificationIds: ['sss-version'],
     },
     {
       id: 'scn-langue',
@@ -211,9 +245,63 @@ export function emergencyProduct(base: Product, missionId: string): Product {
     differentiators: ['Une seule file d’appels pour tous les numéros d’urgence', 'Position de l’appelant sans la lui demander'],
     pillars: ['Rapidité de mise en alerte', 'Zéro ressaisie'],
     kpis: [
-      { id: 'k-decroche', name: 'Délai de décroché', unit: 's', baseline: '25', target: '10', pillar: 'Rapidité de mise en alerte' },
-      { id: 'k-alerte', name: 'Délai de mise en alerte des moyens', unit: 'min', baseline: '4', target: '2', pillar: 'Rapidité de mise en alerte' },
-      { id: 'k-transferts', name: 'Appels transférés plus d’une fois', unit: '%', baseline: '30', target: '5', pillar: 'Zéro ressaisie' },
+      {
+        id: 'k-decroche',
+        name: 'Délai de décroché',
+        definition: 'Temps entre la première sonnerie et le décroché, en moyenne sur un mois.',
+        unit: 's',
+        baseline: '25',
+        target: '10',
+        pillar: 'Rapidité de mise en alerte',
+      },
+      {
+        id: 'k-alerte',
+        name: 'Délai de mise en alerte des moyens',
+        definition: 'Temps entre le décroché et l’ordre de départ des moyens.',
+        unit: 'min',
+        baseline: '4',
+        target: '2',
+        pillar: 'Rapidité de mise en alerte',
+      },
+      {
+        id: 'k-transferts',
+        name: 'Appels transférés plus d’une fois',
+        definition: 'Part des appels qui changent au moins deux fois d’opérateur avant l’engagement des moyens.',
+        unit: '%',
+        baseline: '30',
+        target: '5',
+        pillar: 'Zéro ressaisie',
+      },
+    ],
+    // Lot I6 : chaque besoin révélé par un scénario a son exigence.
+    specifications: [
+      {
+        id: 'sss-loc',
+        code: 'SSS-001',
+        type: 'StakeholderNeed',
+        text: 'Obtenir la position du téléphone de l’appelant sans la lui demander.',
+        rationale: 'Besoin révélé par le scénario SCN-001 « Un témoin signale un accident sur une route départementale » du CONOPS.',
+        status: 'draft',
+        priority: 'must',
+      },
+      {
+        id: 'sss-regroup',
+        code: 'SSS-002',
+        type: 'StakeholderNeed',
+        text: 'Regrouper les appels qui portent sur le même événement.',
+        rationale: 'Besoin révélé par le scénario SCN-002 « Afflux d’appels pour un incendie visible de loin » du CONOPS.',
+        status: 'draft',
+        priority: 'must',
+      },
+      {
+        id: 'sss-version',
+        code: 'SSS-003',
+        type: 'StakeholderNeed',
+        text: 'Changer de version du questionnaire commun sans arrêter la prise d’appel.',
+        rationale: 'Besoin révélé par le scénario SCN-006 « Mise à jour du questionnaire commun » du CONOPS.',
+        status: 'draft',
+        priority: 'should',
+      },
     ],
     versions: [
       { id: V1, name: 'V1 — Prise d’appel unifiée' },
@@ -261,6 +349,63 @@ export function emergencyProduct(base: Product, missionId: string): Product {
       ],
       risks: ['Résistance au changement des services habitués à leur propre numéro'],
       scenarios: scenarios(missionId),
+      // Lot I6 de l'audit qualité : l'exemple montré comme modèle passe
+      // tous les contrôles, hors relecture et validation (qui restent à
+      // faire par l'exploitant).
+      changeReasons:
+        'Trois appels sur dix sont transférés plus d’une fois et l’adresse est demandée oralement : la mise en alerte des moyens prend 4 minutes en moyenne. L’opérateur de prise d’appel ressaisit la fiche à chaque transfert, et l’appelant répète son récit.',
+      changePriorities:
+        'D’abord la file d’appels unique et le questionnaire commun (V1), qui suppriment les transferts ; ensuite la localisation automatique (V2), qui dépend de l’hypothèse HYP-001, encore à vérifier.',
+      changesNotRetained: 'Un interprétariat intégré au questionnaire commun : le service d’interprétariat existant suffit (scénario SCN-004, écarté).',
+      conceptOverview:
+        'Tous les appels d’urgence arrivent sur une file unique. L’opérateur de prise d’appel décroche, qualifie l’urgence avec le questionnaire commun et partage une fiche d’intervention que personne ne ressaisit ; le chef de salle engage les moyens depuis cette fiche. En V2, le service de localisation fournit la position du téléphone, que l’opérateur confirme avec l’appelant ; si elle n’arrive pas, l’opérateur demande l’adresse comme aujourd’hui.',
+      deployment:
+        'V1 en pilote dans la salle opérationnelle pendant un mois, en double fonctionnement avec les numéros 15, 17 et 18, puis généralisation après accord du chef de salle. V2 activée une fois l’hypothèse HYP-001 vérifiée.',
+      training:
+        'Une journée par opérateur de prise d’appel sur le questionnaire commun et la fiche partagée, une demi-journée pour les chefs de salle sur l’engagement depuis la fiche ; exercices sur les scénarios SCN-001 à SCN-003 avant la mise en service.',
+      maintenance:
+        'Support de la plateforme 24 h/24, intervention en moins de 30 minutes sur une panne bloquante ; si le service de localisation ne répond plus, l’opérateur demande l’adresse oralement (SCN-003). Le questionnaire commun évolue par versions validées par les trois services (SCN-006).',
+      retirement:
+        'Fiches d’intervention archivées selon les durées légales, données de localisation effacées après 24 h. En cas d’arrêt de la plateforme, retour aux numéros 15, 17 et 18 avec leurs procédures actuelles.',
+      organizationalImpacts:
+        'Les opérateurs de prise d’appel des trois services travaillent sur une file unique avec un questionnaire commun ; le chef de salle arbitre les priorités pour tous les appels. Les procédures de transfert entre services disparaissent.',
+      transitionImpacts:
+        'Pendant le pilote, les numéros 15, 17 et 18 restent joignables et basculent vers la file unique ; les fiches en cours sont reprises à la bascule, et le retour aux numéros séparés reste possible pendant un mois.',
+      advantages:
+        'L’appelant ne répète plus son récit : les appels transférés plus d’une fois passent de 30 % à 5 %, la mise en alerte des moyens de 4 à 2 minutes. L’opérateur de prise d’appel ne ressaisit plus la fiche, et en V2 la position arrive sans être demandée.',
+      disadvantages:
+        'La file unique concentre les pics : pendant un afflux, le chef de salle doit regrouper les appels sur un même événement (SCN-002). La V2 dépend de la localisation (HYP-001) ; sans elle, rien ne change par rapport à aujourd’hui.',
+      alternatives:
+        'Garder les numéros 15, 17 et 18 avec une fiche partagée entre services : moins de changement pour les opérateurs, mais les transferts et la répétition du récit demeurent. Le concept retenu accepte de réorganiser la salle pour supprimer les transferts.',
+      decisions: [
+        {
+          id: 'dec-file',
+          date: '2026-03-12',
+          subject: 'Une file pour le 15, le 17 et le 18',
+          decision: 'File d’appels unique et questionnaire commun dès la V1',
+          reason: 'Les transferts sont la première cause de délai : 3 appels sur 10.',
+        },
+        {
+          id: 'dec-loc',
+          date: '2026-04-02',
+          subject: 'Localisation automatique',
+          decision: 'Reportée en V2, avec repli sur l’adresse demandée oralement',
+          reason: 'L’hypothèse HYP-001 n’est pas vérifiée : la V1 ne doit pas en dépendre.',
+        },
+      ],
+      glossary: [
+        'AML : Advanced Mobile Location, position du téléphone transmise automatiquement lors d’un appel d’urgence',
+        'RGPD : règlement général sur la protection des données, règlement européen 2016/679',
+        'SAMU : service d’aide médicale urgente, joint par le 15',
+        'Centre de traitement de l’alerte : salle qui reçoit les appels d’urgence et engage les moyens de secours',
+        'Fiche d’intervention : ce que l’opérateur sait de l’urgence (motif, position, gravité), partagée sans ressaisie',
+      ],
+      references: [
+        'Directive (UE) 2018/1972 établissant le code des communications électroniques européen, article 109 (communications d’urgence)',
+        'Règlement (UE) 2016/679, règlement général sur la protection des données',
+        'ISO/IEC/IEEE 29148:2018, ingénierie des exigences',
+        'IEEE 1362-1998, guide pour le concept d’opérations',
+      ],
     },
   }
 }

@@ -6,7 +6,8 @@ import type { Product, Project, ProjectVariant } from '../src/api/types'
 import { api } from '../src/api/client'
 import { aiErrorMessage } from '../src/features/products/aiErrors'
 import { applyBrief, mapBriefMissions, missionMapText, unplacedComments } from '../src/features/products/conopsBrief'
-import { runAutopilot, type AutopilotApi, type StageResult } from '../src/features/products/conopsAutopilot'
+import { runAutopilot, targetLauncher, type AutopilotApi, type StageResult } from '../src/features/products/conopsAutopilot'
+import { AI_CONCURRENCY, createLimiter } from '../src/features/products/pool'
 import { withRoles } from '../src/features/products/conopsEssentials'
 import { generateAndMerge } from '../src/features/nl-input/generateUpdate'
 import { EVAL_CASES } from './cases'
@@ -43,27 +44,12 @@ describe.skipIf(!BASE)('évaluation CONOPS (vrai fournisseur)', () => {
       let product: Product | null = null
       try {
         product = await api.createProduct(`Évaluation — ${c.title} — ${meta.date}`)
+        const briefStarted = Date.now()
         const brief = await counted(api.readBrief)({ productName: product.name, brief: c.brief, existingMissions: [] })
+        const briefMs = Date.now() - briefStarted
         product = applyBrief(product, brief, { kind: 'brief', text: c.brief })
-        const maps = await mapBriefMissions(
-          {
-            generateMap: async (m, text) => {
-              calls++
-              return (await generateAndMerge(m, missionMapText(m.name, text, c.brief))).project
-            },
-            createProject: (name) => api.createProject(name),
-            saveProject: (p) => api.saveProject(p),
-            errorMessage: aiErrorMessage,
-          },
-          brief.missions,
-          [],
-          product.id,
-        )
-        created.push(...maps.created)
-        product = { ...product, conops: { ...product.conops, comments: [...(product.conops.comments ?? []), ...unplacedComments(maps.unplaced)] } }
-        let missions = [...maps.created]
         let current = product
-        const stages: StageResult[] = []
+        let missions: Project[] = []
         const autopilotApi: AutopilotApi = {
           proposeTarget: counted(api.proposeTarget),
           generateConopsScenarios: counted(api.generateConopsScenarios),
@@ -72,28 +58,67 @@ describe.skipIf(!BASE)('évaluation CONOPS (vrai fournisseur)', () => {
           proofreadConops: counted(api.proofreadConops),
           generateKpiSuggestions: counted(api.generateKpiSuggestions),
         }
+        // Dernière version enregistrée de chaque mission : une Cible peut
+        // arriver avant la fin des autres cartes.
+        const latest = new Map<string, Project>()
+        const saveTarget = async (id: string, target: ProjectVariant) => {
+          const m = latest.get(id) ?? created.find((x) => x.id === id)!
+          const saved = await api.saveProject({ ...m, target })
+          latest.set(id, saved)
+          missions = missions.map((x) => (x.id === id ? saved : x))
+        }
+        // Lot J1 : même enchaînement que l'application — la Cible d'une
+        // mission part dès que sa carte est prête, plafond d'appels commun.
+        const limit = createLimiter(AI_CONCURRENCY)
+        const targets = targetLauncher({ api: autopilotApi, getProduct: () => current, setProduct: (p) => (current = p), saveTarget }, limit)
+        const mapsStarted = Date.now()
+        const maps = await mapBriefMissions(
+          {
+            generateMap: (m, text) =>
+              limit(async () => {
+                calls++
+                return (await generateAndMerge(m, missionMapText(m.name, text, c.brief))).project
+              }),
+            createProject: (name) => api.createProject(name),
+            saveProject: (p) => api.saveProject(p),
+            errorMessage: aiErrorMessage,
+            onMapped: (p) => {
+              created.push(p)
+              targets.start(p)
+            },
+          },
+          brief.missions,
+          [],
+          product.id,
+        )
+        const mapsMs = Date.now() - mapsStarted
+        current = { ...current, conops: { ...current.conops, comments: [...(current.conops.comments ?? []), ...unplacedComments(maps.unplaced)] } }
+        missions = maps.created.map((p) => latest.get(p.id) ?? p)
+        const stages: StageResult[] = []
         const results = await runAutopilot({
           api: autopilotApi,
           getProduct: () => current,
           setProduct: (p) => (current = p),
           missions,
-          saveTarget: async (id: string, target: ProjectVariant) => {
-            const m = missions.find((x) => x.id === id)!
-            const saved = await api.saveProject({ ...m, target })
-            missions = missions.map((x) => (x.id === id ? saved : x))
-          },
+          targetsInFlight: targets.inFlight,
+          saveTarget,
           saveRoles: async (roles) => {
             for (const m of missions) {
               const next = withRoles(m, roles)
               if (next !== m) {
                 const saved = await api.saveProject(next)
+                latest.set(m.id, saved)
                 missions = missions.map((x) => (x.id === m.id ? saved : x))
               }
             }
           },
           onProgress: () => {},
         })
-        stages.push({ stage: 'maps', status: maps.failed.length > 0 ? 'error' : 'done', detail: `${maps.created.length} cartes, ${maps.failed.length} échecs` }, ...results)
+        stages.push(
+          { stage: 'brief', status: 'done', detail: `${brief.missions.length} missions`, durationMs: briefMs },
+          { stage: 'maps', status: maps.failed.length > 0 ? 'error' : 'done', detail: `${maps.created.length} cartes, ${maps.failed.length} échecs`, durationMs: mapsMs },
+          ...results,
+        )
         product = await api.saveProduct(current)
         runs.push({ id: c.id, title: c.title, score: scoreConops({ product, missions, brief: c.brief, expectedActors: c.expectedActors, stages }), llmCalls: calls, durationMs: Date.now() - started })
       } catch (e) {

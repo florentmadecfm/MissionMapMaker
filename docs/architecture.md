@@ -1204,3 +1204,569 @@ qualité, rapidement) :
 - Test : `express-verify.spec.ts` couvre tout « Vérifier » : objection,
   mesure, rôle, proposition corrigée, trou comblé, commentaire traité,
   relecture approuvée.
+
+### Un CONOPS de qualité (lots I de l'audit qualité du CONOPS produit)
+
+L'audit a relu, ligne à ligne, deux documents produits par l'outil :
+l'exemple 112 et un CONOPS de restaurant préparé par le parcours Express
+puis validé. Constat : le contenu tiré des cartes est solide, mais un
+document peut passer tous les contrôles en étant creux (« proposé d'après
+le document »), ne décrire que le cas nominal, affirmer des décisions que
+personne n'a prises, et laisser dans le Word des consignes de l'outil.
+Les lots I visent la qualité du livrable lui-même, celui que l'exploitant
+lit et signe.
+
+**I4 — un document propre** (`conopsScenarios.decisionShares`,
+`conopsText.condensedBlocks`, `conopsShared.withoutLabel`) :
+
+- Le document n'affirme plus « une personne décide » sous chaque étape
+  quand personne ne l'a saisi. Le partage de la décision n'est écrit que
+  s'il a été saisi (ou proposé par l'IA). L'éditeur et la carte gardent
+  le défaut par type d'acteur, présenté comme tel (« Non précisé (selon
+  l'acteur : …) »).
+- « Qui décide quoi » (§3) part des points de décision des scénarios :
+  « Chef de salle : décide dans SCN-001 (à la réception de la fiche) »,
+  puis du partage saisi étape par étape. Sans l'un ni l'autre, la
+  rubrique n'apparaît pas.
+- Plus de consignes de l'outil dans le Word : ni « onglet Édition,
+  colonne Personas », ni « étape 6, Exiger et essayer », ni « variante
+  Cible », ni « 5 à 10 scénarios » (l'objectif du §6 est devenu
+  descriptif). En mode document, chaque manque se dit par ce qui manque
+  (« systèmes voisins avec lesquels le produit fonctionne »). L'onglet,
+  outil de saisie, garde ses indications.
+- Les champs vides qui se suivent tiennent en une ligne : « À compléter
+  — Modalités de déploiement, formation, maintenance et support,
+  retrait » au lieu de quatre lignes. Un champ vide isolé garde la
+  sienne, à sa place. Fait au rendu (Word et texte du document), pas dans
+  le modèle : les champs restent des champs pour la saisie et pour l'IA.
+- Une proposition de l'IA qui recommence par l'intitulé de son champ en
+  est débarrassée : « Priorités entre les changements : … », « Déclencheur
+  : … », « Serveur : … » pour un rôle.
+- Arbitrages :
+  - Le défaut par type d'acteur reste à l'écran : il aide à lire la
+    carte, et l'utilisateur l'avait validé. Il ne passe plus dans le
+    document, où il se lisait comme une analyse.
+  - Les champs vides ne sont pas retirés du Word : un manque reste
+    visible, il est seulement dit une fois.
+- Tests : `conopsQuality.test.ts` (aucune consigne de l'outil dans le
+  Word, même vide ; pas de décision affirmée ; regroupement des champs
+  vides ; intitulé retiré des champs, fiches et rôles) ; texte de
+  référence de l'exemple 112 mis à jour.
+
+**I1 — la substance plutôt que le remplissage** (`conopsSubstance.ts`,
+contrôles `decisionMakers` et `substance`, panneau « Qui décide ? ») :
+
+- Un texte rédigé est *ancré* s'il cite quelque chose du CONOPS : un
+  acteur, une mission, une activité, une phase, une version, une mesure
+  d'efficacité ou un chiffre. Le nom du produit n'en est pas un, même s'il
+  porte un chiffre. La comparaison ignore casse et accents, et tolère le
+  pluriel mot par mot (« les opérateurs de prise d'appel »).
+- Onze champs où un texte générique ne dit rien à l'exploitant sont
+  contrôlés : problème, justification (pourquoi, priorités), avantages,
+  inconvénients, alternatives, impacts (organisation, transition),
+  déploiement, formation, maintenance. Les lieux, la réglementation ou le
+  retrait peuvent légitimement ne citer aucun acteur.
+  - Contrôle recommandé « Textes rédigés ancrés dans les missions » ;
+    « ✨ Réparer (IA) » fait réécrire les champs génériques, la consigne
+    disant à l'IA de nommer les acteurs, missions, activités ou chiffres.
+  - Dans la file de relecture, une proposition générique porte un
+    avertissement avant d'être validée.
+- Celui qui décide dans un scénario doit être un acteur de sa mission (la
+  Cible, sinon l'Actuel) ; article et pluriel tolérés (« le chef de
+  salle »). Contrôle essentiel « Dans chaque scénario, celui qui décide
+  est un acteur de la mission ».
+  - En Express, le panneau « Qui décide ? » de Vérifier le corrige en
+    choisissant parmi les acteurs de la mission.
+  - Dans la fiche du scénario, un avertissement apparaît sous « Qui
+    décide ».
+  - Dans la file, un scénario proposé dont le décideur est absent est
+    signalé.
+- Arbitrages :
+  - Le texte générique reste *recommandé* : c'est une heuristique, elle
+    ne doit pas bloquer une validation sur un faux positif. Elle agit là
+    où le texte creux passait, à la relecture des propositions.
+  - Le décideur est *essentiel* : un décideur qui n'existe pas dans la
+    mission rend le scénario faux. Le corriger prend un choix dans une
+    liste ; si le vrai décideur manque à la Cible, c'est la carte qu'il
+    faut reprendre (mode Expert).
+  - Les rôles d'acteurs et les déclencheurs de scénario ne sont pas
+    contrôlés : « une alarme se déclenche » est un bon déclencheur qui ne
+    cite aucun acteur.
+- Tests : `conopsQuality.test.ts` (texte ancré ou générique, contrôles,
+  réparation, décideur absent, avertissements de la file) ; e2e
+  `express-verify.spec.ts` (décideur choisi dans « Qui décide ? »).
+
+**I2 — modes dégradés obligatoires** (`conopsScenarios.coverageGaps`,
+étape `coverage` de la préparation, `conopsChallenges.treatByScenario`,
+panneau « Cas à couvrir ») :
+
+- Le contrôle « Chaque mission : un nominal et au moins une exception ou
+  une panne » devient essentiel. Son indication dit ce qui manque, mission
+  par mission (« Manque : « Service en salle » — panne ou exception »).
+- La préparation par l'IA a une étape de plus, « Modes dégradés », après
+  les scénarios. Chaque case manquante (le nominal, ou une panne) est
+  demandée à l'IA par une génération ciblée sur la mission et la famille
+  (le `focus` qui servait déjà à la grille du mode Expert), en parallèle.
+  C'est la grille qui décide, pas le nombre de scénarios : avec 5
+  scénarios retenus tous nominaux, la panne est quand même demandée.
+- Dans « Vérifier », le panneau « Cas à couvrir » liste les cases vides :
+  « ✨ Proposer les scénarios manquants » relance cette seule étape, et
+  « Écrire à la main » ouvre l'étape 3.
+- Une objection se traite par un scénario, aussi en Express : « ✨
+  Traiter par un scénario de panne » (ou « … par un scénario » selon la
+  catégorie). Le scénario est créé d'après l'objection, l'objection est
+  retenue (« Traitée par le scénario SCN-003. »), puis l'IA rédige sa
+  fiche (déclencheur, décideur, résultat, critère), à relire. Pas de
+  raison à taper : le scénario en tient lieu.
+- La raison écrite par le mode Expert perd son « (étape 3) », qui
+  finissait dans le Word (§10).
+- Arbitrages :
+  - La case dégradée manquante est demandée en « panne » : c'est le mode
+    dégradé le plus critique, et celui que le CONOPS du restaurant
+    oubliait. Une exception déjà écrite suffit à couvrir la case.
+  - Les étapes du scénario né d'une objection ne sont pas rédigées par
+    l'IA : la fiche suffit à le valider, et ses étapes se posent sur la
+    carte, en mode Expert.
+  - « Accepter comme risque » reste possible : certaines objections ne
+    méritent pas un scénario. Mais le contrôle de couverture empêche
+    désormais de valider un CONOPS sans aucun mode dégradé.
+- Tests : `conopsAutopilot.test.ts` (étape `coverage`, grille seule
+  juge, échec par case) ; `conopsQuality.test.ts` (essentiel, cases
+  manquantes, objection traitée) ; e2e `express-degraded.spec.ts` (cas
+  proposés par l'IA, objection traitée par un scénario de panne) ; e2e
+  des préparations mis à jour (appels ciblés en plus).
+
+**I3 — un vrai concept proposé** (champ `conceptOverview`,
+`conopsDocument.effectiveModes`, `withoutEmptyColumns`) :
+
+- Le §5 s'ouvre sur une *vue d'ensemble* : en quelques phrases, comment
+  les missions se déroulent avec le produit, qui fait quoi, ce qui change
+  par rapport à aujourd'hui. Champ du produit (Go et TypeScript),
+  rédigé par l'IA avec les autres champs vides (« Tout préparer »,
+  « Combler les manques »), relu dans la file.
+  - Contrôle recommandé « Concept proposé présenté dans son ensemble » :
+    une phrase au moins ; « Réparer (IA) » le rédige.
+  - Le champ fait partie des textes dont on vérifie qu'ils citent le
+    CONOPS (lot I1).
+- Modes de fonctionnement : sans mode saisi, le document présente ceux
+  que les familles des scénarios retenus établissent déjà (normal :
+  nominal, charge, exception ; dégradé : panne ; maintenance), avec leurs
+  scénarios. Avant, il écrivait « À compléter » alors que la réponse
+  était sous ses yeux. Les modes saisis restent prioritaires ; le
+  contrôle (avancé) voit les modes déduits.
+- Dans le Word, une colonne vide sur toutes ses lignes (« — ») disparaît :
+  Description et Exigences de la carte Cible, Définition des mesures,
+  Objectifs des acteurs, Criticité… Un tableau réduit à sa seule première
+  colonne disparaît aussi (la traçabilité sans aucune exigence se dit en
+  une phrase). L'onglet garde toutes les colonnes : c'est là qu'on les
+  remplit.
+- Arbitrages :
+  - La vue d'ensemble est recommandée, pas essentielle : la préparation
+    par l'IA la rédige toujours ; un produit plus ancien ne se trouve pas
+    bloqué.
+  - Les modes déduits ne sont pas enregistrés : ils suivent les scénarios.
+    Les saisir (étape 3, « Proposer depuis les familles des scénarios »)
+    permet de les nommer et de les décrire autrement.
+  - « ? » (valeur de départ ou cible inconnue) n'est pas une cellule vide :
+    la colonne reste, le manque se voit.
+- Tests : `conopsQuality.test.ts` (vue d'ensemble, contrôle, réparation,
+  texte générique ; modes saisis ou déduits ; colonnes vides) ;
+  `internal/domain` (aller-retour JSON du champ) ; texte de référence 112
+  relu (modes déduits, colonnes vides retirées).
+
+**Correctif — une saisie pendant un enregistrement n'est plus perdue**
+(`ProductsScreen.runSave`) :
+
+- Constat : `conops.spec` échouait de temps en temps, le titre d'un
+  scénario revenant à l'ancien. La réponse d'un enregistrement automatique
+  remplaçait le brouillon du produit même si l'on avait tapé pendant
+  l'envoi : la frappe disparaissait de l'écran, puis du serveur, au
+  nouvel enregistrement qui suivait.
+- Le brouillon n'est remplacé par la réponse que s'il n'a pas bougé
+  pendant l'envoi, comme pour les missions (`ProjectShell.runSave`). Une
+  frappe arrivée entre-temps reste à l'écran et part à l'enregistrement
+  suivant. Le serveur n'oppose pas de conflit à un onglet qui enchaîne
+  ses propres enregistrements, même avec une date en retard.
+- Faux fournisseur des e2e : connexions gardées ouvertes 60 s (Node les
+  coupait après 5 s d'inactivité, au risque qu'un appel du serveur de
+  l'app tombe sur une connexion en train de se fermer), et fermeture
+  franche en fin de test.
+- Test : e2e `products-autosave.spec.ts`. La réponse d'un enregistrement
+  est retenue le temps de taper ; il échouait avant le correctif (« Le
+  client attend. » au lieu du texte tapé).
+
+**I5 — glossaire des sigles** (`conopsDocument.acronymsToDefine`,
+contrôle `acronyms`) :
+
+- Un sigle, c'est 2 à 6 capitales. Ceux que le texte du document emploie
+  (champs saisis, tableaux, scénarios) et que ni le glossaire du produit
+  ni celui de la méthode (CONOPS, MOA, MOE, KPI, SSS…) ne définissent
+  sont relevés, dans l'ordre du document. Pour l'exemple 112 : RGPD, AML,
+  SAMU, comme l'audit l'avait vu.
+  - Ne comptent pas : un code (SCN-001), un chiffre romain, une version
+    (V1), et les sigles du glossaire lui-même ou des documents de
+    référence (ISO, IEEE) : ils définissent ou citent.
+  - Un terme du glossaire du produit définit un sigle s'il le contient,
+    avant les deux-points (« AML : … » ou « Service d'aide médicale
+    urgente (SAMU) : … »).
+- Contrôle recommandé « Sigles du document définis au glossaire », qui
+  les nomme.
+- La consigne du champ « Termes propres au produit » les nomme aussi :
+  à l'écran, et pour l'IA, qui rédige le glossaire avec les autres
+  champs vides lors de la préparation.
+- « Réparer (IA) » ne rédige le glossaire que s'il est vide.
+- Arbitrage : un glossaire déjà commencé n'est pas réécrit par l'IA. Sa
+  proposition remplacerait la liste entière, et la rejeter la viderait,
+  termes saisis compris. Le contrôle nomme les sigles qui manquent, on
+  les ajoute à la main.
+- La détection des notions de la méthode employées (annexe D) lit
+  désormais aussi les champs saisis et le détail des scénarios ; le texte
+  de l'exemple 112 n'en change pas.
+- Tests : `conopsQuality.test.ts` (sigles relevés ou non, définis par le
+  glossaire, contrôle, consigne, réparation limitée au glossaire vide).
+
+**I6 — l'exemple 112 complet** (`help/emergencyExample.ts`) :
+
+- L'exemple montré comme modèle laissait 14 lignes « À compléter » dans
+  son Word. Il passe désormais toutes les bonnes pratiques, sauf ce que
+  seul l'exploitant peut faire : relire, approuver, valider. Il ne reste
+  qu'un « À compléter » : la validation.
+- Ajouts, chacun ancré dans la mission (acteurs, activités, chiffres,
+  codes) :
+  - justification du changement, vue d'ensemble du concept ;
+  - soutien : déploiement, formation, maintenance, retrait ;
+  - impacts sur l'organisation et pendant la transition ;
+  - analyse : avantages, inconvénients, alternatives ;
+  - journal de deux décisions ;
+  - glossaire (AML, RGPD, SAMU, centre de traitement de l'alerte, fiche
+    d'intervention) ;
+  - documents de référence réels : directive (UE) 2018/1972 art. 109,
+    RGPD, ISO/IEC/IEEE 29148, IEEE 1362 ;
+  - définitions des trois mesures d'efficacité.
+- Deux scénarios retenus de plus : SCN-005, un appel silencieux
+  (exception), et SCN-006, la mise à jour du questionnaire commun
+  (maintenance). Cela fait 5 scénarios retenus, et les modes déduits
+  couvrent normal, dégradé et maintenance.
+- Chaque besoin révélé a son exigence (SSS-001 à SSS-003), et chaque
+  scénario retenu est tracé.
+- Le partage de la décision est saisi là où il compte : la localisation
+  automatique (« le système décide »), la confirmation de position, et
+  l'engagement des moyens.
+- Arbitrages :
+  - Pas de relecteurs ni de validation dans l'exemple : ce serait montrer
+    un CONOPS validé par personne. L'exemple montre ce qu'il reste à
+    faire, à l'exploitant.
+  - Les tests qui portent sur un CONOPS en cours de rédaction partent de
+    l'exemple « non rédigé » (`testExample.unwritten`) plutôt que d'un
+    exemple volontairement incomplet.
+- Tests : `emergencyExample.test.ts` (seules relecture et validation
+  manquent ; scénarios reliés à des exigences existantes) ; texte de
+  référence 112 relu ; e2e `conops-norms` (le mode maintenance est
+  proposé aussi).
+
+**Re-mesure du parcours Express après les lots I** (brief du restaurant,
+faux fournisseur, `express-ready`) :
+
+- La re-mesure a trouvé un trou dans I1. Le décideur des trois scénarios,
+  « Serveur », figurait toujours parmi les acteurs de la Cible proposée
+  par l'IA, mais sans plus aucune activité : le contrôle le laissait
+  passer. C'est exactement le cas de l'audit. Désormais, le décideur
+  doit *agir* dans la mission, c'est-à-dire y avoir au moins une
+  activité (`conopsSubstance.actingActors`). Le panneau « Qui décide ? »,
+  l'avertissement de la fiche et celui de la file ne proposent que ces
+  acteurs.
+- Résultats :
+  - 11 appels à l'IA, un de plus que la mesure H (l'étape « Modes
+    dégradés » demande la panne qui manquait) ;
+  - en arrivant dans « Vérifier », 7 essentiels manquent : les 6 de la
+    mesure H, plus le décideur à corriger ;
+  - « prêt à valider » est atteint en 46 clics et 12 saisies, contre 39
+    et 8 : 3 décideurs à choisir, la relecture des scénarios en plus. Le
+    mode Expert ne s'ouvre jamais ; la validation suit.
+- Le critère de l'Express (« prêt à valider » sans le mode Expert)
+  reste tenu, avec un document qui couvre maintenant un mode dégradé et
+  dont chaque décideur agit dans la mission.
+- Tests : `conopsQuality.test.ts` (acteur de la Cible sans activité) ;
+  e2e `express-verify` (seuls les acteurs qui agissent sont proposés).
+
+### Aller plus vite sans toucher à la qualité (lots J de l'audit « mutualiser les appels à l'IA »)
+
+L'audit a relevé, pour chaque appel à l'IA, ce qu'il envoie et ce dont il
+dépend. Pour une mission, « Partir d'un brief » fait 10 à 11 appels en
+10 étapes qui s'attendent. La lecture du brief et la rédaction des
+champs vides sont déjà regroupées en un appel chacune. Trois lots ont été retenus, ceux qui ne changent ni un
+prompt ni ce que l'IA reçoit. Les fusions de prompts (J3 : fiches
+complètes dès la génération ; J4 : rôles dans le même appel que les
+fiches) attendent l'outil de mesure de la qualité (`npm run eval`) lancé
+avec une vraie clé, avant et après.
+
+**J5 — mesurer chaque étape** (`StageResult.durationMs`,
+`formatDuration`, rapport de l'eval) :
+
+- Chaque étape terminée porte sa durée, affichée dans la progression
+  (« ✓ Revue contradictoire — 1 objection à trancher · 24 s »), lecture
+  du brief et cartes comprises.
+- Le rapport de `npm run eval` donne la durée de chaque étape, en plus
+  du nombre d'appels et de la durée totale : deux lancements se
+  comparent étape par étape.
+
+**J1 — paralléliser sans changer ce que l'IA reçoit**
+(`runAutopilot` : `group`, `targetLauncher`, `targetsInFlight` ;
+`pool.createLimiter` ; `aiErrors.isRateLimited`) :
+
+- La revue contradictoire, les rôles et les mesures d'efficacité partent
+  ensemble, après les fiches. Aucun ne lit ce que les autres produisent :
+  - la revue ne lit ni rôles ni mesures ;
+  - ses objections, encore « à trancher », n'apparaissent pas dans le
+    texte du document que lisent les rôles ;
+  - les mesures ne lisent que le cadrage et les critères de succès.
+
+  Un test vérifie que les rôles et les mesures reçoivent exactement ce
+  qu'ils recevaient quand ils suivaient la revue.
+- La Cible d'une mission part dès que sa carte est prête
+  (`BriefMapsIo.onMapped`), sans attendre les cartes des autres missions.
+  L'étape « Cible » attend ces demandes déjà lancées au lieu de les
+  refaire. Un seul plafond de 3 appels simultanés couvre les cartes et
+  les Cibles. Même demande, même application qu'avant.
+- Si le fournisseur limite le débit (429, après les nouvelles tentatives
+  du serveur), la suite de la préparation passe en série, et ce qui a
+  été refusé est redemandé une fois, seul. C'est une précaution pour les
+  offres gratuites, dont les limites de débit sont basses.
+- L'outil de mesure de la qualité suit le même enchaînement que
+  l'application.
+- Mesure avec l'IA simulée (600 ms par appel, brief du restaurant) : la
+  préparation passe de 6,4 s à 5,9 s, une étape de moins, avec les mêmes
+  11 appels. Avec un vrai modèle, une étape vaut 30 à 60 s (estimation,
+  à mesurer par J5). Avec plusieurs missions, s'ajoute l'attente de la
+  carte la plus lente, que les Cibles n'attendent plus.
+
+**J2 — objections traitées par lot, dans « Vérifier »**
+(`ProductsScreen.scheduleDetails`, `exclusive`) :
+
+- « Traiter par un scénario » reste disponible pendant une préparation.
+  Les scénarios sont créés tout de suite. Leurs fiches sont rédigées en
+  une seule demande, 1,2 s après le dernier clic, ou à la fin de la
+  préparation en cours. C'est la même étape « fiches » qu'avant : elle
+  reprend déjà tous les scénarios dont la fiche est incomplète.
+- Une seule préparation tourne à la fois (`runningRef`). Une demande
+  faite pendant une préparation attend sa fin au lieu d'être ignorée.
+- Gain : un appel et une attente de moins par objection au-delà de la
+  première.
+
+- Arbitrages :
+  - Pas de fusion de prompts sans mesure de la qualité : l'objectif est
+    « qualité inchangée », et seule l'eval, avec une vraie clé, peut la
+    garantir pour J3 et J4.
+  - Le repli en série coûte du temps quand le débit est limité. Il
+    l'emporte sur l'échec : une étape refusée qui reste en erreur oblige
+    à « Réessayer » à la main.
+  - Les trois lots sont dans un même commit : ils touchent les mêmes
+    fonctions (`runAutopilot.stage`, `ProductsScreen.mapThenPrepare`).
+- Tests : `conopsSpeed.test.ts` (départ simultané, entrées identiques à
+  l'ancien ordre, repli sur 429, Cible lancée dès sa carte sans être
+  redemandée, plafond commun, format des durées) ; e2e
+  `express-degraded` (deux objections, une seule demande de fiches) ;
+  ordre des appels mis à jour dans `ai-autopilot` et `ai-fullstack`.
+
+### Revue qualité : code, ergonomie, livrable (après les lots J)
+
+Demande : « revoir la qualité du code, une UX de qualité, une bonne
+ergonomie, tout automatisé, avec un livrable CONOPS de qualité ». La
+revue a regardé les écrans réels (bureau et téléphone), le code des lots
+récents et le Word exporté. Les défauts nets sont corrigés ; ce qui
+demande un arbitrage est proposé à part.
+
+**Téléphone** (`ProjectShell.isPhone`, `App.css`) :
+
+- Constat : à 390 px, le menu de gauche gardait 300 px et l'écran du
+  produit n'en avait plus que 90. Les onglets Express s'empilaient sous
+  le lien « Mode expert ». Express était inutilisable sur un téléphone.
+- Sous 720 px, le menu démarre replié, quelle que soit la préférence
+  enregistrée (celle du poste). Il se replie après chaque choix de
+  produit ou de mission. Déplié, il passe par-dessus l'écran au lieu de
+  le pousser.
+- Les trois onglets tiennent sur une ligne, « Mode expert » dessous. Les
+  boutons d'une objection passent à la ligne au lieu de déborder.
+
+**Express, écran « Décrire »** (`ExpressJourney`) :
+
+- Une préparation finie montre d'abord « Vérifier ce que l'IA a
+  préparé → ». « Relancer la préparation » devient un lien secondaire.
+  Avant, le bouton violet « Tout préparer » restait l'action la plus
+  visible, comme si rien n'était fait. Relancer ne remplace rien : chaque
+  étape saute ce qui est déjà fait.
+- Les numéros à deux chiffres de l'avancement (« 10. », « 11. ») ne
+  sont plus rognés.
+
+**Express, écran « Vérifier »** (`ExpressJourney`, `ExpressVerify`,
+`conopsSubstance.deciderGroups`) :
+
+- La liste « Pour pouvoir le faire valider » suit l'ordre des panneaux.
+  Avant, « Régler ci-dessous » faisait monter et descendre la page.
+- « Qui décide ? » : un même décideur mal placé dans plusieurs scénarios
+  d'une mission se corrige en un choix (« Remplacer dans les N
+  scénarios »). C'est le cas courant, car l'IA reprend le même acteur.
+  La liste et son bouton ont leur propre ligne.
+- Les liens du bas « N objections à trancher / N remarques du relecteur
+  IA » sont retirés de l'Express. Ils doublaient les panneaux Objections
+  et Commentaires, et renvoyaient au mode Expert.
+
+**Express, écran « Exporter »** (`ConopsPanel`, `DocumentActions`) :
+
+- « Pas encore prêt à valider » renvoie à « 2. Vérifier » (« N points à
+  régler »). Avant, il envoyait vers les étapes du mode Expert.
+- Actions du document (demande utilisateur : « ranger les boutons en
+  haut à droite dans un menu ») : six boutons côte à côte deviennent
+  « Exporter (Word) », en bouton principal, et un menu « Actions » en
+  trois groupes titrés. Chaque entrée a une ligne d'explication :
+  - Exporter : document Word, imprimer / PDF, charte de l'export ;
+  - IA : combler les manques, faire relire ;
+  - Validation : valider et figer.
+  Ce qui tourne encore (export, rédaction, relecture) s'affiche à côté,
+  puisque le menu se ferme au clic.
+- Le texte d'un champ n'hérite plus du gras de son libellé. « Modifier —
+  étape » n'est plus étiré, texte centré, sur toute la largeur.
+- L'export d'une version figée s'appelle « Exporter cette version
+  (Word) ». Deux boutons « Exporter (Word) » pour deux documents
+  différents prêtaient à confusion.
+
+**Code** (`ProductsScreen`, `HeaderMenu`) :
+
+- La préparation appartient au produit qui l'a lancée (`autopilotFor`).
+  Avant, ouvrir un autre produit montrait l'avancement du précédent :
+  avec le point « Décrire » ci-dessus, son « Tout préparer » aurait
+  disparu. Un autre produit ne voit que l'occupation de l'IA : ses
+  boutons restent désactivés jusqu'à la fin.
+- Le lot de fiches en attente (J2) garde l'id de son produit. Il
+  s'annule en changeant de produit ou en quittant l'écran. Avant, un lot
+  en attente partait sur le produit ouvert entre-temps.
+- Les menus déroulants se ferment avec Échap et rendent la main à leur
+  déclencheur ; le déclencheur annonce son état (`aria-expanded`).
+
+**Livrable** : le Word du produit de test (restaurant, préparé par l'IA
+simulée) a été relu. La structure tient : statut honnête, propositions
+de l'IA signalées et comptées, trous marqués « [à chiffrer] » et « À
+compléter ». Son texte est celui de l'IA simulée et ne juge pas la
+rédaction. La référence de qualité reste l'exemple 112 (lot I6), dont le
+texte complet est figé par instantané.
+
+- Arbitrages :
+  - Des groupes titrés plutôt que des sous-menus en cascade. Six entrées
+    tiennent dans un seul panneau, et un sous-menu qui s'ouvre au survol
+    ne marche pas au doigt sur un téléphone.
+  - « Exporter (Word) » reste à un clic hors du menu : c'est l'action
+    la plus fréquente de l'écran. Il figure aussi dans le menu, avec son
+    explication, pour qu'on le trouve en parcourant les actions.
+  - Sur téléphone, la préférence « menu déplié » est ignorée au
+    démarrage, mais pas effacée. Elle reste celle du poste.
+  - Revue et menu sont dans un même commit : ils touchent les mêmes
+    fichiers (`ConopsPanel`, `App.css`), et le menu est un point de la
+    même revue d'ergonomie.
+- Tests :
+  - nouveau : `conopsQuality.test.ts` (un décideur, plusieurs scénarios,
+    un groupe) ;
+  - nouveau e2e `express-phone` (390 px) : menu replié, rien ne déborde,
+    onglets sur une ligne, décideur corrigé en un choix, plus de liens
+    en double, « pas encore prêt » renvoie à Vérifier ;
+  - mis à jour pour ouvrir le menu « Actions » : `ai-drafting`,
+    `collaboration`, `conops`, `conops-norms`, `express-mode`.
+
+### Importer les données d'une version précédente (dossier data d'avant la refonte)
+
+Demande : « les /data des versions précédentes, avant la refonte, doivent
+pouvoir être importés dans cette nouvelle version pour un produit
+(diagrammes, informations produit) ».
+
+**Mesure d'abord** : quatre anciennes versions ont été reconstruites
+(`git worktree`, `go build`), et chacune a écrit un jeu de données par sa
+propre API. Les fichiers sont donc exactement ceux que ces versions
+écrivaient. Ces jeux sont conservés dans
+`internal/service/testdata/legacy` :
+- c4bb410, le plus ancien de l'historique : missions seules, exigences
+  dans la Cible ;
+- 48b0e2b : premiers produits ;
+- a1c953e~1 : exigences encore dans les missions ;
+- 1b616aa~1 : juste avant la refonte.
+
+Résultat :
+
+- **Posé tel quel**, chaque dossier se charge dans la nouvelle version.
+  Les missions, les diagrammes Actuel et Cible, les personas, les
+  irritants et les user stories sont là. Les informations produit aussi :
+  vision, différenciateurs, piliers, KPI, et les champs CONOPS d'avant la
+  refonte, les anciennes hypothèses devenant des hypothèses qualifiées.
+  La migration existante déplace les exigences vers le produit. Aucune
+  erreur sur les 10 écrans parcourus (Express, Expert, diagramme).
+- **Ce qui manquait** :
+  - faire entrer un ancien dossier dans une installation qui a déjà ses
+    données : `products.json` est un fichier unique, il ne se fusionne pas
+    en copiant des dossiers ;
+  - reprendre les exigences et les tests de la Cible d'une mission
+    restée sans produit : aucune migration ne les reprenait.
+
+**L'import** (`service.LegacyImportService`, `POST /api/import/legacy`,
+`LegacyImportModal`, `legacyFolder.ts`) :
+
+- Accès : menu ☰ des produits → « Importer d'une ancienne version… », ou
+  depuis l'écran vide. On choisit le dossier data entier, ou son archive
+  .zip. Le dossier est seulement lu, jamais modifié. Seuls
+  `products.json` et les `<mission>/project.json` sont lus ; les
+  sauvegardes `backups/` sont ignorées.
+- On choisit ce qu'on reprend : un ancien produit et ses missions (à
+  cocher), avec ou sans ses informations, ou les missions sans produit.
+  On choisit aussi où : un nouveau produit, ou le produit ouvert.
+- Le serveur relit chaque fichier par les types et la normalisation
+  existants (`json.Unmarshal`, `Normalize`, `Validate`) :
+  - les missions gardent leur id et sont rattachées au produit ;
+  - les exigences et tests de leur Cible rejoignent le produit, comme la
+    migration de démarrage ;
+  - les personas inconnus de l'installation rejoignent l'écran Personas.
+- Rien n'est écrasé dans un produit existant :
+  - un champ texte n'est repris que s'il est vide ;
+  - un élément de liste n'est ajouté que s'il manque (même id ; même nom
+    pour les KPI et les versions, et les liens des missions suivent
+    l'homonyme) ;
+  - un code déjà pris passe au suivant (SCN-002, HYP-002…).
+  La fusion est générique, sur le JSON : un champ ajouté demain est repris
+  sans toucher à l'import.
+- Réimporter le même dossier n'ajoute rien : missions déjà présentes et
+  éléments déjà là sont ignorés, et le compte rendu le dit.
+- Une référence sans cible dans l'ancien dossier, par exemple un test dont
+  l'exigence manque, est écartée et signalée. Sinon tout le produit serait
+  refusé à la validation.
+- Le produit ouvert qui reçoit l'import enregistre d'abord ses
+  modifications en attente, puis repart de la version importée. Côté
+  serveur, l'import est noté comme « autre auteur » : un onglet resté sur
+  la version d'avant reçoit le bandeau « modifié ailleurs » au lieu
+  d'écraser l'import en silence.
+
+- Arbitrages :
+  - Fusion sur le serveur plutôt que dans le navigateur : on y retrouve
+    les types, la normalisation et la validation qui lisent déjà les
+    fichiers sur disque. Le navigateur ne fait que lire le dossier et
+    montrer un aperçu (noms, nombres).
+  - Le dossier entier est envoyé, pas fichier par fichier : il est petit
+    (des dizaines de Ko par mission), et l'aperçu comme l'import le lisent
+    d'un bloc. Les portraits de persona, plus lourds, restent rares.
+  - Les ids des missions sont gardés : les scénarios du CONOPS et les
+    traces y renvoient. Une mission déjà présente sous le même id est
+    ignorée plutôt que dupliquée.
+  - `jszip` devient une dépendance directe, à la version déjà présente
+    via `docx` et `exceljs`. Le lockfile ne gagne aucun paquet.
+- Corrigé au passage : le compte rendu de l'import renvoyait `filled:
+  null` quand aucun champ texte n'était repris. L'écran plantait, ce que
+  l'e2e a montré. Le serveur renvoie désormais une liste vide, et le
+  client se protège.
+- Tests :
+  - Go : chaque ancien dossier se charge en place (garde-fou contre un
+    futur changement de type d'un champ) ;
+  - Go : import dans un nouveau produit, pour les 4 versions ;
+  - Go : import dans un produit existant (rien d'écrasé, KPI homonyme et
+    lien de mission reporté, codes renumérotés) ;
+  - Go : réimport sans doublon, référence orpheline écartée, route API et
+    409 pour l'onglet resté sur la version d'avant ;
+  - vitest `legacyFolder.test.ts` : dossier, archive .zip, sauvegardes
+    ignorées, fichier abîmé signalé ;
+  - e2e `legacy-import` : dossier d'avant la refonte vers un nouveau
+    produit ; .zip de la plus ancienne version vers le produit ouvert, qui
+    reste enregistrable.

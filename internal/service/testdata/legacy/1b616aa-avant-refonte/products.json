@@ -1,0 +1,103 @@
+{
+  "20261229-commande-table-a496a509": {
+    "id": "20261229-commande-table-a496a509",
+    "name": "Commande à table",
+    "createdAt": "2026-12-29T18:16:01.139195239Z",
+    "updatedAt": "2026-12-29T18:16:01.142515122Z",
+    "visionStatement": "Commander sans attendre, sans erreur.",
+    "differentiators": [
+      "Pas d’application à installer"
+    ],
+    "pillars": [
+      "Rapidité",
+      "Fiabilité"
+    ],
+    "kpis": [
+      {
+        "id": "k1",
+        "name": "Attente avant de commander",
+        "unit": "min",
+        "baseline": "12",
+        "target": "3",
+        "pillar": "Rapidité"
+      }
+    ],
+    "specifications": [
+      {
+        "id": "sp1",
+        "code": "SSS-001",
+        "type": "SystemRequirement",
+        "text": "Le système doit transmettre la commande en cuisine en moins de 10 s.",
+        "status": "",
+        "priority": ""
+      }
+    ],
+    "testScenarios": [
+      {
+        "id": "ts1",
+        "code": "TC-001",
+        "title": "Commande transmise",
+        "specificationId": "sp1",
+        "steps": [
+          {
+            "action": "Valider la commande",
+            "expectedResult": ""
+          }
+        ],
+        "acceptanceCriteria": [],
+        "status": "draft"
+      }
+    ],
+    "userStories": [],
+    "pendingImpactReviewMissionIds": [],
+    "pendingScopeReviewMissionIds": [],
+    "versions": [
+      {
+        "id": "v1",
+        "name": "V1"
+      }
+    ],
+    "conops": {
+      "problem": "Aux heures de pointe, un client attend 12 minutes avant de commander.",
+      "places": "Salle de 40 tables, wifi de la brasserie.",
+      "assumptions": [
+        "Les clients ont un téléphone."
+      ],
+      "risks": [
+        "Le wifi tombe pendant le service."
+      ],
+      "decisions": [
+        {
+          "id": "d1",
+          "date": "2026-10-01",
+          "subject": "Paiement",
+          "decision": "Hors périmètre V1",
+          "reason": "Priorité à la commande"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "s1",
+          "code": "SCN-001",
+          "title": "Commander seul depuis sa table",
+          "kind": "nominal",
+          "missionId": "20261229-servir-un-client-table-a398668a",
+          "trigger": "Le client scanne le QR code",
+          "steps": [
+            {
+              "id": "sst1",
+              "activityId": "t1",
+              "actor": "Client",
+              "action": "Commande"
+            }
+          ],
+          "outcome": "La commande arrive en cuisine",
+          "specificationIds": [
+            "sp1"
+          ]
+        }
+      ],
+      "snapshots": []
+    }
+  }
+}

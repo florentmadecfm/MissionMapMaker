@@ -1,0 +1,26 @@
+{
+  "20261229-commande-table-678c6d2f": {
+    "id": "20261229-commande-table-678c6d2f",
+    "name": "Commande à table",
+    "createdAt": "2026-12-29T18:15:57.805559333Z",
+    "updatedAt": "2026-12-29T18:15:57.808079585Z",
+    "visionStatement": "Commander sans attendre, sans erreur.",
+    "differentiators": [
+      "Pas d’application à installer"
+    ],
+    "pillars": [
+      "Rapidité",
+      "Fiabilité"
+    ],
+    "kpis": [
+      {
+        "id": "k1",
+        "name": "Attente avant de commander",
+        "unit": "min",
+        "baseline": "12",
+        "target": "3",
+        "pillar": "Rapidité"
+      }
+    ]
+  }
+}

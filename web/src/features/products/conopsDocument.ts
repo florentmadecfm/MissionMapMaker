@@ -1,9 +1,9 @@
-import type { Activity, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
+import type { Activity, ConopsMode, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import type { JourneyStep } from './journey'
 import { ALL_VERSIONS, computeCoverage, versionLabel, versionState, versionTagOf } from './productVersions'
 import { actorName, bare, deName, isOut, joinFr, mid, nb, sortedActivities, targetOf } from './conopsShared'
 import { HYPOTHESIS_STATUS_LABEL, fallenAlert, hypothesisStatus, statedHypotheses } from './conopsHypotheses'
-import { type ScenarioView, decisionShares, discardedScenarios, retainedScenarios, scenarioKindLabel, scenarioViews } from './conopsScenarios'
+import { type ScenarioView, decisionShares, discardedScenarios, retainedScenarios, scenarioKindLabel, scenarioViews, suggestedModes } from './conopsScenarios'
 import { challengeStatus } from './conopsChallenges'
 import { roleImpacts, unchangedRoles } from './conopsImpacts'
 import { GLOSSARY } from '../help/glossary'
@@ -121,7 +121,12 @@ function missionSection(product: Product, missions: Project[], document = false)
   const topKpis = product.kpis.filter((k) => !k.parentId)
   blocks.push(
     topKpis.length === 0
-      ? { kind: 'missing', text: 'Aucun KPI : définissez-les dans Produit › Stratégie (ils deviennent les mesures d’efficacité, §9).' }
+      ? {
+          kind: 'missing',
+          text: document
+            ? 'indicateurs des effets attendus (valeur de départ et cible), repris au §9.'
+            : 'Aucun KPI : définissez-les dans Produit › Stratégie (ils deviennent les mesures d’efficacité, §9).',
+        }
       : document
         ? {
             kind: 'paragraph',
@@ -253,7 +258,7 @@ function currentSection(missions: Project[], document = false): ConopsSection {
   for (const m of missions) {
     blocks.push({ kind: 'heading', text: `Mission « ${m.name} » — état actuel` })
     if (m.activities.length === 0) {
-      blocks.push({ kind: 'missing', text: 'État actuel non décrit (variante Actuel vide).' })
+      blocks.push({ kind: 'missing', text: document ? 'description de la mission telle qu’elle se déroule aujourd’hui.' : 'État actuel non décrit (variante Actuel vide).' })
       continue
     }
     blocks.push({
@@ -306,7 +311,7 @@ function currentSection(missions: Project[], document = false): ConopsSection {
     id: 'current',
     number: '2',
     title: 'Situation actuelle et justification du changement',
-    purpose: 'Pratiques actuelles, limites, irritants chiffrés (variante Actuel des missions) ; pourquoi changer, et dans quel ordre.',
+    purpose: 'Pratiques actuelles, limites, irritants chiffrés ; pourquoi changer, et dans quel ordre.',
     blocks,
   }
 }
@@ -373,7 +378,7 @@ function actorsSection(product: Product, missions: Project[], document = false):
   const others = all.filter(operationOnly)
   const blocks: ConopsBlock[] = []
   if (all.length === 0) {
-    blocks.push({ kind: 'missing', text: 'Aucun acteur : décrivez les missions liées.' })
+    blocks.push({ kind: 'missing', text: document ? 'acteurs des missions.' : 'Aucun acteur : décrivez les missions liées.' })
   } else {
     blocks.push({
       kind: 'table',
@@ -407,11 +412,8 @@ function actorsSection(product: Product, missions: Project[], document = false):
     if (shares.length > 0) {
       blocks.push({ kind: 'heading', text: 'Qui décide quoi (d’après les scénarios)' })
       blocks.push(document ? { kind: 'paragraph', text: `${shares.map(bare).join('. ')}.` } : { kind: 'list', items: shares })
+      blocks.push({ kind: 'paragraph', text: 'Le détail, étape par étape, est dans les scénarios opérationnels (§6).' })
     }
-    blocks.push({
-      kind: 'paragraph',
-      text: 'Le partage précis des décisions entre l’humain et le produit est décrit étape par étape dans les scénarios opérationnels (§6).',
-    })
   }
   return {
     id: 'actors',
@@ -570,13 +572,16 @@ function environmentSection(product: Product, missions: Project[], document = fa
       { kind: 'field', field: 'places', label: 'Lieux et conditions d’exploitation', placeholder: 'Ex. salle de restaurant, terrasse, service de nuit, zones sans réseau…' },
       { kind: 'heading', text: 'Systèmes voisins' },
       systems.length === 0
-        ? { kind: 'missing', text: 'Aucun acteur de type « système » (onglet Édition, colonne Personas).' }
+        ? { kind: 'missing', text: document ? 'systèmes voisins avec lesquels le produit fonctionne.' : 'Aucun acteur de type « système » (onglet Édition, colonne Personas).' }
         : document
           ? { kind: 'paragraph', text: `Le produit fonctionne avec ${systems.length === 1 ? 'le système' : 'les systèmes'} ${joinFr(systems)}.` }
           : { kind: 'list', items: systems },
       { kind: 'heading', text: 'Interfaces du produit (échanges à sa frontière)' },
       interfaces.length === 0
-        ? { kind: 'missing', text: 'Aucune interface identifiée (versions et « Hors produit » à préciser sur les activités).' }
+        ? {
+            kind: 'missing',
+            text: document ? 'échanges à la frontière du produit (ce qu’il reçoit et transmet, avec qui).' : 'Aucune interface identifiée (versions et « Hors produit » à préciser sur les activités).',
+          }
         : document
           ? { kind: 'table', headers: ['Activité du produit', 'Sens', 'Échange', 'Avec', 'Mission'], rows: interfaceRows }
           : { kind: 'list', items: interfaces },
@@ -587,12 +592,21 @@ function environmentSection(product: Product, missions: Project[], document = fa
 }
 
 function conceptSection(product: Product, missions: Project[], document = false): ConopsSection {
-  const blocks: ConopsBlock[] = []
+  // Lot I3 (audit qualité : le §5 n'était qu'une suite de tableaux) : la
+  // vue d'ensemble du concept, en quelques phrases, avant les missions.
+  const blocks: ConopsBlock[] = [
+    {
+      kind: 'field',
+      field: 'conceptOverview',
+      label: 'Vue d’ensemble',
+      placeholder: 'En quelques phrases : comment les missions se déroulent avec le produit, qui fait quoi, ce qui change par rapport à aujourd’hui.',
+    },
+  ]
   for (const m of missions) {
     blocks.push({ kind: 'heading', text: `Mission « ${m.name} » — avec le produit` })
     const t = targetOf(m)
     if (!t) {
-      blocks.push({ kind: 'missing', text: 'Pas de Cible : créez-la depuis le diagramme de la mission.' })
+      blocks.push({ kind: 'missing', text: document ? 'déroulement de la mission avec le produit.' : 'Pas de Cible : créez-la depuis le diagramme de la mission.' })
       continue
     }
     const activities = sortedActivities(t).filter((a) => !document || !isOut(product, a))
@@ -635,7 +649,7 @@ function conceptSection(product: Product, missions: Project[], document = false)
     id: 'concept',
     number: '5',
     title: 'Concept proposé',
-    purpose: 'Comment les missions se déroulent avec le produit (variante Cible), modes de fonctionnement.',
+    purpose: 'Comment les missions se déroulent avec le produit, et ses modes de fonctionnement.',
     blocks,
   }
 }
@@ -646,8 +660,10 @@ function scenariosSection(product: Product, missions: Project[], document = fals
     id: 'scenarios',
     number: '6',
     title: 'Scénarios opérationnels',
+    // Lot I4 : un objectif descriptif, pas une consigne (« 5 à 10
+    // scénarios… » se lisait dans le Word comme un modèle à remplir).
     purpose:
-      '5 à 10 scénarios couvrant les familles (nominal, charge, exception, panne, maintenance), en récit : pourquoi, déclencheur, étapes, point de décision, résultat, critère de succès.',
+      'Ce qui se passe avec le produit dans les situations qui comptent — nominal, charge, exception, panne, maintenance : déclencheur, étapes, point de décision, résultat, critère de succès.',
     blocks: [
       ...(items.length === 0 ? [{ kind: 'missing', text: 'Aucun scénario opérationnel pour l’instant.' } as ConopsBlock] : []),
       { kind: 'scenarios', items },
@@ -859,19 +875,40 @@ function moeSection(product: Product, missions: Project[], document = false): Co
               ]),
             },
           ]
-        : [{ kind: 'missing', text: 'Aucun KPI : définissez-les dans Produit › Stratégie.' }],
+        : [{ kind: 'missing', text: document ? 'indicateurs, avec leur valeur de départ et leur cible.' : 'Aucun KPI : définissez-les dans Produit › Stratégie.' }],
   }
+}
+
+// Lot I3 : les modes saisis ; à défaut, ceux que les familles des
+// scénarios retenus établissent déjà (normal, dégradé, maintenance) — le
+// document n'écrit plus « À compléter » quand la réponse est sous ses yeux.
+export function effectiveModes(product: Product): { modes: ConopsMode[]; derived: boolean } {
+  const saved = (product.conops.modes ?? []).filter((m) => m.name?.trim())
+  if (saved.length > 0) return { modes: saved, derived: false }
+  return { modes: suggestedModes(product.conops.scenarios), derived: true }
 }
 
 // Lot D — modes de fonctionnement (IEEE 1362 §5.4), chacun illustré par
 // des scénarios ; édités à l'étape 3 (Scénariser).
 function modesBlocks(product: Product, document: boolean): ConopsBlock[] {
-  const modes = (product.conops.modes ?? []).filter((m) => m.name?.trim())
+  const { modes, derived } = effectiveModes(product)
   const codeOf = new Map(product.conops.scenarios.map((sc) => [sc.id, sc.code]))
   const codes = (ids: string[]) => ids.map((id) => codeOf.get(id)).filter((c): c is string => Boolean(c))
   const blocks: ConopsBlock[] = [{ kind: 'heading', text: 'Modes de fonctionnement' }]
+  if (derived && modes.length > 0)
+    blocks.push({
+      kind: 'paragraph',
+      text: document
+        ? 'Les familles des scénarios retenus établissent les modes suivants.'
+        : 'Déduits des familles des scénarios retenus — à confirmer ou préciser à l’étape 3 (« Proposer depuis les familles des scénarios »).',
+    })
   if (modes.length === 0) {
-    blocks.push({ kind: 'missing', text: 'Modes de fonctionnement à décrire (normal, dégradé, maintenance…), chacun avec ses scénarios — étape 3, Scénariser.' })
+    blocks.push({
+      kind: 'missing',
+      text: document
+        ? 'modes de fonctionnement (normal, dégradé, maintenance…), chacun illustré par ses scénarios.'
+        : 'Modes de fonctionnement à décrire (normal, dégradé, maintenance…), chacun avec ses scénarios — étape 3, Scénariser.',
+    })
     return blocks
   }
   if (document) {
@@ -879,7 +916,7 @@ function modesBlocks(product: Product, document: boolean): ConopsBlock[] {
       const illustrated = codes(m.scenarioIds)
       blocks.push({
         kind: 'paragraph',
-        text: `Mode « ${m.name!.trim()} »${m.description?.trim() ? ` : ${bare(m.description)}` : ''}.${illustrated.length > 0 ? ` Scénarios : ${joinFr(illustrated)}.` : ''}`,
+        text: `Mode « ${m.name!.trim()} »${m.description?.trim() ? ` : ${mid(m.description)}` : ''}.${illustrated.length > 0 ? ` Scénarios : ${joinFr(illustrated)}.` : ''}`,
       })
     }
     return blocks
@@ -944,8 +981,9 @@ function analysisSection(product: Product, document: boolean): ConopsSection {
   }
 }
 
-// Texte d'un bloc, pour repérer les notions du glossaire qu'il emploie.
-function blockText(b: ConopsBlock): string {
+// Texte d'un bloc, pour repérer les notions du glossaire et les sigles
+// qu'il emploie — champs saisis compris (lot I5).
+function blockText(b: ConopsBlock, conops?: ProductConops): string {
   switch (b.kind) {
     case 'heading':
     case 'lead':
@@ -959,10 +997,13 @@ function blockText(b: ConopsBlock): string {
     case 'mapOrTable':
       return [...b.headers, ...b.rows.flat()].join(' ')
     case 'field':
+      return `${b.label} ${conops?.[b.field] ?? ''}`
     case 'listField':
-      return b.label
+      return `${b.label} ${(conops?.[b.field] ?? []).join(' ')}`
     case 'scenarios':
-      return b.items.map((v) => [v.title, v.trigger, v.outcome].join(' ')).join(' ')
+      return b.items
+        .map((v) => [v.title, v.rationale, v.trigger, ...v.steps.map((st) => `${st.actor} ${st.action}`), v.decisionPoint, v.outcome, v.successCriterion, ...v.needs].join(' '))
+        .join(' ')
     default:
       return ''
   }
@@ -970,17 +1011,43 @@ function blockText(b: ConopsBlock): string {
 
 const mentions = (text: string, name: string) => new RegExp(`(^|[^\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu').test(text)
 
+// Lot I5 (audit qualité : AML, RGPD, SAMU employés sans être définis) :
+// les sigles — 2 à 6 capitales — que le texte du document emploie et que
+// ni le glossaire du produit ni celui de la méthode ne définissent. Le
+// glossaire et les documents de référence (ISO, IEEE…) n'en emploient
+// pas : ils définissent ou citent. Un code (SCN-001) n'est pas un sigle.
+const ACRONYM = /(?<![\p{L}\p{N}])\p{Lu}{2,6}(?![\p{L}\p{N}]|-\d)/gu
+const ROMAN = /^[IVXLCDM]+$/
+export function acronymsToDefine(sections: ConopsSection[], conops: ProductConops): string[] {
+  const defined = new Set<string>()
+  const define = (t: string) => {
+    for (const m of t.matchAll(ACRONYM)) defined.add(m[0])
+  }
+  for (const e of GLOSSARY) [e.term, ...(e.aliases ?? [])].forEach(define)
+  for (const item of conops.glossary ?? []) define(item.split(':')[0] ?? '')
+  const found: string[] = []
+  for (const s of sections) {
+    if (s.id === 'glossary' || s.id === 'references') continue
+    for (const m of s.blocks.map((b) => blockText(b, conops)).join(' ').matchAll(ACRONYM))
+      if (!ROMAN.test(m[0]) && !defined.has(m[0]) && !found.includes(m[0])) found.push(m[0])
+  }
+  return found
+}
+
 // Lot D — annexe D : les termes propres au produit (saisis) et ceux de la
 // méthode que le document emploie (glossaire de l'application).
-function glossaryAnnex(sections: ConopsSection[]): ConopsSection {
-  const text = sections.flatMap((s) => [s.title, s.purpose, ...s.blocks.map(blockText)]).join(' ')
+function glossaryAnnex(sections: ConopsSection[], conops: ProductConops): ConopsSection {
+  const text = sections.flatMap((s) => [s.title, s.purpose, ...s.blocks.map((b) => blockText(b, conops))]).join(' ')
   const used = GLOSSARY.filter((e) => [e.term, ...(e.aliases ?? [])].some((n) => mentions(text, n)))
+  // Lot I5 : la consigne du champ nomme les sigles à définir — à l'écran
+  // comme pour l'IA, qui rédige le glossaire avec les autres champs vides.
+  const missing = acronymsToDefine(sections, conops)
   const blocks: ConopsBlock[] = [
     {
       kind: 'listField',
       field: 'glossary',
       label: 'Termes propres au produit',
-      placeholder: 'Une ligne par terme : « Terme : définition » (sigles, notions du métier).',
+      placeholder: `Une ligne par terme : « Terme : définition » (sigles, notions du métier).${missing.length > 0 ? ` Sigles du document à définir : ${missing.join(', ')}.` : ''}`,
     },
   ]
   if (used.length > 0) {
@@ -993,7 +1060,7 @@ function glossaryAnnex(sections: ConopsSection[]): ConopsSection {
 // Lot F — annexe F : de chaque scénario retenu aux exigences (SSS) et aux
 // tests qui en découlent. Sortie du §6 du Word, où « Exigences : aucune ;
 // tests : aucun » répété sous chaque scénario n'apprenait rien au lecteur.
-function traceabilityAnnex(product: Product): ConopsSection {
+function traceabilityAnnex(product: Product, document: boolean): ConopsSection {
   const specCode = new Map(product.specifications.map((sp) => [sp.id, sp.code]))
   const rows = retainedScenarios(product.conops).map((sc) => {
     const specs = sc.specificationIds.filter((id) => specCode.has(id))
@@ -1011,7 +1078,7 @@ function traceabilityAnnex(product: Product): ConopsSection {
         ? [{ kind: 'missing', text: 'Aucun scénario retenu.' }]
         : [
             ...(linked < rows.length
-              ? [{ kind: 'missing', text: `${nb(rows.length - linked, 'scénario')} sans exigence liée — étape 6, Exiger et essayer.` } as ConopsBlock]
+              ? [{ kind: 'missing', text: `${nb(rows.length - linked, 'scénario')} sans exigence liée${document ? '.' : ' — étape 6, Exiger et essayer.'}` } as ConopsBlock]
               : []),
             { kind: 'table', headers: ['Scénario', 'Exigences', 'Tests'], rows, edit: 'exiger' },
           ],
@@ -1037,6 +1104,19 @@ const referencesAnnex = (product: Product): ConopsSection => {
         : []),
     ],
   }
+}
+
+// Lot I3 (audit qualité : colonnes « Description », « Exigences »,
+// « Définition » remplies de « — » dans le Word) : en mode document, une
+// colonne vide sur toutes ses lignes disparaît ; un tableau réduit à sa
+// première colonne aussi (le texte qui l'accompagne dit déjà ce qui manque).
+const EMPTY_CELL = new Set(['', '—'])
+function withoutEmptyColumns(block: ConopsBlock): ConopsBlock | null {
+  if ((block.kind !== 'table' && block.kind !== 'mapOrTable') || block.rows.length === 0) return block
+  const keep = block.headers.map((_, i) => i === 0 || block.rows.some((r) => !EMPTY_CELL.has((r[i] ?? '').trim())))
+  if (keep.every(Boolean)) return block
+  if (block.kind === 'table' && keep.filter(Boolean).length === 1) return null
+  return { ...block, headers: block.headers.filter((_, i) => keep[i]), rows: block.rows.map((r) => r.filter((_, i) => keep[i])) }
 }
 
 export function buildConops(product: Product, missions: Project[], options: ConopsBuildOptions = {}): ConopsDocument {
@@ -1074,12 +1154,14 @@ export function buildConops(product: Product, missions: Project[], options: Cono
         ],
       },
   ]
-  sections.push(glossaryAnnex(sections), referencesAnnex(product), traceabilityAnnex(product))
+  sections.push(glossaryAnnex(sections, product.conops), referencesAnnex(product), traceabilityAnnex(product, d))
   return {
     title: `Concept d’opérations — ${product.name}`,
     level: CONOPS_LEVEL,
     productName: product.name,
     missionNames: missions.map((m) => m.name),
-    sections,
+    sections: d
+      ? sections.map((s) => ({ ...s, blocks: s.blocks.map(withoutEmptyColumns).filter((b): b is ConopsBlock => b !== null) }))
+      : sections,
   }
 }

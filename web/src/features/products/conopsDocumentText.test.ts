@@ -6,6 +6,7 @@ import { acceptTarget, isTargetPending, markTargetPending, pendingProposals, tar
 import { OUT_OF_PRODUCT } from './productVersions'
 import { acceptAi, applyDrafts, conopsDraftContext, fieldsToRepair, isAiPending, missingFields, sectionPending, withEdit } from './conopsDraft'
 import { AI_REVIEWER, conopsChanges, conopsPlainText, conopsProofreadContext, withAiRemarks } from './conopsText'
+import { unwritten } from './testExample'
 
 // Lot F de l'audit (« le livrable se lit comme un export de base de
 // données », et aucun test ne lisait le texte produit) : le CONOPS de
@@ -117,10 +118,12 @@ describe('annexe D, glossaire (lot F)', () => {
 })
 
 describe('premier jet des champs par l’IA (lot G1)', () => {
-  const screenDoc = buildConops(product, [mission])
+  // Un CONOPS encore en rédaction (l’exemple 112 est complet, lot I6).
+  const draft = unwritten(product)
+  const screenDoc = buildConops(draft, [mission])
 
   it('repère les champs vides à rédiger, jamais la validation ni les anciennes hypothèses', () => {
-    const keys = missingFields(screenDoc, product.conops).map((f) => f.key)
+    const keys = missingFields(screenDoc, draft.conops).map((f) => f.key)
     expect(keys).toEqual(expect.arrayContaining(['changeReasons', 'training', 'organizationalImpacts', 'advantages', 'references']))
     expect(keys).not.toEqual(expect.arrayContaining(['validatedBy']))
     expect(keys).not.toContain('validatedAt')
@@ -129,19 +132,19 @@ describe('premier jet des champs par l’IA (lot G1)', () => {
   })
 
   it('« Réparer » vise les champs de la bonne pratique, vides ou trop sommaires', () => {
-    const conops = { ...product.conops, changeReasons: 'Trop lent', changePriorities: 'V1 d’abord' }
+    const conops = { ...draft.conops, changeReasons: 'Trop lent', changePriorities: 'V1 d’abord' }
     expect(fieldsToRepair('justification', screenDoc, conops).map((f) => f.key)).toEqual(['changeReasons'])
     expect(fieldsToRepair('support', screenDoc, conops).map((f) => f.key)).toEqual(['training', 'maintenance', 'retirement'])
     expect(fieldsToRepair('scenarios', screenDoc, conops)).toEqual([])
   })
 
   it('envoie le document et les champs demandés ; applique et marque les propositions', () => {
-    const fields = fieldsToRepair('support', screenDoc, product.conops)
-    const ctx = conopsDraftContext(product, [mission], fields)
+    const fields = fieldsToRepair('support', screenDoc, draft.conops)
+    const ctx = conopsDraftContext(draft, [mission], fields)
     expect(ctx.fields.map((f) => f.key)).toEqual(['training', 'maintenance', 'retirement'])
     expect(ctx.document.find((s) => s.id === 'actors')?.text).toContain('Opérateur de prise d’appel')
-    const refs = missingFields(screenDoc, product.conops).filter((f) => f.key === 'references')
-    const { conops, applied } = applyDrafts(product.conops, [...fields, ...refs], [
+    const refs = missingFields(screenDoc, draft.conops).filter((f) => f.key === 'references')
+    const { conops, applied } = applyDrafts(draft.conops, [...fields, ...refs], [
       { key: 'training', text: ' Deux demi-journées par opérateur. ' },
       { key: 'maintenance', text: '  ' },
       { key: 'references', items: ['- RGPD (à vérifier)', ' '] },
@@ -150,7 +153,7 @@ describe('premier jet des champs par l’IA (lot G1)', () => {
     expect(applied).toEqual(['training', 'references'])
     expect(conops.training).toBe('Deux demi-journées par opérateur.')
     expect(conops.references).toEqual(['RGPD (à vérifier)'])
-    expect(conops.problem).toBe(product.conops.problem)
+    expect(conops.problem).toBe(draft.conops.problem)
     expect(isAiPending(conops, 'training') && isAiPending(conops, 'references')).toBe(true)
     // Modifier un champ le fait sien ; « Valider » aussi.
     expect(isAiPending(withEdit(conops, { training: 'Une journée.' }), 'training')).toBe(false)

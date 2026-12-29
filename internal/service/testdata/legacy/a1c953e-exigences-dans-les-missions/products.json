@@ -1,0 +1,26 @@
+{
+  "20261229-commande-table-e344c680": {
+    "id": "20261229-commande-table-e344c680",
+    "name": "Commande à table",
+    "createdAt": "2026-12-29T18:15:59.467944026Z",
+    "updatedAt": "2026-12-29T18:15:59.470892832Z",
+    "visionStatement": "Commander sans attendre, sans erreur.",
+    "differentiators": [
+      "Pas d’application à installer"
+    ],
+    "pillars": [
+      "Rapidité",
+      "Fiabilité"
+    ],
+    "kpis": [
+      {
+        "id": "k1",
+        "name": "Attente avant de commander",
+        "unit": "min",
+        "baseline": "12",
+        "target": "3",
+        "pillar": "Rapidité"
+      }
+    ]
+  }
+}

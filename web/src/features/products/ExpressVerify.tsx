@@ -9,6 +9,8 @@ import { openComments } from './conopsReview'
 import { ReviewCircuit } from './ReviewCircuit'
 import { acceptProposals } from './aiQueue'
 import { AI_KPI, AI_ROLE, nb } from './conopsShared'
+import { deciderGroups, misplacedDecisions } from './conopsSubstance'
+import { coverageGaps } from './conopsScenarios'
 
 // Lot H3 de l'audit « mission CONOPS » : ce que l'IA ne peut pas trancher
 // à la place de l'équipe se règle ici, dans l'écran « Vérifier », sans
@@ -21,7 +23,20 @@ const DECISIONS: { status: Exclude<ChallengeStatus, 'open'>; label: string }[] =
   { status: 'discarded', label: 'Écartée' },
 ]
 
-export function ChallengeTriage({ product, onChange, readOnly }: { product: Product; onChange: (p: Product) => void; readOnly: boolean }) {
+// Lot I2 : une objection (« et si le réseau tombe ? ») se traite aussi par
+// un scénario — l'IA en rédige la fiche — plutôt que d'être seulement
+// acceptée comme risque.
+export function ChallengeTriage({
+  product,
+  onChange,
+  readOnly,
+  onTreatByScenario,
+}: {
+  product: Product
+  onChange: (p: Product) => void
+  readOnly: boolean
+  onTreatByScenario?: (challengeId: string) => void
+}) {
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const open = openChallenges(product.conops)
   if (open.length === 0) return null
@@ -30,7 +45,10 @@ export function ChallengeTriage({ product, onChange, readOnly }: { product: Prod
   return (
     <section id="express-review" className="express-panel" aria-label="Objections à trancher">
       <h4>Objections à trancher ({open.length})</h4>
-      <p className="conops-hint">Pour chacune : la retenir (le concept change), l’accepter comme risque ou l’écarter — avec sa raison, qui figurera dans le document.</p>
+      <p className="conops-hint">
+        Pour chacune : la retenir (le concept change), l’accepter comme risque ou l’écarter — avec sa raison, qui figurera dans le document. Ou la traiter par
+        un scénario : l’IA en rédige la fiche, en une seule fois pour les objections traitées d’affilée.
+      </p>
       <ul>
         {open.map((ch) => {
           const reason = reasons[ch.id] ?? ch.reason ?? ''
@@ -50,6 +68,11 @@ export function ChallengeTriage({ product, onChange, readOnly }: { product: Prod
                     onChange={(e) => setReasons({ ...reasons, [ch.id]: e.target.value })}
                   />
                   <span className="ai-queue-actions">
+                    {onTreatByScenario && (
+                      <button type="button" className="btn-primary" title="Un scénario décrit ce qui se passe alors ; l’IA rédige sa fiche, à relire" onClick={() => onTreatByScenario(ch.id)}>
+                        ✨ Traiter par un scénario{ch.category === 'failure' ? ' de panne' : ''}
+                      </button>
+                    )}
                     {DECISIONS.map((d) => (
                       <button key={d.status} type="button" disabled={!reason.trim()} title={reason.trim() ? undefined : 'Donnez d’abord la raison'} onClick={() => decide(ch.id, d.status, reason.trim())}>
                         {d.label}
@@ -167,6 +190,103 @@ export function ActorRoles({
         })}
       </ul>
       {error && <p className="error">{error}</p>}
+    </section>
+  )
+}
+
+// Lot I2 : la case de la grille qui manque (nominal, ou panne/exception)
+// se demande à l'IA d'ici — la même étape que « Tout préparer » — ou
+// s'écrit à la main à l'étape 3.
+export function CoverageGaps({
+  product,
+  missions,
+  readOnly,
+  running,
+  onPropose,
+  onWrite,
+}: {
+  product: Product
+  missions: Project[]
+  readOnly: boolean
+  running: boolean
+  onPropose: () => void
+  onWrite: () => void
+}) {
+  const gaps = coverageGaps(product, missions)
+  if (gaps.length === 0) return null
+  return (
+    <section id="express-coverage" className="express-panel" aria-label="Cas à couvrir">
+      <h4>Cas à couvrir ({gaps.length})</h4>
+      <p className="conops-hint">Chaque mission a besoin de son déroulé nominal et d’au moins un cas où quelque chose tourne mal : une panne, une exception.</p>
+      <ul>
+        {gaps.map((g) => (
+          <li key={`${g.mission.id}:${g.kind}`} data-gap={`${g.mission.name}:${g.kind}`}>
+            « {g.mission.name} » — {g.kind === 'nominal' ? 'aucun déroulé nominal' : 'ni panne ni exception : que se passe-t-il quand un moyen manque ?'}
+          </li>
+        ))}
+      </ul>
+      {!readOnly && (
+        <span className="ai-queue-actions">
+          <button type="button" className="ai-action" disabled={running} onClick={onPropose}>
+            {running ? 'L’IA travaille…' : '✨ Proposer les scénarios manquants'}
+          </button>
+          <button type="button" onClick={onWrite}>
+            Écrire à la main (étape 3)
+          </button>
+        </span>
+      )}
+    </section>
+  )
+}
+
+// Lot I1 : un scénario dont le décideur n'agit pas dans sa mission
+// (« Serveur » sans activité dans la Cible) se corrige ici, en choisissant
+// parmi les acteurs qui y agissent ; si le vrai décideur n'a pas son
+// activité, c'est la carte qu'il faut reprendre (mode Expert).
+export function DecisionMakers({ product, missions, onChange, readOnly }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean }) {
+  const [choice, setChoice] = useState<Record<string, string>>({})
+  const groups = deciderGroups(misplacedDecisions(product, missions))
+  if (groups.length === 0) return null
+  const count = groups.reduce((n, g) => n + g.scenarios.length, 0)
+  const save = (scenarioIds: string[], who: string) =>
+    onChange({
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: product.conops.scenarios.map((sc) => (scenarioIds.includes(sc.id) ? { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), who } } : sc)),
+      },
+    })
+  return (
+    <section id="express-deciders" className="express-panel" aria-label="Décideurs des scénarios">
+      <h4>Qui décide ? ({nb(count, 'scénario')})</h4>
+      <p className="conops-hint">Le décideur d’un scénario doit agir dans sa mission. S’il n’y a aucune activité, choisissez un acteur qui y agit, ou ajoutez-lui son activité sur la carte (mode Expert).</p>
+      <ul>
+        {groups.map((g) => {
+          const codes = g.scenarios.map((sc) => sc.code).join(', ')
+          return (
+            <li key={g.key} data-decider={codes}>
+              <p>
+                <strong>{g.scenarios.map((sc) => `${sc.code} « ${sc.title?.trim() || 'sans titre'} »`).join(', ')}</strong> — « {g.who} » n’a aucune activité dans « {g.mission.name} »
+              </p>
+              <div className="express-inline-form">
+                <select aria-label={`Qui décide — ${codes}`} disabled={readOnly} value={choice[g.key] ?? ''} onChange={(e) => setChoice({ ...choice, [g.key]: e.target.value })}>
+                  <option value="">Choisir un acteur qui agit dans la mission…</option>
+                  {g.actors.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+                {!readOnly && (
+                  <button type="button" disabled={!choice[g.key]} onClick={() => save(g.scenarios.map((sc) => sc.id), choice[g.key])}>
+                    {g.scenarios.length > 1 ? `Remplacer dans les ${g.scenarios.length} scénarios` : 'Enregistrer'}
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }

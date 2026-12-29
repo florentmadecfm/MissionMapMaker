@@ -48,7 +48,7 @@ export function conopsReviewContext(product: Product, missions: Project[]): Cono
       kind: scenarioKindLabel(v.kind),
       ...(v.missionName ? { mission: v.missionName } : {}),
       ...(v.trigger ? { trigger: v.trigger } : {}),
-      steps: v.steps.map((st) => `${st.actor} : ${st.action || '…'} (${DECISION_LABEL[st.decision]})`),
+      steps: v.steps.map((st) => `${st.actor} : ${st.action || '…'}${st.decision ? ` (${DECISION_LABEL[st.decision]})` : ''}`),
       ...(v.decisionPoint ? { decisionPoint: v.decisionPoint } : {}),
       ...(v.outcome ? { outcome: v.outcome } : {}),
       ...(v.successCriterion ? { successCriterion: v.successCriterion } : {}),
@@ -99,6 +99,26 @@ export function scenarioFromChallenge(ch: ConopsChallenge, product: Product, mis
     ...sc,
     title: ch.title,
     rationale: `Objection ${ch.code} de la revue contradictoire : ${ch.text ?? ''}${ch.suggestion ? ` Piste : ${ch.suggestion}` : ''}`.trim(),
+  }
+}
+
+// L'objection traitée par un scénario : le scénario est ajouté, l'objection
+// retenue avec ce scénario pour raison (mode Expert, étape 4, et mode
+// Express, « Vérifier » ; lot I2).
+export function treatByScenario(product: Product, challengeId: string, missions: Project[]): { product: Product; scenario?: ConopsScenario } {
+  const ch = (product.conops.challenges ?? []).find((x) => x.id === challengeId)
+  if (!ch) return { product }
+  const sc = scenarioFromChallenge(ch, product, missions)
+  return {
+    scenario: sc,
+    product: {
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: [...product.conops.scenarios, sc],
+        challenges: (product.conops.challenges ?? []).map((x) => (x.id === ch.id ? { ...x, status: 'retained', reason: `Traitée par le scénario ${sc.code}.` } : x)),
+      },
+    },
   }
 }
 

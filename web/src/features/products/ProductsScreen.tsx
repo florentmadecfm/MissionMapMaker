@@ -12,7 +12,7 @@ import { VisionRefinementModal } from './VisionRefinementModal'
 import { ProductVersionsEditor } from './ProductVersionsEditor'
 import { ConopsPanel } from './ConopsPanel'
 import { ConopsScenarios } from './ConopsScenarios'
-import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses } from './conops'
+import { buildConops, conopsChecklist, fallenAlert, retainedScenarios, revealedNeeds, statedHypotheses, treatByScenario } from './conops'
 import { journeyStatus, type JourneyStep } from './journey'
 import type { QueueItem } from './aiQueue'
 
@@ -26,7 +26,8 @@ import { clearVersionFromProject, versionUsage } from './productVersions'
 import { loadMissions } from './versionMissions'
 import { useLinkedMissions } from './useLinkedMissions'
 import { acceptTarget, isTargetPending, markTargetPending, targetFromProposal, targetProposalContext } from './conopsTarget'
-import { runAutopilot, type AutopilotStage, type StageResult } from './conopsAutopilot'
+import { runAutopilot, targetLauncher, type AutopilotStage, type StageResult } from './conopsAutopilot'
+import { AI_CONCURRENCY, createLimiter } from './pool'
 import { applyBrief, mapBriefMissions, mapsStageResult, missionMapText, unplacedComments, withMappedMissions, type BriefMission } from './conopsBrief'
 import { aiErrorMessage } from './aiErrors'
 import { roleOf, setRole, withoutRole, withRoles } from './conopsEssentials'
@@ -34,6 +35,7 @@ import { acceptProposals } from './aiQueue'
 import { nb } from './conopsShared'
 import { generateAndMerge } from '../nl-input/generateUpdate'
 import { AiAssistantBar } from './AiAssistantBar'
+import { LegacyImportModal } from './LegacyImportModal'
 import { ExpressJourney } from './ExpressJourney'
 import { HeaderMenu } from '../project-shell/HeaderMenu'
 
@@ -103,6 +105,9 @@ function emptyKpi(): ProductKpi {
 // Délai d'inactivité avant sauvegarde automatique — même valeur et même
 // mécanisme que ProjectShell.tsx (dirtyRef/savingRef/runSave).
 const AUTOSAVE_DEBOUNCE_MS = 900
+// Lot J2 : le temps de traiter plusieurs objections d'affilée avant que
+// l'IA ne rédige leurs fiches, en une seule demande.
+const DETAILS_BATCH_MS = 1200
 
 // Écran indépendant de tout projet ouvert (voir ProjectShell.tsx, état
 // `view`) : un produit à la fois (sélectionné depuis un dropdown en
@@ -398,6 +403,17 @@ export function ProductsScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, products])
 
+  // Import d'une ancienne version (LegacyImportModal).
+  const [legacyOpen, setLegacyOpen] = useState(false)
+  // Avant d'importer dans le produit ouvert : ses modifications en attente
+  // partent d'abord (l'import repart de la version enregistrée).
+  async function settleDraft(productId: string) {
+    for (let i = 0; i < 50 && draftRef.current?.id === productId && (dirtyRef.current || savingRef.current); i++) {
+      if (dirtyRef.current && !savingRef.current) await runSave()
+      else await new Promise((resolve) => window.setTimeout(resolve, 100))
+    }
+  }
+
   async function handleCreate() {
     if (!newName.trim()) return
     setCreating(true)
@@ -441,7 +457,13 @@ export function ProductsScreen({
     setSaveError(null)
     try {
       const saved = await api.saveProduct(current)
-      setDraft(saved)
+      // Ne remplace le brouillon par la réponse que s'il n'a pas bougé
+      // pendant l'envoi (comme ProjectShell.runSave) : une frappe arrivée
+      // entre-temps était sinon effacée de l'écran, puis du serveur par la
+      // reprise ci-dessous (échec intermittent de conops.spec). Le serveur
+      // n'oppose pas de conflit à un onglet qui enchaîne ses propres
+      // sauvegardes, même avec une date en retard (concurrency.go).
+      setDraft((prev) => (prev === current ? saved : prev))
       setSavedAt(new Date().toLocaleTimeString())
       onProductsChanged()
     } catch (e) {
@@ -554,6 +576,27 @@ export function ProductsScreen({
   // relecture, enchaînés en tâche de fond sur le produit le plus récent.
   // Changer de produit arrête d'appliquer les résultats.
   const [autopilot, setAutopilot] = useState<{ running: boolean; results: StageResult[] } | null>(null)
+  // Lot J2 : une seule préparation à la fois, lue sans attendre le rendu
+  // (une demande faite pendant une préparation attend sa fin).
+  const autopilotRef = useRef(autopilot)
+  autopilotRef.current = autopilot
+  const runningRef = useRef(false)
+  // Revue de code : la préparation appartient au produit qui l'a lancée.
+  // Avant, ouvrir un autre produit montrait l'avancement du précédent (et
+  // « Vérifier ce que l'IA a préparé » à la place de « Tout préparer »).
+  const [autopilotFor, setAutopilotFor] = useState<string | null>(null)
+  async function exclusive(task: () => Promise<void>) {
+    if (runningRef.current) return
+    runningRef.current = true
+    setAutopilotFor(draftRef.current?.id ?? null)
+    try {
+      await task()
+    } finally {
+      runningRef.current = false
+      setAutopilot((a) => (a ? { ...a, running: false } : a))
+      if (detailsWaitingRef.current) scheduleDetails(detailsWaitingRef.current)
+    }
+  }
   function autopilotIo(productId: string, missions: Project[], before: StageResult[] = []) {
     return {
       api,
@@ -578,13 +621,11 @@ export function ProductsScreen({
 
   async function prepareAll() {
     const base = draftRef.current
-    if (!base || !missionList || autopilot?.running) return
-    setAutopilot({ running: true, results: [] })
-    try {
+    if (!base || !missionList) return
+    await exclusive(async () => {
+      setAutopilot({ running: true, results: [] })
       await runAutopilot(autopilotIo(base.id, missionList))
-    } finally {
-      setAutopilot((a) => (a ? { ...a, running: false } : a))
-    }
+    })
   }
 
   // Lot G3 : « Partir d'un brief » — l'IA en tire le cadrage et les
@@ -598,20 +639,21 @@ export function ProductsScreen({
   const failedMapsRef = useRef<BriefMission[]>([])
   async function startFromBrief(text: string, kind: ConopsSource['kind'] = 'brief') {
     const base = draftRef.current
-    if (!base || !missionList || autopilot?.running) return
+    if (!base || !missionList || runningRef.current) return
     const productId = base.id
     lastBriefRef.current = text
     lastBriefKindRef.current = kind
     const done: StageResult[] = []
     const show = (r: StageResult) => setAutopilot({ running: true, results: [...done, r] })
-    setAutopilot({ running: true, results: [] })
-    try {
+    await exclusive(async () => {
+      setAutopilot({ running: true, results: [] })
       show({ stage: 'brief', status: 'running', detail: '' })
+      const started = Date.now()
       let brief
       try {
         brief = await api.readBrief({ productName: base.name, brief: text, existingMissions: missionList.map((m) => m.name) })
       } catch (e) {
-        done.push({ stage: 'brief', status: 'error', detail: aiErrorMessage(e) })
+        done.push({ stage: 'brief', status: 'error', detail: aiErrorMessage(e), durationMs: Date.now() - started })
         setAutopilot({ running: true, results: [...done] })
         return
       }
@@ -620,19 +662,28 @@ export function ProductsScreen({
       const applied = applyBrief(latest, brief, { kind, text })
       draftRef.current = applied
       setDraftDirty(applied)
-      done.push({ stage: 'brief', status: 'done', detail: `${nb(brief.missions.length, 'mission décrite', 'missions décrites')}, ${nb(brief.hypotheses.length, 'hypothèse')}` })
+      done.push({
+        stage: 'brief',
+        status: 'done',
+        detail: `${nb(brief.missions.length, 'mission décrite', 'missions décrites')}, ${nb(brief.hypotheses.length, 'hypothèse')}`,
+        durationMs: Date.now() - started,
+      })
       await mapThenPrepare(productId, brief.missions, missionList, done, text)
-    } finally {
-      setAutopilot((a) => (a ? { ...a, running: false } : a))
-    }
+    })
   }
 
   // Cartes des missions du brief, puis le reste de la préparation.
   async function mapThenPrepare(productId: string, briefMissions: BriefMission[], missions: Project[], done: StageResult[], briefText: string) {
     setAutopilot({ running: true, results: [...done, { stage: 'maps', status: 'running', detail: '' }] })
+    const started = Date.now()
+    // Lot J1 : la Cible d'une mission part dès que sa carte est prête ; un
+    // seul plafond d'appels simultanés pour les cartes et les Cibles.
+    const limit = createLimiter(AI_CONCURRENCY)
+    const targets = targetLauncher(autopilotIo(productId, missions, done), limit)
     const r = await mapBriefMissions(
       {
-        generateMap: async (mission, text) => (await generateAndMerge(mission, missionMapText(mission.name, text, briefText))).project,
+        generateMap: (mission, text) => limit(async () => (await generateAndMerge(mission, missionMapText(mission.name, text, briefText))).project),
+        onMapped: targets.start,
         createProject: (name) => api.createProject(name),
         saveProject: (p) => api.saveProject(p),
         errorMessage: aiErrorMessage,
@@ -645,7 +696,7 @@ export function ProductsScreen({
       productId,
     )
     failedMapsRef.current = r.failed.map((f) => f.mission)
-    done.push(mapsStageResult(r))
+    done.push({ ...mapsStageResult(r), durationMs: Date.now() - started })
     // Lot H4 : un irritant que la carte ne reconnaît pas devient un commentaire.
     const holder = draftRef.current
     if (r.unplaced.length > 0 && holder && holder.id === productId) {
@@ -655,24 +706,62 @@ export function ProductsScreen({
     }
     if (r.created.length > 0 || r.enriched.length > 0) onMissionsChanged()
     setAutopilot({ running: true, results: [...done] })
-    await runAutopilot(autopilotIo(productId, withMappedMissions(missions, r), done))
+    await runAutopilot({ ...autopilotIo(productId, withMappedMissions(missions, r), done), targetsInFlight: targets.inFlight })
   }
 
   // « Réessayer » sur une étape en échec : elle seule, sauf les cartes, qui
   // relancent ensuite la suite pour les missions rattrapées.
   async function retryStage(stage: AutopilotStage) {
     const base = draftRef.current
-    if (!base || !missionList || autopilot?.running) return
+    if (!base || !missionList || runningRef.current) return
     if (stage === 'brief') return startFromBrief(lastBriefRef.current, lastBriefKindRef.current)
-    const before = (autopilot?.results ?? []).filter((r) => r.stage !== stage && (stage !== 'maps' || r.stage === 'brief'))
-    setAutopilot({ running: true, results: before })
-    try {
+    const before = (autopilotRef.current?.results ?? []).filter((r) => r.stage !== stage && (stage !== 'maps' || r.stage === 'brief'))
+    await exclusive(async () => {
+      setAutopilot({ running: true, results: before })
       if (stage === 'maps') await mapThenPrepare(base.id, failedMapsRef.current, missionList, [...before], lastBriefRef.current)
       else await runAutopilot({ ...autopilotIo(base.id, missionList, before), only: [stage] })
-    } finally {
-      setAutopilot((a) => (a ? { ...a, running: false } : a))
-    }
+    })
   }
+
+  // Lot I2 : une objection traitée par un scénario (Express) — le scénario
+  // est ajouté, l'objection retenue, puis l'IA rédige sa fiche.
+  // Lot J2 : plusieurs objections traitées d'affilée (ou pendant une
+  // préparation) n'appellent l'IA qu'une fois — l'étape « fiches » reprend
+  // tous les scénarios dont la fiche est incomplète, avec la même demande.
+  // Revue de code : le lot attend pour SON produit (id gardé) et s'annule
+  // en changeant de produit ou en quittant l'écran — avant, un lot en
+  // attente partait sur le produit ouvert entre-temps.
+  const detailsTimerRef = useRef<number | undefined>(undefined)
+  const detailsWaitingRef = useRef<string | null>(null)
+  function scheduleDetails(productId: string) {
+    detailsWaitingRef.current = productId
+    window.clearTimeout(detailsTimerRef.current)
+    detailsTimerRef.current = window.setTimeout(() => {
+      if (runningRef.current) return // repris à la fin de la préparation en cours (exclusive)
+      detailsWaitingRef.current = null
+      if (draftRef.current?.id === productId) void retryStage('details')
+    }, DETAILS_BATCH_MS)
+  }
+  useEffect(
+    () => () => {
+      window.clearTimeout(detailsTimerRef.current)
+      detailsWaitingRef.current = null
+    },
+    [selectedId],
+  )
+  function treatChallenge(challengeId: string) {
+    const base = draftRef.current
+    if (!base || !missionList) return
+    const { product: next, scenario } = treatByScenario(base, challengeId, missionList)
+    if (!scenario) return
+    draftRef.current = next
+    setDraftDirty(next)
+    scheduleDetails(base.id)
+  }
+
+  // Un autre produit ne montre de la préparation en cours que l'occupation
+  // de l'IA (ses boutons restent désactivés jusqu'à la fin).
+  const shownAutopilot = !autopilot || autopilotFor === draft?.id ? autopilot : autopilot.running ? { running: true, results: [] } : null
 
   // Mode Express : ouvre une étape du parcours (mode Expert, pour la
   // session), sur l'élément visé s'il y en a un.
@@ -991,6 +1080,9 @@ export function ProductsScreen({
           <button type="button" onClick={() => setCreatingOpen(true)}>
             + Nouveau produit
           </button>
+          <button type="button" onClick={() => setLegacyOpen(true)}>
+            Importer d’une ancienne version…
+          </button>
           {draft && (
             <>
               <hr />
@@ -1024,8 +1116,32 @@ export function ProductsScreen({
           Aucun produit pour l'instant.{' '}
           <button type="button" onClick={() => setCreatingOpen(true)}>
             + Nouveau produit
+          </button>{' '}
+          <button type="button" onClick={() => setLegacyOpen(true)}>
+            Importer d’une ancienne version…
           </button>
         </p>
+      )}
+      {legacyOpen && (
+        <LegacyImportModal
+          current={draft}
+          beforeImportInto={settleDraft}
+          onImported={(result) => {
+            onProductsChanged()
+            onMissionsChanged()
+            if (draftRef.current?.id === result.product.id) {
+              // Le produit ouvert a reçu l'import : on repart de sa version
+              // enregistrée (sinon la sauvegarde suivante buterait sur
+              // « modifié ailleurs », voir importLegacy côté serveur).
+              dirtyRef.current = false
+              draftRef.current = result.product
+              setDraft(result.product)
+            } else {
+              setSelectedId(result.product.id)
+            }
+          }}
+          onClose={() => setLegacyOpen(false)}
+        />
       )}
 
       {draft && (
@@ -1042,16 +1158,17 @@ export function ProductsScreen({
               onChange={setDraftDirty}
               readOnly={demoMissionProjects !== undefined}
               checks={conopsChecks}
-              autopilot={autopilot}
+              autopilot={shownAutopilot}
               onPrepareAll={() => void prepareAll()}
               onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
               onRetryStage={(stage) => void retryStage(stage)}
+              onTreatChallenge={treatChallenge}
               onRejectTarget={rejectTarget}
               onSetRole={writeRole}
               onRejectRole={rejectRole}
               onGoExpert={goExpert}
               onSwitchToExpert={() => setJourneyMode('expert')}
-              exporter={
+              exporter={(goVerify) => (
                 <ConopsPanel
                   product={draft}
                   onChange={setDraftDirty}
@@ -1059,9 +1176,10 @@ export function ProductsScreen({
                   missionsError={missionsError}
                   refreshing={linkedStore.loading && missionList !== null}
                   onGoToStep={(step) => goExpert(step)}
+                  onSettle={goVerify}
                   readOnly={demoMissionProjects !== undefined}
                 />
-              }
+              )}
             />
           ) : (
             <>
@@ -1113,7 +1231,7 @@ export function ProductsScreen({
             missions={missionList}
             onChange={setDraftDirty}
             readOnly={demoMissionProjects !== undefined}
-            autopilot={autopilot}
+            autopilot={shownAutopilot}
             onPrepareAll={() => void prepareAll()}
             onStartFromBrief={(text, kind) => void startFromBrief(text, kind)}
             onRetryStage={(stage) => void retryStage(stage)}

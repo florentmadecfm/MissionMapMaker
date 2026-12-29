@@ -40,7 +40,7 @@ function blockLines(b: ConopsBlock, c: ProductConops): string[] {
         `### ${v.code} — ${v.title} (${scenarioKindLabel(v.kind)}${v.missionName ? `, mission ${v.missionName}` : ''})`,
         ...(v.rationale ? [`Pourquoi ce scénario : ${v.rationale}`] : []),
         `Déclencheur : ${v.trigger || '[À compléter]'}`,
-        ...v.steps.map((st, i) => `${i + 1}. ${st.actor} : ${st.action || '…'} — ${DECISION_LABEL[st.decision]}`),
+        ...v.steps.map((st, i) => `${i + 1}. ${st.actor} : ${st.action || '…'}${st.decision ? ` — ${DECISION_LABEL[st.decision]}` : ''}`),
         ...(v.decisionPoint !== undefined ? [`Point de décision : ${v.decisionPoint || '[À compléter]'}`] : []),
         `Résultat attendu : ${v.outcome || '[À compléter]'}`,
         ...(v.successCriterion !== undefined ? [`Critère de succès : ${v.successCriterion || '[À compléter]'}`] : []),
@@ -51,7 +51,40 @@ function blockLines(b: ConopsBlock, c: ProductConops): string[] {
   }
 }
 
-export const sectionPlainText = (s: ConopsSection, c: ProductConops) => s.blocks.flatMap((b) => blockLines(b, c)).join('\n')
+export const sectionPlainText = (s: ConopsSection, c: ProductConops) => condensedBlocks(s.blocks, c).flatMap((b) => blockLines(b, c)).join('\n')
+
+// Lot I4 (audit qualité : quatre lignes « À compléter » de suite pour le
+// soutien, trois pour la justification) : dans le document remis, les
+// champs vides qui se suivent tiennent en une ligne « À compléter —
+// Modalités de déploiement, formation, retrait ». Un champ vide isolé
+// garde sa ligne, à sa place. L'onglet, outil de saisie, n'est pas touché.
+const MISSING_LABEL: Partial<Record<string, string>> = { validatedAt: 'date de validation' }
+const isEmptyField = (b: ConopsBlock, c: ProductConops) =>
+  (b.kind === 'field' && !c[b.field]?.trim()) || (b.kind === 'listField' && !(c[b.field] ?? []).some((x) => x.trim()))
+
+export function condensedBlocks(blocks: ConopsBlock[], c: ProductConops): ConopsBlock[] {
+  const out: ConopsBlock[] = []
+  let run: ConopsBlock[] = []
+  const flush = () => {
+    if (run.length >= 2) {
+      const labels = run.map((b, i) => {
+        const label = b.kind === 'field' || b.kind === 'listField' ? (MISSING_LABEL[b.field] ?? b.label) : ''
+        return i === 0 ? label : label.charAt(0).toLocaleLowerCase('fr') + label.slice(1)
+      })
+      out.push({ kind: 'missing', text: labels.join(', ') })
+    } else out.push(...run)
+    run = []
+  }
+  for (const b of blocks) {
+    if (isEmptyField(b, c)) run.push(b)
+    else {
+      flush()
+      out.push(b)
+    }
+  }
+  flush()
+  return out
+}
 
 // Lot H2 de l'audit « mission CONOPS » : les trous que l'IA laisse quand
 // une information manque (consigne des prompts : « [à chiffrer] »,

@@ -30,12 +30,16 @@ test('premier jet par l’IA : « Réparer », « Combler les manques », puis r
     await expect(toc.locator('[data-toc="support"] .toc-ai')).toHaveText('✨3')
 
     // « Combler les manques » : tous les autres champs vides d'un coup.
+    // Lot « actions du document » : l'action est rangée dans le menu Actions.
+    await conops.getByRole('button', { name: 'Actions du document' }).click()
     await conops.getByRole('button', { name: /✨ Combler les manques/ }).click()
     await expect(conops.getByRole('status').filter({ hasText: 'champs proposés par l’IA' })).toBeVisible()
     expect(asked[1]).toEqual(expect.arrayContaining(['problem', 'changeReasons', 'places', 'organizationalImpacts', 'advantages', 'references']))
     expect(asked[1]).not.toContain('training')
     expect(asked[1]).not.toContain('validatedBy')
+    await conops.getByRole('button', { name: 'Actions du document' }).click()
     await expect(conops.getByRole('button', { name: /✨ Combler les manques \(0\)/ })).toBeDisabled()
+    await page.keyboard.press('Escape')
 
     // Relire : « Valider » fait sienne la proposition.
     // §7 : formation, maintenance, retrait (Réparer) et déploiement (Combler).

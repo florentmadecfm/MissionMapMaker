@@ -34,8 +34,18 @@ export function HeaderMenu({ children, trigger, triggerClassName, triggerLabel, 
     function onClickOutside(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
     }
+    // Échap ferme le menu et rend la main au déclencheur (revue UX).
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      ref.current?.querySelector('button')?.focus()
+    }
     document.addEventListener('mousedown', onClickOutside)
-    return () => document.removeEventListener('mousedown', onClickOutside)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   return (
@@ -44,6 +54,8 @@ export function HeaderMenu({ children, trigger, triggerClassName, triggerLabel, 
         type="button"
         className={triggerClassName ?? 'header-menu-trigger'}
         onClick={() => setOpen((v) => !v)}
+        aria-haspopup="true"
+        aria-expanded={open}
         aria-label={triggerLabel ?? 'Menu'}
         title={trigger ? undefined : 'Menu'}
       >

@@ -1,6 +1,6 @@
 import type { ConopsDraftContext, ConopsScenario, DraftConopsField, DraftKpiSuggestion, Product, ProductConops, ProductKpi, ProductVisionContext, Project } from '../../api/types'
 import { actorRows, buildConops } from './conopsDocument'
-import { AI_KPI, AI_ROLE, filled } from './conopsShared'
+import { AI_KPI, AI_ROLE, filled, withoutLabel } from './conopsShared'
 import { retainedScenarios } from './conopsScenarios'
 import { conopsDraftContext, draftableFields } from './conopsDraft'
 import { countAiHoles } from './conopsText'
@@ -56,11 +56,21 @@ export function scenarioDetailContext(product: Product, missions: Project[]): Co
 
 // Les fiches complétées : seuls les champs encore vides sont remplis ; le
 // scénario passe « à relire ».
+// Intitulés qu'une réponse de l'IA peut répéter en tête (lot I4).
+const DETAIL_LABELS: Record<string, string[]> = {
+  trigger: ['Déclencheur'],
+  decisionWho: ['Point de décision — qui décide', 'Qui décide', 'Point de décision', 'Décideur'],
+  decisionWhen: ['Point de décision — à quel moment', 'À quel moment', 'Moment de la décision', 'Quand'],
+  decisionInfo: ['Point de décision — sur quelle information', 'Sur quelle information', 'Information pour décider', 'Information'],
+  outcome: ['Résultat attendu', 'Résultat'],
+  success: ['Critère de succès'],
+}
+
 export function applyScenarioDetails(c: ProductConops, drafts: DraftConopsField[]): { conops: ProductConops; completed: string[] } {
   const byScenario = new Map<string, Record<string, string>>()
   for (const d of drafts) {
     const m = /^scn:(.+):(trigger|decisionWho|decisionWhen|decisionInfo|outcome|success)$/.exec(d.key)
-    const text = d.text?.trim()
+    const text = m && d.text?.trim() ? withoutLabel(d.text, DETAIL_LABELS[m[2]]) : ''
     if (!m || !text) continue
     byScenario.set(m[1], { ...(byScenario.get(m[1]) ?? {}), [m[2]]: text })
   }
@@ -98,8 +108,13 @@ export function roleContext(product: Product, missions: Project[]): ConopsDraftC
   return fields.length > 0 ? withFields(product, missions, fields) : null
 }
 
+// « Serveur : prend les commandes » → « Prend les commandes » (lot I4).
 export function rolesFromDrafts(drafts: DraftConopsField[]): { key: string; text: string }[] {
-  return drafts.flatMap((d) => (d.key.startsWith('role:') && d.text?.trim() ? [{ key: d.key, text: d.text.trim() }] : []))
+  return drafts.flatMap((d) => {
+    if (!d.key.startsWith('role:') || !d.text?.trim()) return []
+    const name = d.key.slice('role:'.length)
+    return [{ key: d.key, text: withoutLabel(d.text, [`Rôle de « ${name} » dans l’opération`, `Rôle de ${name}`, name, 'Rôle']) }]
+  })
 }
 
 // Le rôle s'écrit dans la description de l'acteur, dans chaque mission où

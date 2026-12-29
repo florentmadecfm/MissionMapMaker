@@ -262,7 +262,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await focusPage.getByRole('button', { name: '← Toutes les objections' }).click()
     await obj1.getByRole('button', { name: 'Créer un nouveau scénario' }).click()
     await expect(obj1.getByLabel('Décision sur OBJ-001', { exact: true })).toHaveValue('retained')
-    await expect(obj1.getByLabel('Raison de la décision sur OBJ-001')).toHaveValue('Traitée par le scénario SCN-004 (étape 3).')
+    await expect(obj1.getByLabel('Raison de la décision sur OBJ-001')).toHaveValue('Traitée par le scénario SCN-004.')
     const obj2 = review.locator('[data-challenge="OBJ-002"]')
     await obj2.getByLabel('Décision sur OBJ-002', { exact: true }).selectOption('risk')
     await obj2.getByLabel('Raison de la décision sur OBJ-002').fill('Acceptable en V1')
@@ -285,6 +285,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
 
     // Validation par l'exploitant, figée pour la version V1 (« Valider et
     // figer… » ouvre le mode « À compléter »).
+    await conops.getByRole('button', { name: 'Actions du document' }).click()
     await conops.getByRole('button', { name: 'Valider et figer…' }).click()
     await conops.getByLabel('Validé par').fill('Chef de salle')
     await conops.getByLabel('Le', { exact: true }).fill('2026-12-21')
@@ -303,7 +304,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await step('Rédiger')
     await expect(status).toContainText('Modifié depuis la dernière version validée (V1)')
     const frozenDownload = page.waitForEvent('download')
-    await conops.locator('.conops-snapshot-list').getByRole('button', { name: 'Exporter (Word)' }).click()
+    await conops.locator('.conops-snapshot-list').getByRole('button', { name: 'Exporter cette version (Word)' }).click()
     expect((await frozenDownload).suggestedFilename()).toBe(`CONOPS - ${productName} - V1 - validation du 2026-12-21.docx`)
 
     // Mise à jour de la mission (sans attendre son enregistrement
@@ -395,7 +396,7 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     // Export Word (étape 5).
     await step('Rédiger')
     const download = page.waitForEvent('download')
-    await conops.getByRole('button', { name: 'Exporter le CONOPS (Word)' }).click()
+    await conops.getByRole('button', { name: 'Exporter (Word)' }).click()
     const file = await download
     expect(file.suggestedFilename()).toBe(`CONOPS - ${productName}.docx`)
     const word = await readFile((await file.path())!)

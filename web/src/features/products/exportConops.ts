@@ -4,7 +4,7 @@ import { DECISION_LABEL, scenarioKindLabel, snapshotLabel, type ConopsBlock, typ
 import { versionState } from './productVersions'
 import { charterColor, charterHeaderText, DEFAULT_FONT, DEFAULT_TITLE_COLOR, loadCharter, type ExportCharter } from './exportCharter'
 import { DECISION_LABEL_REVIEW, reviewOf, ROLE_LABEL, STATUS_LABEL } from './conopsReview'
-import { AI_PENDING_MARK, aiPendingInDocument } from './conopsText'
+import { AI_PENDING_MARK, aiPendingInDocument, condensedBlocks } from './conopsText'
 import { nb } from './conopsShared'
 
 type Docx = typeof import('docx')
@@ -239,7 +239,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
                     children: [
                       new docx.TextRun({ text: `${i + 1}. ${st.actor} : `, bold: true }),
                       new docx.TextRun({ text: st.action || '…' }),
-                      new docx.TextRun({ text: ` — ${DECISION_LABEL[st.decision]}`, italics: true, color: '64748B' }),
+                      ...(st.decision ? [new docx.TextRun({ text: ` — ${DECISION_LABEL[st.decision]}`, italics: true, color: '64748B' })] : []),
                     ],
                   }),
               )
@@ -339,7 +339,7 @@ export function buildConopsDocx(
       }),
     )
     children.push(new docx.Paragraph({ children: [new docx.TextRun({ text: section.purpose, italics: true, color: '64748B' })], spacing: { after: 200 } }))
-    for (const b of section.blocks) children.push(...block(docx, b, conops, images, mapsNote))
+    for (const b of condensedBlocks(section.blocks, conops)) children.push(...block(docx, b, conops, images, mapsNote))
   })
   // En-tête (organisation — mention de diffusion) et pied de page
   // (mention, numéro de page) sur chaque page.

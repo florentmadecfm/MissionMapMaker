@@ -22,6 +22,8 @@ import type {
   DraftTestScenario,
   DraftUserStory,
   DraftVisionRefinement,
+  LegacyImportRequest,
+  LegacyImportResult,
   PainPointContext,
   PainPointResolution,
   Product,
@@ -225,6 +227,16 @@ export const api = {
       normalizeProduct,
     ),
   deleteProduct: (id: string) => request<void>(`/products/${id}`, { method: 'DELETE' }),
+  // Dossier data d'une version précédente → un produit (LegacyImportModal).
+  importLegacy: (body: LegacyImportRequest) =>
+    request<LegacyImportResult>('/import/legacy', { method: 'POST', body: JSON.stringify(body) }).then((r) => ({
+      product: normalizeProduct(r.product),
+      imported: r.imported ?? [],
+      skipped: r.skipped ?? [],
+      added: r.added ?? {},
+      filled: r.filled ?? [],
+      dropped: r.dropped ?? [],
+    })),
   // Export Robot Framework (internal/robot) du produit TEL QU'AFFICHÉ (une
   // modification de moins de 900 ms n'est pas encore enregistrée) : archive
   // zip, éventuellement restreinte au périmètre d'une mission.

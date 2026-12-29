@@ -90,7 +90,9 @@ describe('préparation en parallèle', () => {
     expect(peak).toBe(3)
     expect(saved.sort()).toEqual(['m1', 'm2'])
     expect(current.versions.map((v) => v.name)).toEqual(['V1'])
-    expect(results).toEqual([{ stage: 'target', status: 'error', detail: '2 Cibles proposées ; pas de Cible pour « Trois » : panne' }])
+    expect(results).toMatchObject([{ stage: 'target', status: 'error', detail: '2 Cibles proposées ; pas de Cible pour « Trois » : panne' }])
+    // Lot J5 : chaque étape terminée porte sa durée.
+    expect(results[0].durationMs).toBeGreaterThanOrEqual(0)
     expect(progress.map((p) => p[0].detail)).toEqual(['', '1/3', '2/3', '3/3', results[0].detail])
   })
 

@@ -55,6 +55,20 @@ export function scenarioCoverage(product: Product, missions: Project[]): Coverag
     }))
 }
 
+// Lot I2 : cases de la grille qu'un CONOPS ne peut pas laisser vides —
+// le nominal de chaque mission, et au moins une exception ou une panne (le
+// mode dégradé). La case dégradée manquante se propose en « panne ».
+export interface CoverageGap {
+  mission: Project
+  kind: 'nominal' | 'failure'
+}
+export function coverageGaps(product: Product, missions: Project[]): CoverageGap[] {
+  return scenarioCoverage(product, missions).flatMap((row) => [
+    ...(row.cells.nominal.length === 0 ? [{ mission: row.mission, kind: 'nominal' as const }] : []),
+    ...(row.cells.exception.length + row.cells.failure.length === 0 ? [{ mission: row.mission, kind: 'failure' as const }] : []),
+  ])
+}
+
 export const DECISION_LABEL: Record<ConopsDecisionShare, string> = {
   human: 'une personne décide',
   system: 'le système décide',
@@ -69,7 +83,11 @@ interface ScenarioStepView {
   activityName?: string
   actor: string
   action: string
-  decision: ConopsDecisionShare
+  // Lot I4 : seulement le partage SAISI. Le document n'affirme pas
+  // « une personne décide » là où personne ne l'a dit (l'audit qualité
+  // trouvait ce défaut sous chaque étape) ; l'éditeur et la carte gardent
+  // le défaut par type d'acteur, présenté comme tel (effectiveDecision).
+  decision?: ConopsDecisionShare
 }
 
 export interface ScenarioView {
@@ -100,9 +118,12 @@ const scenarioMission = (sc: ConopsScenario, missions: Project[]) => missions.fi
 // (un système décide seul, une personne décide) — décision validée :
 // partage saisi par étape, avec le type d'acteur pour défaut.
 export function effectiveDecision(step: ConopsScenarioStep, mission: Project | undefined): ConopsDecisionShare {
-  if (step.decision && DECISIONS.includes(step.decision)) return step.decision
-  return stepActor(step, mission)?.kind === 'system' ? 'system' : 'human'
+  return statedDecision(step) ?? (stepActor(step, mission)?.kind === 'system' ? 'system' : 'human')
 }
+
+// Le partage de la décision tel qu'il a été saisi (ou proposé par l'IA).
+const statedDecision = (step: ConopsScenarioStep): ConopsDecisionShare | undefined =>
+  step.decision && DECISIONS.includes(step.decision) ? step.decision : undefined
 
 // Une étape liée à une activité de la Cible en suit l'état courant : son
 // acteur et son libellé sont relus dans la mission à chaque affichage
@@ -162,7 +183,7 @@ export function scenarioViews(product: Product, missions: Project[], document = 
         activityName: target?.activities.find((a) => a.id === st.activityId)?.name,
         actor: stepActorName(st, mission) || '?',
         action: stepActionText(st, mission),
-        decision: effectiveDecision(st, mission),
+        decision: statedDecision(st),
       })),
       decisionPoint: decisionPointText(sc.decisionPoint),
       outcome: sc.outcome?.trim() ?? '',
@@ -177,19 +198,29 @@ export function scenarioViews(product: Product, missions: Project[], document = 
   })
 }
 
-// Synthèse « qui décide quoi » par acteur, sur toutes les étapes des scénarios.
+// Synthèse « qui décide quoi » par acteur : les points de décision des
+// scénarios (qui tranche, dans quel scénario, à quel moment), puis le
+// partage saisi étape par étape. Lot I4 : une étape sans partage saisi ne
+// compte pas — rien n'est déduit du type de l'acteur.
 export function decisionShares(product: Product, missions: Project[], document = false): string[] {
-  const byActor = new Map<string, Record<ConopsDecisionShare, number>>()
-  for (const v of scenarioViews(product, missions, document)) {
-    for (const st of v.steps) {
-      const row = byActor.get(st.actor) ?? { human: 0, system: 0, shared: 0 }
-      row[st.decision]++
-      byActor.set(st.actor, row)
-    }
+  const byActor = new Map<string, { points: string[]; shares: Record<ConopsDecisionShare, number> }>()
+  const row = (actor: string) => {
+    const key = actor.trim()
+    const r = byActor.get(key) ?? { points: [], shares: { human: 0, system: 0, shared: 0 } }
+    byActor.set(key, r)
+    return r
   }
+  for (const sc of retainedScenarios(product.conops)) {
+    const who = sc.decisionPoint?.who?.trim()
+    if (who) row(who).points.push(`${sc.code}${sc.decisionPoint?.when?.trim() ? ` (${bare(sc.decisionPoint.when)})` : ''}`)
+  }
+  for (const v of scenarioViews(product, missions, document)) for (const st of v.steps) if (st.decision) row(st.actor).shares[st.decision]++
   return [...byActor.entries()].map(([actor, r]) => {
-    const parts = DECISIONS.filter((d) => r[d] > 0).map((d) => `${nb(r[d], 'étape')} où ${DECISION_LABEL[d]}`)
-    return `${actor} : ${parts.join(', ')}`
+    const parts = [
+      ...(r.points.length > 0 ? [`décide dans ${r.points.join(', ')}`] : []),
+      ...DECISIONS.filter((d) => r.shares[d] > 0).map((d) => `${nb(r.shares[d], 'étape')} où ${DECISION_LABEL[d]}`),
+    ]
+    return `${actor} : ${parts.join(' ; ')}`
   })
 }
 

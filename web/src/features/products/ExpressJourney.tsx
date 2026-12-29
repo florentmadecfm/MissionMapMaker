@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ConopsSource, Product, Project } from '../../api/types'
 import type { ConopsCheck } from './conopsChecklist'
 import type { AutopilotStage, StageResult } from './conopsAutopilot'
-import { reviewCounts, reviewQueue, type QueueItem } from './aiQueue'
-import { AiQueuePanel, BriefPanel, ReviewCountLinks, StageProgress } from './AiAssistantBar'
-import { ActorRoles, ApprovalCircuit, ChallengeTriage, HolesToFill, KpiFigures, OpenComments } from './ExpressVerify'
+import { reviewQueue, type QueueItem } from './aiQueue'
+import { AiQueuePanel, BriefPanel, StageProgress } from './AiAssistantBar'
+import { ActorRoles, ApprovalCircuit, ChallengeTriage, CoverageGaps, DecisionMakers, HolesToFill, KpiFigures, OpenComments } from './ExpressVerify'
 import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journey'
 
 // Mode Express (audit « simplifier, automatiser, favoriser l'IA ») : trois
@@ -15,16 +15,23 @@ import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journe
 
 export type ExpressTab = 'decrire' | 'verifier' | 'exporter'
 
-// Lot H3 : les essentiels qui se règlent dans cet écran, et où.
+// Lot H3 : les essentiels qui se règlent dans cet écran, et où — dans
+// l'ordre des panneaux, que la liste « Pour pouvoir le faire valider »
+// suit (revue UX : elle suivait l'ordre des contrôles, et « Régler
+// ci-dessous » faisait monter et descendre la page).
 const HERE: Record<string, string> = {
+  aiReviewed: 'express-queue',
   review: 'express-review',
+  coverage: 'express-coverage',
   moe: 'express-moe',
   actors: 'express-roles',
-  aiReviewed: 'express-queue',
+  decisionMakers: 'express-deciders',
   aiHoles: 'express-holes',
   comments: 'express-comments',
   reviewApproved: 'express-approval',
 }
+const PANEL_ORDER = Object.keys(HERE)
+const panelRank = (id: string) => (PANEL_ORDER.includes(id) ? PANEL_ORDER.indexOf(id) : PANEL_ORDER.length)
 
 const TABS: { id: ExpressTab; label: string }[] = [
   { id: 'decrire', label: '1. Décrire' },
@@ -42,6 +49,7 @@ export function ExpressJourney({
   onPrepareAll,
   onStartFromBrief,
   onRetryStage,
+  onTreatChallenge,
   onRejectTarget,
   onSetRole,
   onRejectRole,
@@ -58,6 +66,8 @@ export function ExpressJourney({
   onPrepareAll: () => void
   onStartFromBrief: (text: string, kind?: ConopsSource['kind']) => void
   onRetryStage: (stage: AutopilotStage) => void
+  // Lot I2 : objection traitée par un scénario, dont l'IA rédige la fiche.
+  onTreatChallenge: (challengeId: string) => void
   onRejectTarget: (missionId: string) => Promise<void>
   // Lot H3 : rôle d'un acteur écrit (ou corrigé) sur ses missions ; rôle proposé rejeté.
   onSetRole: (key: string, text: string) => Promise<void>
@@ -65,7 +75,8 @@ export function ExpressJourney({
   // Ouvre une étape du mode Expert (pour cette session), sur un élément.
   onGoExpert: (step: JourneyStep, item?: QueueItem) => void
   onSwitchToExpert: () => void
-  exporter: ReactNode
+  // Le document ; « pas encore prêt » y renvoie à l'onglet Vérifier.
+  exporter: (goVerify: () => void) => ReactNode
 }) {
   // Onglet d'ouverture : « Vérifier » pour un produit qui a déjà des
   // missions, « Décrire » sinon — choisi une fois les missions chargées,
@@ -82,9 +93,14 @@ export function ExpressJourney({
     if (missions.length > 0) setTabState('verifier')
   }, [missions])
   const queue = missions ? reviewQueue(product, missions) : []
-  const counts = reviewCounts(product)
   const readiness = conopsReadiness(checks)
-  const missing = checks.filter((c) => (c.level ?? 'essential') === 'essential' && !c.ok && c.id !== 'validation')
+  const missing = checks
+    .filter((c) => (c.level ?? 'essential') === 'essential' && !c.ok && c.id !== 'validation')
+    .sort((a, b) => panelRank(a.id) - panelRank(b.id))
+  // Une préparation vient de finir : la suite est de vérifier ; relancer
+  // devient une action secondaire (revue UX : le bouton violet « Tout
+  // préparer » restait l'action la plus visible, comme si rien n'était fait).
+  const prepared = Boolean(autopilot && !autopilot.running && autopilot.results.length > 0)
 
   return (
     <div className="express">
@@ -123,7 +139,7 @@ export function ExpressJourney({
                   </li>
                 ))}
               </ul>
-              {!readOnly && (
+              {!readOnly && !prepared && (
                 <button type="button" className="ai-action" disabled={autopilot?.running} onClick={onPrepareAll}>
                   {autopilot?.running ? 'L’IA prépare le CONOPS…' : '✨ Tout préparer par l’IA'}
                 </button>
@@ -131,10 +147,17 @@ export function ExpressJourney({
             </div>
           )}
           {autopilot && <StageProgress results={autopilot.results} onRetry={readOnly || autopilot.running ? undefined : onRetryStage} />}
-          {autopilot && !autopilot.running && autopilot.results.length > 0 && (
-            <button type="button" className="btn-primary" onClick={() => setTab('verifier')}>
-              Vérifier ce que l’IA a préparé →
-            </button>
+          {prepared && (
+            <div className="express-next">
+              <button type="button" className="btn-primary" onClick={() => setTab('verifier')}>
+                Vérifier ce que l’IA a préparé →
+              </button>
+              {!readOnly && (
+                <button type="button" className="conops-edit-link" onClick={onPrepareAll} title="Ne remplace rien de ce qui est déjà écrit ou validé">
+                  Relancer la préparation
+                </button>
+              )}
+            </div>
           )}
         </section>
       )}
@@ -181,21 +204,32 @@ export function ExpressJourney({
           ) : (
             <p className="placeholder">Chargement des missions…</p>
           )}
-          <ChallengeTriage product={product} onChange={onChange} readOnly={readOnly} />
+          <ChallengeTriage product={product} onChange={onChange} readOnly={readOnly} onTreatByScenario={onTreatChallenge} />
+          {missions && (
+            <CoverageGaps
+              product={product}
+              missions={missions}
+              readOnly={readOnly}
+              running={Boolean(autopilot?.running)}
+              onPropose={() => onRetryStage('coverage')}
+              onWrite={() => onGoExpert('scenariser')}
+            />
+          )}
           <KpiFigures product={product} onChange={onChange} readOnly={readOnly} />
           {missions && <ActorRoles product={product} missions={missions} readOnly={readOnly} onSetRole={onSetRole} />}
+          {missions && <DecisionMakers product={product} missions={missions} onChange={onChange} readOnly={readOnly} />}
           {missions && <HolesToFill product={product} missions={missions} onChange={onChange} readOnly={readOnly} onSetRole={onSetRole} />}
           {missions && <OpenComments product={product} missions={missions} onChange={onChange} readOnly={readOnly} />}
+          {/* Plus de liens « N objections à trancher / remarques du relecteur
+              IA » en bas (revue UX) : ils doublaient les panneaux Objections
+              et Commentaires ci-dessus, et renvoyaient au mode Expert. */}
           <ApprovalCircuit product={product} onChange={onChange} readOnly={readOnly} />
-          <div className="ai-bar-actions">
-            <ReviewCountLinks counts={counts} onGoTo={({ step }) => onGoExpert(step)} />
-          </div>
         </section>
       )}
 
       {tab === 'exporter' && (
         <section className="express-step" data-express="exporter">
-          {exporter}
+          {exporter(() => setTab('verifier'))}
         </section>
       )}
     </div>

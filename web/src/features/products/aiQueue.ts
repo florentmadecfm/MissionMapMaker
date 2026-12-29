@@ -9,6 +9,7 @@ import type { JourneyStep } from './journey'
 import { roleOf } from './conopsEssentials'
 import { quoteFound } from './conopsBrief'
 import { countAiHoles } from './conopsText'
+import { genericFields, misplacedDecisions } from './conopsSubstance'
 
 // Lot G4 : une seule file pour tout ce que l'IA a proposé et que personne
 // n'a encore relu — champs du document, Cibles, scénarios — plutôt que de
@@ -35,6 +36,10 @@ export interface QueueItem {
   evidence?: { quote: string; found: boolean }
   // Trous (« [à chiffrer] »…) dans la proposition.
   holes?: number
+  // Lot I1 : ce qui sonne creux ou faux dans la proposition (texte qui ne
+  // cite rien du CONOPS, décideur absent de la mission), à corriger avant
+  // de valider.
+  warning?: string
 }
 
 // Le texte proposé se lit en entier dans la file (lot H2) : on relit là où
@@ -114,10 +119,18 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
   }
   // Lot H4 : citation du brief, vérifiée contre les sources gardées ;
   // trous laissés par l'IA dans la proposition, à combler avant de valider.
+  const generic = new Set(genericFields(product, missions, doc).map((f) => `field:${f.key}`))
+  const misplaced = new Map(misplacedDecisions(product, missions).map((d) => [`scenario:${d.scenario.id}`, d]))
   return items.map((item) => {
     const quote = c.aiEvidence?.[item.key]?.trim()
     const holes = countAiHoles(Object.values(correctionValues(product, missions, item)).join('\n'))
-    return { ...item, ...(quote ? { evidence: { quote, found: quoteFound(c.sources, quote) } } : {}), ...(holes > 0 ? { holes } : {}) }
+    const wrongWho = misplaced.get(item.key)
+    const warning = generic.has(item.key)
+      ? 'Texte générique : il ne cite aucun acteur, mission, activité ni chiffre du CONOPS (« Corriger »).'
+      : wrongWho
+        ? `« ${wrongWho.who} » n’a aucune activité dans « ${wrongWho.mission.name} » (y agissent : ${wrongWho.actors.join(', ')}) : « Corriger » qui décide.`
+        : undefined
+    return { ...item, ...(quote ? { evidence: { quote, found: quoteFound(c.sources, quote) } } : {}), ...(holes > 0 ? { holes } : {}), ...(warning ? { warning } : {}) }
   })
 }
 

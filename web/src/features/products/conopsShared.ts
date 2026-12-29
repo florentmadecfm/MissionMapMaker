@@ -51,3 +51,25 @@ export const filled = (s: string | undefined) => Boolean(s?.trim())
 // d'acteurs proposés par l'IA (rôle : par nom d'acteur, sans casse).
 export const AI_KPI = (id: string) => `kpi:${id}`
 export const AI_ROLE = (name: string) => `role:${name.trim().toLowerCase()}`
+
+// Lot I4 (audit qualité : « Priorités entre les changements : Priorités
+// entre les changements… ») : un texte de l'IA qui recommence par
+// l'intitulé de son champ en est débarrassé — le document l'écrit déjà.
+// Le premier intitulé reconnu est retiré ; « Formation-action » n'est pas
+// un intitulé suivi d'un tiret (il en faut un entouré d'espaces).
+const labelPattern = (label: string) =>
+  label
+    .trim()
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/['’]/g, '[’\']')
+export function withoutLabel(text: string, labels: string[]): string {
+  const t = text.trim()
+  for (const label of labels) {
+    if (!label.trim()) continue
+    const m = new RegExp(`^[*_#\\s]*${labelPattern(label)}[*_]*(?:\\s*[:—–]|\\s+-)\\s*`, 'iu').exec(t)
+    if (!m || m[0].length >= t.length) continue
+    const rest = t.slice(m[0].length)
+    return rest.charAt(0).toLocaleUpperCase('fr') + rest.slice(1)
+  }
+  return t
+}
