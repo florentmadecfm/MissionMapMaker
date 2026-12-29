@@ -200,6 +200,9 @@ export function withKpiSuggestions(product: Product, suggestions: DraftKpiSugges
       baseline: blankFigure(s.baseline),
       target: blankFigure(s.target),
       pillar: s.pillar?.trim() || undefined,
+      // Lot K5 : l'échéance, quand le cadrage la donne — sinon le contrôle
+      // « pour quand » la demande (pas de trou « [à préciser] » imposé).
+      horizon: s.horizon?.trim() || undefined,
     })
   }
   if (added.length === 0) return { product, added }
@@ -229,11 +232,14 @@ export function setRole(project: Project, key: string, text: string): Project {
 // se voyait que par le contrôle « aucun trou » : il fallait aller le
 // chercher dans le mode Expert. Chaque trou est désormais listé là où il
 // est, et se comble sur place, dans « Vérifier ».
+type RiskPart = 'text' | 'effect' | 'mitigation'
+const RISK_PART_LABEL: Record<RiskPart, string> = { text: 'risque', effect: 'conséquence', mitigation: 'parade' }
+
 export interface HoleSpot {
   id: string
   label: string
   text: string
-  where: { kind: 'field'; key: string } | { kind: 'listItem'; key: string; index: number } | { kind: 'scenario'; scenarioId: string; part: ScenarioPart } | { kind: 'hypothesis'; hypothesisId: string; part: 'text' | 'risk' | 'verification' } | { kind: 'role'; key: string }
+  where: { kind: 'field'; key: string } | { kind: 'listItem'; key: string; index: number } | { kind: 'scenario'; scenarioId: string; part: ScenarioPart } | { kind: 'hypothesis'; hypothesisId: string; part: 'text' | 'risk' | 'verification' } | { kind: 'risk'; riskId: string; part: RiskPart } | { kind: 'role'; key: string }
 }
 type ScenarioPart = 'trigger' | 'outcome' | 'successCriterion' | 'rationale' | 'who' | 'what' | 'when' | 'information'
 const SCENARIO_PARTS: { part: ScenarioPart; label: string }[] = [
@@ -253,6 +259,8 @@ export function holeSpots(product: Product, missions: Project[]): HoleSpot[] {
   const c = product.conops
   const spots: HoleSpot[] = []
   for (const f of draftableFields(buildConops(product, missions, { document: true }))) {
+    // Les risques ont leurs parties (lot K5), relevées plus bas.
+    if (f.key === 'risks') continue
     const value = c[f.key]
     if (Array.isArray(value))
       (value as string[]).forEach((item, index) => {
@@ -269,6 +277,11 @@ export function holeSpots(product: Product, missions: Project[]): HoleSpot[] {
     for (const part of ['text', 'risk', 'verification'] as const) {
       const text = h[part]
       if (text && countAiHoles(text) > 0) spots.push({ id: `hyp:${h.id}:${part}`, label: `${h.code} — ${part === 'text' ? 'hypothèse' : part === 'risk' ? 'risque' : 'vérification'}`, text, where: { kind: 'hypothesis', hypothesisId: h.id, part } })
+    }
+  for (const r of c.risks ?? [])
+    for (const part of ['text', 'effect', 'mitigation'] as const) {
+      const text = r[part]
+      if (text && countAiHoles(text) > 0) spots.push({ id: `risk:${r.id}:${part}`, label: `${r.code} — ${RISK_PART_LABEL[part]}`, text, where: { kind: 'risk', riskId: r.id, part } })
     }
   for (const a of actorRows(product, missions))
     if (countAiHoles(a.role) > 0) spots.push({ id: `role:${a.name}`, label: `Rôle de « ${a.name} »`, text: a.role, where: { kind: 'role', key: AI_ROLE(a.name) } })
@@ -294,5 +307,6 @@ export function fillHole(product: Product, spot: HoleSpot, text: string): Produc
       },
     }
   if (w.kind === 'hypothesis') return { ...product, conops: { ...c, hypotheses: (c.hypotheses ?? []).map((h) => (h.id === w.hypothesisId ? { ...h, [w.part]: text } : h)) } }
+  if (w.kind === 'risk') return { ...product, conops: { ...c, risks: (c.risks ?? []).map((r) => (r.id === w.riskId ? { ...r, [w.part]: text } : r)) } }
   return product
 }

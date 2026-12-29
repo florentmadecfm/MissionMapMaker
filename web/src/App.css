@@ -3004,6 +3004,10 @@ button.us-chip.chip-link:hover:not(:disabled) {
   gap: 0.15rem;
 }
 
+.product-kpi-horizon {
+  flex: 2;
+}
+
 .product-kpi-metric span {
   font-size: 0.7rem;
   font-weight: 600;
@@ -5957,6 +5961,20 @@ button.us-chip.chip-link:hover:not(:disabled) {
   align-self: flex-start;
 }
 
+/* Lot K5 : registre des risques saisi sur place (risque, conséquence,
+   parade) — chaque case s'agrandit avec son texte. */
+.risks-table td {
+  vertical-align: top;
+}
+.risks-table td:first-child {
+  white-space: nowrap;
+}
+.risks-table textarea {
+  width: 100%;
+  min-width: 9rem;
+  box-sizing: border-box;
+}
+
 /* Revue UX : le texte d'un champ héritait du gras de son libellé
    (.conops-field), et « Modifier — étape » s'étirait sur toute la largeur,
    texte centré, dans la colonne flex. */
@@ -5964,6 +5982,15 @@ button.us-chip.chip-link:hover:not(:disabled) {
   margin: 0.2rem 0;
   white-space: pre-wrap;
   font-weight: 400;
+}
+
+/* Lot K5 : le registre des risques, en lecture, n'hérite pas non plus du
+   gras du libellé ; seuls les en-têtes restent en gras. */
+.conops-readonly .conops-table {
+  font-weight: 400;
+}
+.conops-readonly .conops-table th {
+  font-weight: 600;
 }
 
 .conops-field > .conops-edit-link {

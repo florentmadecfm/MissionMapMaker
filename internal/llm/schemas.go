@@ -228,6 +228,7 @@ func suggestProductKpisToolSpec() ToolSpec {
 			"baseline":   stringProp,
 			"target":     stringProp,
 			"pillar":     stringProp,
+			"horizon":    stringProp,
 		},
 		"required": []string{"name"},
 	}

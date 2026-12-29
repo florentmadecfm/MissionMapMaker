@@ -1586,6 +1586,15 @@ export function ProductsScreen({
                         <span>Cible</span>
                         <input value={kpi.target ?? ''} onChange={(e) => updateKpi(kpi.id, { target: e.target.value })} />
                       </label>
+                      {/* Lot K5 : pour quand la cible (§9 « Échéance »). */}
+                      <label className="product-kpi-metric product-kpi-horizon">
+                        <span>Échéance</span>
+                        <input
+                          value={kpi.horizon ?? ''}
+                          placeholder="ex. 6 mois après la mise en service"
+                          onChange={(e) => updateKpi(kpi.id, { horizon: e.target.value || undefined })}
+                        />
+                      </label>
                     </div>
                     <div className="product-kpi-meta-row">
                       <select
@@ -1599,6 +1608,20 @@ export function ProductsScreen({
                           </option>
                         ))}
                       </select>
+                      {draft.versions.length > 0 && (
+                        <select
+                          aria-label={`Version qui tient la cible — ${kpi.name || 'KPI'}`}
+                          value={draft.versions.some((v) => v.id === kpi.versionId) ? kpi.versionId : ''}
+                          onChange={(e) => updateKpi(kpi.id, { versionId: e.target.value || undefined })}
+                        >
+                          <option value="">Version : —</option>
+                          {draft.versions.map((v) => (
+                            <option key={v.id} value={v.id}>
+                              Version : {v.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <select value={kpi.pillar ?? ''} onChange={(e) => updateKpi(kpi.id, { pillar: e.target.value })}>
                         <option value="">Pilier : —</option>
                         {draft.pillars.map((pillar) => (

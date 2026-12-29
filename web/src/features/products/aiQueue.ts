@@ -1,9 +1,9 @@
 import type { Product, ProductConops, Project } from '../../api/types'
-import { buildConops } from './conopsDocument'
+import { blockField, buildConops } from './conopsDocument'
 import { draftableFields } from './conopsDraft'
 import { openChallenges } from './conopsChallenges'
 import { openComments } from './conopsReview'
-import { AI_REVIEWER } from './conopsText'
+import { AI_REVIEWER, fieldText } from './conopsText'
 import { pendingProposals } from './conopsTarget'
 import type { JourneyStep } from './journey'
 import { roleOf } from './conopsEssentials'
@@ -51,7 +51,10 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
   const doc = buildConops(product, missions)
   const fields = new Map(draftableFields(doc).map((f) => [f.key as string, f]))
   const sectionOf = new Map(
-    doc.sections.flatMap((s) => s.blocks.flatMap((b) => (b.kind === 'field' || b.kind === 'listField' ? [[b.field as string, { number: s.number, title: s.title }] as const] : []))),
+    doc.sections.flatMap((s) => s.blocks.flatMap((b) => {
+      const field = blockField(b)
+      return field ? [[field as string, { number: s.number, title: s.title }] as const] : []
+    })),
   )
   const items: QueueItem[] = []
   for (const key of pendingProposals(c, missions, product.kpis)) {
@@ -59,8 +62,7 @@ export function reviewQueue(product: Product, missions: Project[]): QueueItem[] 
     const ref = rest.join(':')
     if (kind === 'field') {
       const f = fields.get(ref)
-      const value = c[ref as keyof ProductConops]
-      const text = Array.isArray(value) ? value.join(' ; ') : typeof value === 'string' ? value : ''
+      const text = f?.list ? fieldText(c, ref).split('\n').join(' ; ') : fieldText(c, ref)
       const cadrage = ['problem', 'exclusions', 'limitations', 'changeReasons', 'changePriorities', 'changesNotRetained', 'risks'].includes(ref)
       const section = sectionOf.get(ref)
       items.push({

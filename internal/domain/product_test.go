@@ -270,3 +270,43 @@ func TestProductConops_CommentsAndReviewRoundTrip(t *testing.T) {
 		t.Fatalf("relecture perdue : %+v", c.Review)
 	}
 }
+
+// Lot K5 : un risque d'avant (une ligne de texte) se relit, reçoit un id
+// stable (le même à chaque lecture, tiré du texte) et le premier code
+// libre ; un risque qualifié et l'échéance d'un KPI font l'aller-retour.
+func TestProductConops_QualifiedRisksAndKpiHorizon(t *testing.T) {
+	raw := []byte(`{"name":"P","kpis":[{"id":"k1","name":"Délai","target":"10 s","versionId":"v1","horizon":"6 mois après la mise en service"}],` +
+		`"conops":{"risks":["Refus du personnel",{"id":"r9","code":"RSQ-001","text":"Panne réseau","effect":"Appels perdus","mitigation":"Lien de secours"},"Refus du personnel"]}}`)
+	read := func() Product {
+		var p Product
+		if err := json.Unmarshal(raw, &p); err != nil {
+			t.Fatal(err)
+		}
+		p.Normalize()
+		return p
+	}
+	p := read()
+	r := p.Conops.Risks
+	if len(r) != 3 || r[0].Text != "Refus du personnel" || r[0].Code != "RSQ-002" || r[1].Code != "RSQ-001" || r[1].Mitigation != "Lien de secours" || r[2].Code != "RSQ-003" {
+		t.Fatalf("risques mal relus : %+v", r)
+	}
+	if r[0].ID == "" || r[0].ID == r[2].ID || read().Conops.Risks[0].ID != r[0].ID {
+		t.Fatalf("id des risques repris : instables ou en double : %+v", r)
+	}
+	out, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Product
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Conops.Risks[1].Effect != "Appels perdus" || back.Kpis[0].VersionID != "v1" || back.Kpis[0].Horizon != "6 mois après la mise en service" {
+		t.Fatalf("aller-retour perdu : %+v / %+v", back.Conops.Risks, back.Kpis)
+	}
+	var empty Product
+	empty.Normalize()
+	if empty.Conops.Risks == nil {
+		t.Fatal("Risks doit être une liste vide, pas nil")
+	}
+}

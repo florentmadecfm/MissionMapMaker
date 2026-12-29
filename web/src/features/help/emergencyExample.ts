@@ -263,6 +263,9 @@ export function emergencyProduct(base: Product, missionId: string): Product {
         baseline: '25',
         target: '10',
         pillar: 'Rapidité de mise en alerte',
+        // Lot K5 : pour quand, avec quelle version.
+        versionId: V1,
+        horizon: '6 mois après la mise en service',
       },
       {
         id: 'k-alerte',
@@ -272,6 +275,8 @@ export function emergencyProduct(base: Product, missionId: string): Product {
         baseline: '4',
         target: '2',
         pillar: 'Rapidité de mise en alerte',
+        versionId: V2,
+        horizon: '6 mois après sa mise en service',
       },
       {
         id: 'k-transferts',
@@ -281,6 +286,8 @@ export function emergencyProduct(base: Product, missionId: string): Product {
         baseline: '30',
         target: '5',
         pillar: 'Zéro ressaisie',
+        versionId: V1,
+        horizon: '3 mois après la mise en service',
       },
     ],
     // Lot I6 : chaque besoin révélé par un scénario a son exigence.
@@ -357,7 +364,23 @@ export function emergencyProduct(base: Product, missionId: string): Product {
           reason: 'Traité par le scénario SCN-002 : regroupement des appels sur un même événement.',
         },
       ],
-      risks: ['Résistance au changement des services habitués à leur propre numéro'],
+      // Lot K5 : des risques qualifiés — conséquence et parade.
+      risks: [
+        {
+          id: 'risk-numeros',
+          code: 'RSQ-001',
+          text: 'Résistance au changement des services habitués à leur propre numéro',
+          effect: 'Les services gardent leurs numéros en parallèle : les appels se dispersent et la file unique ne voit plus toute la charge.',
+          mitigation: 'Les anciens numéros renvoient vers la plateforme 112 ; chaque service désigne un référent associé aux essais.',
+        },
+        {
+          id: 'risk-formation',
+          code: 'RSQ-002',
+          text: 'Opérateurs de prise d’appel insuffisamment formés au questionnement de tous les services',
+          effect: 'Questions oubliées et transferts maintenus : le délai de mise en alerte ne baisse pas.',
+          mitigation: 'Formation commune avant la mise en service, puis double écoute par un chef de salle pendant les trois premiers mois.',
+        },
+      ],
       scenarios: scenarios(missionId),
       // Lot I6 de l'audit qualité : l'exemple montré comme modèle passe
       // tous les contrôles, hors relecture et validation (qui restent à

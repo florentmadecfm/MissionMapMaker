@@ -107,8 +107,8 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
     <section id="express-moe" className="express-panel" aria-label="Mesures d’efficacité">
       <h4>Mesures d’efficacité à chiffrer{remaining > 0 ? ` (${remaining})` : ' ✓'}</h4>
       <p className="conops-hint">
-        La valeur de départ (mesurée aujourd’hui) et la cible (ce que le produit doit atteindre). Un indicateur qualitatif se chiffre sur une échelle (note
-        sur 5…).
+        La valeur de départ (mesurée aujourd’hui), la cible (ce que le produit doit atteindre) et pour quand. Un indicateur qualitatif se chiffre sur une
+        échelle (note sur 5…).
       </p>
       {product.kpis.length === 0 && <p className="conops-hint">Aucune mesure : « Tout préparer par l’IA » en propose à partir du cadrage, ou ajoutez-en une.</p>}
       {toFill.length > 0 && (
@@ -119,6 +119,7 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
               <th>Unité</th>
               <th>Départ</th>
               <th>Cible</th>
+              <th>Échéance</th>
             </tr>
           </thead>
           <tbody>
@@ -136,6 +137,15 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
                 <td>
                   <input aria-label={`Cible — ${k.name}`} value={k.target ?? ''} disabled={readOnly} onChange={(e) => update(k.id, { target: e.target.value })} />
                   {kpiProblem(k) === 'same' && <span className="conops-hint">égale au départ : aucun effet mesuré</span>}
+                </td>
+                <td>
+                  <input
+                    aria-label={`Échéance — ${k.name}`}
+                    value={k.horizon ?? ''}
+                    placeholder="ex. 6 mois après la mise en service"
+                    disabled={readOnly}
+                    onChange={(e) => update(k.id, { horizon: e.target.value || undefined })}
+                  />
                 </td>
               </tr>
             ))}

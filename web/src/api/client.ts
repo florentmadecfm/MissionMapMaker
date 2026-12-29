@@ -2,6 +2,7 @@ import type {
   ActivityRef,
   ActorSummary,
   ConopsHypothesis,
+  ConopsRisk,
   ConopsDraftContext,
   TargetProposalContext,
   ConopsBriefContext,
@@ -150,6 +151,26 @@ export function migrateHypotheses(
   }
 }
 
+// Lot K5 du 2e audit qualité : un risque d'avant (simple chaîne) devient
+// un risque à qualifier (conséquence, parade), avec un id et un code
+// stables d'une lecture à l'autre. Le serveur fait de même
+// (domain.normalizeRisks) : ceci ne sert qu'aux données qui ne sont pas
+// passées par lui.
+export function migrateRisks(risks: readonly unknown[] | undefined): ConopsRisk[] {
+  const read = (risks ?? []).map((r): Partial<ConopsRisk> => (typeof r === 'string' ? { text: r.trim() } : ((r ?? {}) as Partial<ConopsRisk>)))
+  const codes = new Set(read.flatMap((r) => (r.code ? [r.code] : [])))
+  let n = 1
+  return read.map((r, i) => {
+    let code = r.code
+    if (!code) {
+      while (codes.has(`RSQ-${String(n).padStart(3, '0')}`)) n++
+      code = `RSQ-${String(n).padStart(3, '0')}`
+      codes.add(code)
+    }
+    return { ...r, id: r.id || `risk_m${i + 1}`, code }
+  })
+}
+
 // Lot 3 : familles d'un CONOPS système. Les anciens types « dégradé » et
 // « exceptionnel » deviennent « exception » (cas hors norme) — la panne
 // d'un moyen, désormais distinguée, se requalifie à la main ; une valeur
@@ -193,7 +214,7 @@ export function normalizeProduct(product: Product): Product {
       ...product.conops,
       ...migrateHypotheses(product.conops?.hypotheses, product.conops?.assumptions),
       challenges: product.conops?.challenges ?? [],
-      risks: product.conops?.risks ?? [],
+      risks: migrateRisks(product.conops?.risks),
       decisions: product.conops?.decisions ?? [],
       snapshots: product.conops?.snapshots ?? [],
       scenarios: (product.conops?.scenarios ?? []).map((sc) => ({

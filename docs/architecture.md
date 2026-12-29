@@ -1944,3 +1944,72 @@ Go et TS) :
   - `product_test.go` : aller-retour JSON ;
   - fixtures des tests de fiches mises à jour ;
   - e2e `express-repairs` : fiche complétée par l'IA simulée.
+
+**K5 — risques qualifiés, échéance et version des mesures d'efficacité**
+(`domain.ConopsRisk`, `conopsRisks.ts`, `ProductKpi.versionId/horizon`,
+`conopsDocument.kpiDeadline`) :
+
+- **Risques.** Avant ce lot, un risque était une ligne de texte, sans
+  conséquence ni parade : un registre qu'on ne peut pas piloter. Un
+  risque dit maintenant ce qui peut arriver, ce que cela coûte s'il
+  survient, et la parade (prévention ou repli). Code RSQ-001… stable.
+  - Saisie : à l'étape Cadrer, un tableau sur place (risque, conséquence,
+    parade, retirer), à la place de la zone « un risque par ligne ».
+  - Document : au §8, un tableau « Risque | Conséquence s'il survient |
+    Parade » ; une case vide s'écrit « ? ». Même tableau dans le Word.
+  - Contrôle recommandé « Chaque risque a sa conséquence et sa parade »
+    (`riskMitigation`, étape Cadrer), qui nomme les codes incomplets.
+  - IA : le champ reste rédigeable comme les autres, une ligne par risque
+    (« RSQ-001 — … — conséquence : … — parade : … »). La ligne se relit
+    en trois parties. Un risque reconnu (même code, ou même texte) ne voit
+    que ses parties vides complétées ; un risque nouveau s'ajoute ; aucun
+    n'est retiré. « Réparer (IA) » sur le contrôle demande à l'IA de
+    compléter les risques existants en reprenant leur code. Un trou
+    « [à préciser] » dans une partie se comble sur place (Vérifier).
+- **Mesures d'efficacité.** « 25 → 10 s », mais pour quand et avec
+  quelle version ? Un KPI porte maintenant la version du produit qui doit
+  tenir la cible (lien tolérant vers les versions) et une échéance en
+  texte libre (« 6 mois après la mise en service »).
+  - Saisie : Cadrer › Stratégie (champ « Échéance », liste « Version »)
+    et le panneau Vérifier des mesures à chiffrer (colonne « Échéance »).
+  - Document : colonne « Échéance » au §9 (« V1 — Prise d'appel unifiée,
+    6 mois après la mise en service ») ; entre parenthèses dans les
+    effets attendus du §1. Sans aucune échéance, la colonne disparaît du
+    Word (règle des colonnes vides du lot I3).
+  - Contrôle recommandé « Chaque mesure d'efficacité dit pour quand »
+    (`moeHorizon`) : une échéance ou une version suffit.
+  - IA : la suggestion de KPI propose une échéance seulement si le
+    cadrage la donne ; sinon elle la laisse vide (pas de trou imposé).
+- **Données d'avant.** Le type de `risks` change (chaîne → objet) sans
+  nouvelle clé :
+  - Go : `ConopsRisk.UnmarshalJSON` relit une chaîne ; `Normalize` donne
+    un id tiré du texte et le premier code libre. Deux lectures donnent
+    le même id, et un import d'ancien dossier reconnaît un risque déjà
+    présent (même texte) au lieu de le dupliquer.
+  - Client : `migrateRisks` fait de même pour ce qui ne passe pas par le
+    serveur.
+  - Versions figées : leur document et leur contexte sont conservés tels
+    quels ; une version d'avant (risques en lignes) se relit, se compare
+    et s'exporte encore (préfixe R1, R2… dans le Word).
+- Exemple 112 : deux risques qualifiés ; chaque KPI a sa version et son
+  échéance. Il ne bute toujours que sur la relecture et la validation.
+- Arbitrages :
+  - Même clé `risks` plutôt qu'une nouvelle : une seule notion, relue
+    côté serveur, sans double source de vérité.
+  - Rédaction par l'IA en lignes balisées plutôt qu'un nouveau schéma de
+    réponse : le protocole des champs ne change pas ; la relecture des
+    lignes est tolérante (sans balise, la ligne entière est le risque).
+  - Les deux contrôles sont recommandés, pas essentiels : un produit
+    existant ne devient pas invalidable du jour au lendemain ; la liste
+    de vérification et « Réparer (IA) » les signalent.
+  - Échéance en texte libre (pas une date) : « 6 mois après la mise en
+    service » se dit avant de connaître la date ; une version suffit au
+    contrôle car elle situe la cible dans le plan du produit.
+- Tests :
+  - `conopsAudit2.test.ts` (K5) : relecture des risques d'avant, §8,
+    contrôle, lignes de l'IA sans écrasement, trou comblé, version figée
+    d'avant, échéance et contrôle ;
+  - `product_test.go` : chaîne relue, id stable, code libre, aller-retour
+    (risques et KPI) ;
+  - instantané du 112 relu (§1, §8, §9) ;
+  - e2e `conops` : risque saisi sur place, §8, contrôle de la parade.

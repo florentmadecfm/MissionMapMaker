@@ -4,7 +4,7 @@ Vision : Pour les centres de traitement des appels d’urgence qui veulent secou
 Ce qui le distingue : une seule file d’appels pour tous les numéros d’urgence et position de l’appelant sans la lui demander.
 Ses piliers stratégiques sont : rapidité de mise en alerte et zéro ressaisie.
 ## Effets attendus
-Les effets attendus se mesurent par 3 indicateurs : délai de décroché, de 25 à 10 s ; délai de mise en alerte des moyens, de 4 à 2 min ; appels transférés plus d’une fois, de 30 à 5 %.
+Les effets attendus se mesurent par 3 indicateurs : délai de décroché, de 25 à 10 s (V1 — Prise d’appel unifiée, 6 mois après la mise en service) ; délai de mise en alerte des moyens, de 4 à 2 min (V2 — Localisation automatique, 6 mois après sa mise en service) ; appels transférés plus d’une fois, de 30 à 5 % (V1 — Prise d’appel unifiée, 3 mois après la mise en service).
 ## Missions servies
 Le produit sert la mission « Traiter un appel d’urgence ». Son état actuel est décrit au §2 et son déroulement avec le produit au §5, carte à l’appui.
 ## Périmètre du produit, par version
@@ -163,13 +163,15 @@ Chef de salle | — | Engager les moyens → Engager les moyens depuis la fiche 
 Impacts sur l’organisation : Les opérateurs de prise d’appel des trois services travaillent sur une file unique avec un questionnaire commun ; le chef de salle arbitre les priorités pour tous les appels. Les procédures de transfert entre services disparaissent.
 Impacts pendant la transition : Pendant le pilote, les numéros 15, 17 et 18 restent joignables et basculent vers la file unique ; les fiches en cours sont reprises à la bascule, et le retour aux numéros séparés reste possible pendant un mois.
 Risques :
-- Résistance au changement des services habitués à leur propre numéro
+Risque | Conséquence s’il survient | Parade
+RSQ-001 — Résistance au changement des services habitués à leur propre numéro | Les services gardent leurs numéros en parallèle : les appels se dispersent et la file unique ne voit plus toute la charge. | Les anciens numéros renvoient vers la plateforme 112 ; chaque service désigne un référent associé aux essais.
+RSQ-002 — Opérateurs de prise d’appel insuffisamment formés au questionnement de tous les services | Questions oubliées et transferts maintenus : le délai de mise en alerte ne baisse pas. | Formation commune avant la mise en service, puis double écoute par un chef de salle pendant les trois premiers mois.
 
 # 9. Mesures d’efficacité
-Indicateur | Définition | Départ | Cible | Mesuré sur
-Délai de décroché (s) | Temps entre la première sonnerie et le décroché, en moyenne sur un mois. | 25 | 10 | Décroché (Traiter un appel d’urgence)
-Délai de mise en alerte des moyens (min) | Temps entre le décroché et l’ordre de départ des moyens. | 4 | 2 | Engagement des moyens (Traiter un appel d’urgence)
-Appels transférés plus d’une fois (%) | Part des appels qui changent au moins deux fois d’opérateur avant l’engagement des moyens. | 30 | 5 | Qualification (Traiter un appel d’urgence)
+Indicateur | Définition | Départ | Cible | Échéance | Mesuré sur
+Délai de décroché (s) | Temps entre la première sonnerie et le décroché, en moyenne sur un mois. | 25 | 10 | V1 — Prise d’appel unifiée, 6 mois après la mise en service | Décroché (Traiter un appel d’urgence)
+Délai de mise en alerte des moyens (min) | Temps entre le décroché et l’ordre de départ des moyens. | 4 | 2 | V2 — Localisation automatique, 6 mois après sa mise en service | Engagement des moyens (Traiter un appel d’urgence)
+Appels transférés plus d’une fois (%) | Part des appels qui changent au moins deux fois d’opérateur avant l’engagement des moyens. | 30 | 5 | V1 — Prise d’appel unifiée, 3 mois après la mise en service | Qualification (Traiter un appel d’urgence)
 
 # 10. Analyse du système proposé
 Avantages : L’appelant ne répète plus son récit : les appels transférés plus d’une fois passent de 30 % à 5 %, la mise en alerte des moyens de 4 à 2 minutes. L’opérateur de prise d’appel ne ressaisit plus la fiche, et en V2 la position arrive sans être demandée.

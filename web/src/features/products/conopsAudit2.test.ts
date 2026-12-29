@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { Product, Project } from '../../api/types'
-import { normalizeProduct } from '../../api/client'
+import { migrateRisks, normalizeProduct } from '../../api/client'
 import { emergencyMission, emergencyProduct } from '../help/emergencyExample'
-import { buildConops, systemsByFrontier } from './conopsDocument'
-import { conopsPlainText } from './conopsText'
+import { buildConops, kpiDeadline, systemsByFrontier } from './conopsDocument'
+import { conopsChanges, conopsPlainText } from './conopsText'
 import { conopsChecklist } from './conopsChecklist'
 import { absentDeciders } from './conopsSubstance'
 import { degradedLikeNominal, duplicateScenarios, orphanSteps, withoutOrphanSteps } from './conopsScenarios'
 import { kpiProblem } from './conopsChecklist'
-import { applyScenarioDetails, scenarioDetailContext } from './conopsEssentials'
+import { applyScenarioDetails, fillHole, holeSpots, scenarioDetailContext } from './conopsEssentials'
+import { mergeRiskDrafts, parseRiskLine } from './conopsRisks'
+import { applyDrafts, draftableFields, fieldsToRepair } from './conopsDraft'
+import * as docx from 'docx'
+import { buildConopsDocx } from './exportConops'
 import { goneRoles, roleImpacts } from './conopsImpacts'
 
 // Lots K du 2e audit qualité du CONOPS produit.
@@ -134,5 +138,86 @@ describe('lot K4 : ce qui est décidé au point de décision', () => {
     expect(dp).toMatchObject({ who: 'Chef de salle', what: 'De regrouper les appels', when: 'au 5e appel' })
     const filledIn = { ...vague, conops }
     expect(text(filledIn)).toContain('Chef de salle décide de regrouper les appels, au 5e appel')
+  })
+})
+
+describe('lot K5 : risques qualifiés, échéance et version des KPI', () => {
+  const doc = (p: Product) => buildConops(p, [mission], { document: true })
+
+  it('un risque d’avant (une ligne) se relit en risque à qualifier, avec un code stable', () => {
+    const risks = migrateRisks(['Refus du personnel', { id: 'r9', code: 'RSQ-001', text: 'Panne réseau' }, ' '])
+    expect(risks).toMatchObject([
+      { id: 'risk_m1', code: 'RSQ-002', text: 'Refus du personnel' },
+      { id: 'r9', code: 'RSQ-001', text: 'Panne réseau' },
+      { id: 'risk_m3', code: 'RSQ-003', text: '' },
+    ])
+    expect(migrateRisks(['Refus du personnel'])).toEqual(migrateRisks(['Refus du personnel']))
+  })
+
+  it('le §8 présente chaque risque avec sa conséquence et sa parade ; ce qui manque est contrôlé', () => {
+    expect(text(example)).toContain('RSQ-001 — Résistance au changement des services habitués à leur propre numéro | Les services gardent leurs numéros en parallèle')
+    expect(check(example, 'riskMitigation').ok).toBe(true)
+    const bare = { ...example, conops: { ...example.conops, risks: [{ id: 'r1', code: 'RSQ-001', text: 'Panne réseau', effect: 'Appels perdus' }] } }
+    expect(text(bare)).toContain('RSQ-001 — Panne réseau | Appels perdus | ?')
+    expect(check(bare, 'riskMitigation')).toMatchObject({ ok: false, hint: 'RSQ-001 (parade à dire) — étape 1 (Cadrer), §8.' })
+  })
+
+  it('l’IA écrit un risque par ligne ; il se relit en trois parties, sans rien écraser', () => {
+    expect(parseRiskLine('RSQ-002 — Panne réseau — conséquence : appels perdus ; parade : lien de secours')).toEqual({
+      code: 'RSQ-002',
+      text: 'Panne réseau',
+      effect: 'appels perdus',
+      mitigation: 'lien de secours',
+    })
+    expect(parseRiskLine('Refus des opérateurs')).toEqual({ text: 'Refus des opérateurs' })
+    const mine = [{ id: 'r1', code: 'RSQ-001', text: 'Panne réseau', effect: 'Appels perdus (écrit par moi)' }]
+    const merged = mergeRiskDrafts(mine, ['RSQ-001 — Panne du réseau — conséquence : autre chose — parade : lien de secours', 'Refus des opérateurs — parade : formation'])
+    expect(merged).toMatchObject([
+      { id: 'r1', code: 'RSQ-001', text: 'Panne réseau', effect: 'Appels perdus (écrit par moi)', mitigation: 'lien de secours' },
+      { code: 'RSQ-002', text: 'Refus des opérateurs', mitigation: 'formation' },
+    ])
+    // « Réparer (IA) » : l'IA reçoit les risques existants, avec leur code,
+    // et la consigne de compléter.
+    const p = { ...example, conops: { ...example.conops, risks: mine } }
+    const [field] = fieldsToRepair('riskMitigation', doc(p), p.conops)
+    expect(field).toMatchObject({ key: 'risks', list: true })
+    expect(field.hint).toContain('en reprenant son code')
+    expect(fieldsToRepair('riskMitigation', doc(example), example.conops)).toEqual([])
+    const fields = draftableFields(doc(p)).filter((f) => f.key === 'risks')
+    const { conops, applied } = applyDrafts(p.conops, fields, [{ key: 'risks', items: ['- RSQ-001 — Panne réseau — parade : lien de secours'] }])
+    expect(applied).toEqual(['risks'])
+    expect(conops.risks[0]).toMatchObject({ effect: 'Appels perdus (écrit par moi)', mitigation: 'lien de secours' })
+    expect(conops.aiPending).toContain('field:risks')
+  })
+
+  it('un trou laissé par l’IA dans une parade se comble sur place', () => {
+    const p = { ...example, conops: { ...example.conops, risks: [{ id: 'r1', code: 'RSQ-001', text: 'Panne réseau', effect: 'Appels perdus', mitigation: '[à préciser]' }] } }
+    const spot = holeSpots(p, [mission]).find((h) => h.id === 'risk:r1:mitigation')!
+    expect(spot.label).toBe('RSQ-001 — parade')
+    expect(fillHole(p, spot, 'Lien de secours').conops.risks[0].mitigation).toBe('Lien de secours')
+  })
+
+  it('une version figée d’avant (risques en lignes) se relit et s’exporte encore', async () => {
+    const frozenDoc = {
+      ...doc(example),
+      sections: doc(example).sections.map((sec) =>
+        sec.id === 'impacts' ? { ...sec, blocks: [{ kind: 'listField', field: 'risks', label: 'Risques', placeholder: '' }] } : sec,
+      ),
+    }
+    const frozenContext = { ...example.conops, risks: ['Résistance au changement'] } as unknown as typeof example.conops
+    const changes = conopsChanges(frozenDoc, frozenContext, doc(example), example.conops)
+    expect(changes.find((ch) => ch.id === 'impacts')?.removed).toContain('- Résistance au changement')
+    const buffer = await docx.Packer.toBuffer(buildConopsDocx(docx, frozenDoc as ReturnType<typeof doc>, { ...frozenContext, snapshots: [] }))
+    expect(buffer.subarray(0, 2).toString()).toBe('PK')
+  })
+
+  it('une mesure d’efficacité dit pour quand et avec quelle version', () => {
+    const [decroche] = example.kpis
+    expect(kpiDeadline(example, decroche)).toBe('V1 — Prise d’appel unifiée, 6 mois après la mise en service')
+    expect(kpiDeadline({ versions: [] }, decroche)).toBe('6 mois après la mise en service')
+    expect(check(example, 'moeHorizon').ok).toBe(true)
+    const undated = { ...example, kpis: example.kpis.map((k, i) => (i === 0 ? { ...k, versionId: undefined, horizon: undefined } : k)) }
+    expect(check(undated, 'moeHorizon')).toMatchObject({ ok: false, hint: 'Sans échéance : « Délai de décroché » — Cadrer › Stratégie, §9.' })
+    expect(text(undated)).toContain('délai de décroché, de 25 à 10 s ; délai de mise en alerte')
   })
 })

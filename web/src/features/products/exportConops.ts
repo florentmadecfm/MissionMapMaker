@@ -6,6 +6,7 @@ import { charterColor, charterHeaderText, DEFAULT_FONT, DEFAULT_TITLE_COLOR, loa
 import { DECISION_LABEL_REVIEW, reviewOf, ROLE_LABEL, STATUS_LABEL } from './conopsReview'
 import { AI_PENDING_MARK, aiPendingInDocument, condensedBlocks } from './conopsText'
 import { nb } from './conopsShared'
+import { RISK_HEADERS, riskRows } from './conopsRisks'
 
 type Docx = typeof import('docx')
 
@@ -171,7 +172,8 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
             })
           }),
         ]
-      const prefix = b.field === 'assumptions' ? 'H' : b.field === 'risks' ? 'R' : 'Réf. '
+      // « risks » : version figée d'avant le lot K5 (une ligne par risque).
+      const prefix = b.field === 'assumptions' ? 'H' : (b.field as string) === 'risks' ? 'R' : 'Réf. '
       return [
         title,
         ...items.map(
@@ -181,6 +183,17 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
               children: [new docx.TextRun({ text: `${prefix}${i + 1} — `, bold: true }), new docx.TextRun({ text: item.trim() })],
             }),
         ),
+      ]
+    }
+    case 'risks': {
+      // Lot K5 : le registre des risques, en tableau (risque, conséquence,
+      // parade) ; une case « ? » dit ce qui reste à qualifier.
+      const rows = riskRows(conops)
+      if (rows.length === 0) return missing(docx, b.label)
+      return [
+        new docx.Paragraph({ keepNext: true, children: [new docx.TextRun({ text: b.label, bold: true }), ...aiMark(docx, conops, 'field:risks')], spacing: { before: 160 } }),
+        table(docx, RISK_HEADERS, rows),
+        new docx.Paragraph({ text: '', spacing: { after: 120 } }),
       ]
     }
     case 'decisions':

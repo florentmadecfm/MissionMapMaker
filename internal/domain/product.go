@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"strings"
 	"time"
 )
@@ -167,9 +168,12 @@ type ProductConops struct {
 	// Éprouver), chacune tranchée par l'équipe.
 	Challenges []ConopsChallenge `json:"challenges"`
 	// Limitations : ce que le CONOPS s'interdit (contraintes, cadre).
-	Limitations string           `json:"limitations,omitempty"`
-	Risks       []string         `json:"risks"`
-	Decisions   []ConopsDecision `json:"decisions"`
+	Limitations string `json:"limitations,omitempty"`
+	// Risks : risques du concept hors hypothèses (§8), qualifiés depuis le
+	// lot K5 (conséquence, parade) — un risque d'avant, simple ligne de
+	// texte, est relu par ConopsRisk.UnmarshalJSON.
+	Risks     []ConopsRisk     `json:"risks"`
+	Decisions []ConopsDecision `json:"decisions"`
 	// Scenarios : scénarios opérationnels (§6) — récits courts, chacun
 	// rattaché à une mission et dont les étapes pointent les activités de
 	// sa Cible. Codes SCN-001… stables (repris en tag dans l'export Robot).
@@ -272,6 +276,72 @@ type ConopsHypothesis struct {
 	Verification string `json:"verification,omitempty"`
 	Status       string `json:"status,omitempty"`
 	ScenarioID   string `json:"scenarioId,omitempty"`
+}
+
+// ConopsRisk : risque du concept (§8). Lot K5 du 2e audit qualité : « un
+// risque d'une ligne, sans conséquence ni parade, ne se gère pas » — Text
+// dit ce qui peut arriver, Effect sa conséquence s'il survient, Mitigation
+// la parade (prévention ou repli). Code RSQ-001… stable (cité en revue).
+type ConopsRisk struct {
+	ID         string `json:"id"`
+	Code       string `json:"code"`
+	Text       string `json:"text,omitempty"`
+	Effect     string `json:"effect,omitempty"`
+	Mitigation string `json:"mitigation,omitempty"`
+}
+
+// UnmarshalJSON relit aussi un risque enregistré avant le lot K5 : une
+// simple chaîne, le texte du risque — sans quoi aucun produit d'avant ne
+// se chargerait plus. Normalize lui donne ensuite son id et son code.
+func (r *ConopsRisk) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err == nil {
+		*r = ConopsRisk{Text: strings.TrimSpace(text)}
+		return nil
+	}
+	type plain ConopsRisk
+	var v plain
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*r = ConopsRisk(v)
+	return nil
+}
+
+// normalizeRisks donne un id et un code aux risques qui n'en ont pas (lus
+// d'avant le lot K5). L'id dérive du texte : deux lectures avant
+// enregistrement donnent le même, et un import d'ancien dossier reconnaît
+// un risque déjà présent dans le produit cible (même texte, même id) au
+// lieu de le dupliquer.
+func normalizeRisks(risks []ConopsRisk) {
+	ids := map[string]bool{}
+	codes := map[string]bool{}
+	for _, r := range risks {
+		ids[r.ID] = r.ID != ""
+		codes[r.Code] = r.Code != ""
+	}
+	next := 1
+	for i := range risks {
+		r := &risks[i]
+		if r.ID == "" {
+			h := fnv.New32a()
+			_, _ = h.Write([]byte(strings.ToLower(strings.TrimSpace(r.Text))))
+			base := fmt.Sprintf("risk_%08x", h.Sum32())
+			id := base
+			for n := 2; ids[id]; n++ {
+				id = fmt.Sprintf("%s_%d", base, n)
+			}
+			r.ID = id
+			ids[id] = true
+		}
+		if r.Code == "" {
+			for codes[fmt.Sprintf("RSQ-%03d", next)] {
+				next++
+			}
+			r.Code = fmt.Sprintf("RSQ-%03d", next)
+			codes[r.Code] = true
+		}
+	}
 }
 
 // ConopsChallenge : objection de la revue contradictoire. Category :
@@ -394,6 +464,12 @@ type ProductKpi struct {
 	// Phase 1. Validé par Product.Validate() ci-dessous (existence +
 	// absence de cycle).
 	ParentID string `json:"parentId,omitempty"`
+	// Lot K5 du 2e audit qualité : « 25 → 10 s », mais pour quand et avec
+	// quelle version ? VersionID référence Product.Versions (lien tolérant,
+	// comme Activity.ProductVersionID) ; Horizon dit quand la cible doit
+	// être atteinte (« 6 mois après la mise en service »), en texte libre.
+	VersionID string `json:"versionId,omitempty"`
+	Horizon   string `json:"horizon,omitempty"`
 }
 
 // Normalize garantit qu'aucune liste n'est nil après chargement depuis le
@@ -432,8 +508,9 @@ func (p *Product) Normalize() {
 		p.Conops.Assumptions = []string{}
 	}
 	if p.Conops.Risks == nil {
-		p.Conops.Risks = []string{}
+		p.Conops.Risks = []ConopsRisk{}
 	}
+	normalizeRisks(p.Conops.Risks)
 	if p.Conops.Decisions == nil {
 		p.Conops.Decisions = []ConopsDecision{}
 	}

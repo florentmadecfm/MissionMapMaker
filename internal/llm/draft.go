@@ -447,6 +447,8 @@ type DraftKpiSuggestion struct {
 	Baseline   string `json:"baseline,omitempty"`
 	Target     string `json:"target,omitempty"`
 	Pillar     string `json:"pillar,omitempty"`
+	// Lot K5 : quand la cible doit être atteinte, si le cadrage le dit.
+	Horizon string `json:"horizon,omitempty"`
 }
 
 // ConopsScenarioContext : ce que l'IA reçoit pour proposer les scénarios

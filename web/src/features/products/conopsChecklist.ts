@@ -2,7 +2,7 @@ import type { Product, ProductConops, Project, ProjectVariant } from '../../api/
 import { OUT_OF_PRODUCT, versionState } from './productVersions'
 import { filled, nb, targetOf } from './conopsShared'
 import { allApproved, openComments, reviewOf } from './conopsReview'
-import { type ConopsDocument, acronymsToDefine, actorRows, effectiveModes, systemsByFrontier } from './conopsDocument'
+import { type ConopsDocument, acronymsToDefine, actorRows, effectiveModes, kpiDeadline, systemsByFrontier } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
 import { coverageGaps, degradedLikeNominal, discardedScenarios, duplicateScenarios, orphanSteps, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
@@ -11,6 +11,7 @@ import { pendingProposals } from './conopsTarget'
 import { aiHoles } from './conopsText'
 import { absentDeciders, genericFields, mentionsActor, misplacedDecisions } from './conopsSubstance'
 import { goneRoles } from './conopsImpacts'
+import { statedRisks, unqualifiedRisks } from './conopsRisks'
 
 // --- Liste de vérification (bonnes pratiques) ---
 
@@ -94,6 +95,7 @@ function estimatePages(doc: ConopsDocument, conops: ProductConops): number {
       else if (b.kind === 'table') b.rows.forEach((r) => r.forEach(count))
       else if (b.kind === 'field') count(conops[b.field] ?? '')
       else if (b.kind === 'listField') (conops[b.field] ?? []).forEach(count)
+      else if (b.kind === 'risks') statedRisks(conops).forEach((r) => [r.text, r.effect, r.mitigation].forEach((x) => count(x ?? '')))
       else if (b.kind === 'decisions') conops.decisions.forEach((d) => [d.subject, d.decision, d.reason].forEach((x) => count(x ?? '')))
       else if (b.kind === 'scenarios')
         b.items.forEach((v) =>
@@ -124,6 +126,8 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const duplicates = duplicateScenarios(c)
   const sameAsNominal = degradedLikeNominal(c)
   const untoldRoles = goneRoles(product, missions).filter((g) => !mentionsActor(c.organizationalImpacts, g.actor))
+  const unqualified = unqualifiedRisks(c)
+  const undated = product.kpis.filter((k) => !kpiDeadline(product, k))
   const generic = genericFields(product, missions, doc)
   const acronyms = acronymsToDefine(doc.sections, c)
   const checks: ConopsCheck[] = [
@@ -314,7 +318,19 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
           ? '§8 — un rôle sans activité dans la Cible : réaffectation, formation, effectifs.'
           : `${untoldRoles.map((g) => `« ${g.actor} » (${g.mission.name})`).join(', ')} — plus aucune activité dans la Cible : dire son devenir dans les impacts sur l’organisation (§8).`,
     },
-    { id: 'risks', label: 'Risques listés', ok: c.risks.length > 0 || statedHypotheses(c).some((h) => filled(h.risk)), hint: '§8.' },
+    { id: 'risks', label: 'Risques listés', ok: statedRisks(c).length > 0 || statedHypotheses(c).some((h) => filled(h.risk)), hint: '§8.' },
+    // Lot K5 du 2e audit qualité : un risque d'une ligne ne se gère pas.
+    {
+      id: 'riskMitigation',
+      label: 'Chaque risque a sa conséquence et sa parade',
+      ok: unqualified.length === 0,
+      hint:
+        unqualified.length === 0
+          ? '§8 — ce qui peut arriver, ce que cela coûte s’il survient, comment on le prévient ou on s’en remet.'
+          : `${unqualified
+              .map((r) => `${r.code} (${[!filled(r.effect) && 'conséquence', !filled(r.mitigation) && 'parade'].filter(Boolean).join(' et ')} à dire)`)
+              .join(', ')} — étape 1 (Cadrer), §8.`,
+    },
     {
       id: 'needs',
       label: 'Chaque besoin révélé par un scénario a sa SSS',
@@ -331,6 +347,16 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
             .map((k) => `« ${k.name} »`)
             .join(', ')}.`
         : '§9 — KPI du produit ; un indicateur qualitatif se chiffre sur une échelle (note sur 5…).',
+    },
+    // Lot K5 : « 25 → 10 s », mais pour quand, avec quelle version ?
+    {
+      id: 'moeHorizon',
+      label: 'Chaque mesure d’efficacité dit pour quand (échéance ou version)',
+      ok: product.kpis.length > 0 && undated.length === 0,
+      hint:
+        undated.length > 0 && undated.length < product.kpis.length
+          ? `Sans échéance : ${undated.map((k) => `« ${k.name} »`).join(', ')} — Cadrer › Stratégie, §9.`
+          : '§9 « Échéance » — Cadrer › Stratégie : la version du produit qui tient la cible, et quand (« 6 mois après la mise en service »).',
     },
     {
       id: 'moeMeasured',
