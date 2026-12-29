@@ -27,6 +27,7 @@ import { SectionComments } from './SectionComments'
 import { openComments } from './conopsReview'
 import { AI_REVIEWER, conopsChanges, conopsProofreadContext, withAiRemarks } from './conopsText'
 import { type DraftableField, applyDrafts, conopsDraftContext, fieldsToRepair, missingFields, sectionPending, withEdit } from './conopsDraft'
+import { genericFields } from './conopsSubstance'
 import { AiPendingBadge } from './AiPendingBadge'
 
 interface Props {
@@ -220,6 +221,8 @@ export function ConopsPanel({
   // sans les éléments hors produit (mode document, conops.ts).
   const documentDoc = useMemo(() => (missions ? buildConops(product, missions, { document: true }) : null), [product, missions])
   const checks = useMemo(() => (doc && missions ? conopsChecklist(product, missions, doc) : []), [product, missions, doc])
+  // Lot I1 : champs génériques, que « Réparer (IA) » fait réécrire.
+  const generic = useMemo(() => (doc && missions ? genericFields(product, missions, doc).map((f) => f.key) : []), [product, missions, doc])
   const conops = product.conops
 
   // Lot G1 : une saisie fait sienne une proposition de l'IA.
@@ -632,12 +635,12 @@ export function ConopsPanel({
                       {!c.ok && (
                         <span className="conops-hint"> — {c.after === 'target' ? 'à faire après la Cible (étape 2, Cartographier)' : c.hint}</span>
                       )}
-                      {!c.ok && !readOnly && missions && doc && fieldsToRepair(c.id, doc, conops).length > 0 && (
+                      {!c.ok && !readOnly && missions && doc && fieldsToRepair(c.id, doc, conops, generic).length > 0 && (
                         <button
                           type="button"
                           className="conops-edit-link checklist-repair"
                           disabled={drafting !== null}
-                          onClick={() => void draft(fieldsToRepair(c.id, doc, conops), c.id)}
+                          onClick={() => void draft(fieldsToRepair(c.id, doc, conops, generic), c.id)}
                         >
                           {drafting === c.id ? 'Rédaction…' : '✨ Réparer (IA)'}
                         </button>

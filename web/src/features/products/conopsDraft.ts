@@ -63,7 +63,13 @@ const CHECK_FIELDS: Record<string, string[]> = {
 // Champs qu'un contrôle en échec fait rédiger : vides, ou trop sommaires
 // pour un contrôle qui exige une phrase.
 const SENTENCE_FIELDS = new Set(['problem', 'changeReasons', 'advantages', 'disadvantages', 'organizationalImpacts'])
-export function fieldsToRepair(checkId: string, doc: ConopsDocument, c: ProductConops): DraftableField[] {
+// generic : champs jugés génériques (lot I1, contrôle « substance ») — à
+// réécrire en citant le document, ce que leur consigne dit à l'IA.
+export function fieldsToRepair(checkId: string, doc: ConopsDocument, c: ProductConops, generic: string[] = []): DraftableField[] {
+  if (checkId === 'substance')
+    return draftableFields(doc)
+      .filter((f) => generic.includes(f.key))
+      .map((f) => ({ ...f, hint: `${f.hint} Le texte actuel ne cite rien du document : réécris-le en nommant ses acteurs, missions, activités ou chiffres.` }))
   const keys = new Set(CHECK_FIELDS[checkId] ?? [])
   return draftableFields(doc).filter(
     (f) => keys.has(f.key) && (isEmptyField(c, f) || (SENTENCE_FIELDS.has(f.key) && !isSentence(valueOf(c, f)))),

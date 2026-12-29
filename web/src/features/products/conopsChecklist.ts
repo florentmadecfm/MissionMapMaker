@@ -9,6 +9,7 @@ import { revealedNeeds } from './conopsNeeds'
 import { openChallenges } from './conopsChallenges'
 import { pendingProposals } from './conopsTarget'
 import { aiHoles } from './conopsText'
+import { genericFields, misplacedDecisions } from './conopsSubstance'
 
 // --- Liste de vérification (bonnes pratiques) ---
 
@@ -33,7 +34,10 @@ export const CHECK_LEVEL_LABEL: Record<CheckLevel, string> = { essential: 'Essen
 // le problème, la Cible et son périmètre, qui fait quoi, des scénarios
 // complets et éprouvés, des mesures d'efficacité, et tout ce que l'IA a
 // proposé relu. Avancé : l'ingénierie (SSS), la finition du document.
-const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'scenarioDetails', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
+// Lot I1 : le décideur de chaque scénario est un acteur de sa mission
+// (essentiel) ; les textes rédigés citent le CONOPS (recommandé : une
+// heuristique ne bloque pas la validation, la file de relecture la signale).
+const ESSENTIAL = new Set(['problem', 'missions', 'scope', 'actors', 'scenarioDetails', 'decisionMakers', 'review', 'fallenHypotheses', 'moe', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved', 'validation'])
 const ADVANCED = new Set(['needs', 'references', 'modes', 'figures', 'moeMeasured', 'length', 'systems'])
 export const checkLevel = (id: string): CheckLevel => (ESSENTIAL.has(id) ? 'essential' : ADVANCED.has(id) ? 'advanced' : 'recommended')
 
@@ -99,6 +103,8 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const modes = (c.modes ?? []).filter((m) => filled(m.name))
   const scenarioIds = new Set(retained.map((sc) => sc.id))
   const holes = aiHoles(doc, c)
+  const misplaced = misplacedDecisions(product, missions)
+  const generic = genericFields(product, missions, doc)
   const checks: ConopsCheck[] = [
     {
       id: 'problem',
@@ -178,6 +184,15 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
     },
     {
+      id: 'decisionMakers',
+      label: 'Dans chaque scénario, celui qui décide est un acteur de la mission',
+      ok: misplaced.length === 0,
+      hint:
+        misplaced.length === 0
+          ? 'Étape 3 — « Qui décide (point de décision) » : un acteur de la Cible de la mission.'
+          : `${misplaced.map((d) => `${d.scenario.code} : « ${d.who} »`).join(', ')} — absent${misplaced.length > 1 ? 's' : ''} de la mission ; choisir un de ses acteurs, ou l’ajouter à la Cible.`,
+    },
+    {
       id: 'successMeasurable',
       label: 'Critères de succès vérifiables (un seuil chiffré, ou « aucun », « chaque »…)',
       ok: retained.length > 0 && retained.every((sc) => isMeasurable(sc.successCriterion)),
@@ -237,6 +252,15 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
       label: 'Système proposé analysé (avantages et limites argumentés, alternatives)',
       ok: isSentence(c.advantages) && isSentence(c.disadvantages) && filled(c.alternatives),
       hint: '§10 — y compris les autres concepts envisagés et les compromis retenus.',
+    },
+    {
+      id: 'substance',
+      label: 'Textes rédigés ancrés dans les missions (ils citent un acteur, une mission, une activité ou un chiffre)',
+      ok: generic.length === 0,
+      hint:
+        generic.length === 0
+          ? 'Un texte qui vaudrait pour n’importe quel produit ne dit rien à l’exploitant.'
+          : `Génériques : ${generic.map((f) => f.label).join(', ')} — à réécrire avec les acteurs, les activités ou les chiffres du CONOPS.`,
     },
     { id: 'references', label: 'Documents de référence listés', ok: (c.references ?? []).some((r) => filled(r)), hint: 'Annexe E — textes applicables et documents cités.' },
     {

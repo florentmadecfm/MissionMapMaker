@@ -9,6 +9,7 @@ import { openComments } from './conopsReview'
 import { ReviewCircuit } from './ReviewCircuit'
 import { acceptProposals } from './aiQueue'
 import { AI_KPI, AI_ROLE, nb } from './conopsShared'
+import { misplacedDecisions } from './conopsSubstance'
 
 // Lot H3 de l'audit « mission CONOPS » : ce que l'IA ne peut pas trancher
 // à la place de l'équipe se règle ici, dans l'écran « Vérifier », sans
@@ -167,6 +168,52 @@ export function ActorRoles({
         })}
       </ul>
       {error && <p className="error">{error}</p>}
+    </section>
+  )
+}
+
+// Lot I1 : un scénario dont le décideur n'est pas un acteur de sa mission
+// (« Serveur » absent de la Cible) se corrige ici, en choisissant parmi
+// les acteurs de la mission ; si le vrai décideur manque à la Cible, c'est
+// la carte qu'il faut reprendre (mode Expert).
+export function DecisionMakers({ product, missions, onChange, readOnly }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean }) {
+  const [choice, setChoice] = useState<Record<string, string>>({})
+  const misplaced = misplacedDecisions(product, missions)
+  if (misplaced.length === 0) return null
+  const save = (scenarioId: string, who: string) =>
+    onChange({
+      ...product,
+      conops: { ...product.conops, scenarios: product.conops.scenarios.map((sc) => (sc.id === scenarioId ? { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), who } } : sc)) },
+    })
+  return (
+    <section id="express-deciders" className="express-panel" aria-label="Décideurs des scénarios">
+      <h4>Qui décide ? ({nb(misplaced.length, 'scénario')})</h4>
+      <p className="conops-hint">Le décideur d’un scénario doit être un acteur de sa mission. S’il manque à la Cible, ajoutez-le sur la carte (mode Expert).</p>
+      <ul>
+        {misplaced.map((d) => (
+          <li key={d.scenario.id} data-decider={d.scenario.code}>
+            <label>
+              <strong>
+                {d.scenario.code} « {d.scenario.title?.trim() || 'sans titre'} »
+              </strong>{' '}
+              — « {d.who} » n’est pas un acteur de « {d.mission.name} »
+              <select aria-label={`Qui décide — ${d.scenario.code}`} disabled={readOnly} value={choice[d.scenario.id] ?? ''} onChange={(e) => setChoice({ ...choice, [d.scenario.id]: e.target.value })}>
+                <option value="">Choisir un acteur de la mission…</option>
+                {d.actors.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!readOnly && (
+              <button type="button" disabled={!choice[d.scenario.id]} onClick={() => save(d.scenario.id, choice[d.scenario.id])}>
+                Enregistrer
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

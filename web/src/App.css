@@ -6566,6 +6566,17 @@ button.us-chip.chip-link:hover:not(:disabled) {
   font-weight: 600;
 }
 
+/* Lot I1 — texte générique, décideur absent de la mission. */
+.ai-queue-warning {
+  margin: 0.2rem 0 0;
+}
+.conops-warning {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--color-danger, #b5342b);
+  font-size: 0.85em;
+}
+
 /* Lot H4 — la phrase du brief qui fonde une proposition. */
 .ai-evidence {
   margin: 0.2rem 0 0;

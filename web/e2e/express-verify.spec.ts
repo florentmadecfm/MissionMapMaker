@@ -4,7 +4,8 @@ import { apiCreateProduct, apiCreateProject, apiDeleteProduct, apiDeleteProject,
 // Lot H3 de l'audit « mission CONOPS » : ce que l'IA ne tranche pas se règle
 // dans l'écran « Vérifier » du mode Express, sans passer par le mode
 // Expert — objection tranchée avec sa raison, mesure d'efficacité chiffrée,
-// rôle d'acteur décrit, proposition corrigée sur place.
+// rôle d'acteur décrit, proposition corrigée sur place ; lot I1 : décideur
+// d'un scénario choisi parmi les acteurs de sa mission.
 test('Vérifier : trancher, chiffrer, décrire, corriger, combler un trou, traiter un commentaire, faire approuver — sans le mode Expert', async ({ page }) => {
   const created = await apiCreateProduct(uniqueName('e2e-produit-verifier'))
   const mission = await apiCreateProject(uniqueName('Servir un client'))
@@ -29,6 +30,8 @@ test('Vérifier : trancher, chiffrer, décrire, corriger, combler un trou, trait
       challenges: [{ id: 'c1', code: 'OBJ-001', title: 'Wifi en panne', text: 'Que devient la commande sans réseau ?', category: 'failure', status: 'open' }],
       hypotheses: [{ id: 'h1', code: 'HYP-001', text: 'Les clients ont un téléphone dans [à préciser] cas sur 10.', status: 'to_check' }],
       comments: [{ id: 'cm1', sectionId: 'mission', author: 'Relecteur IA', text: 'Clarté — « rapidement » n’est pas mesurable.' }],
+      // Lot I1 : un décideur qui n'est pas un acteur de la mission.
+      scenarios: [{ id: 's1', code: 'SCN-001', title: 'Coup de feu', kind: 'load', missionId: mission.id, steps: [], needs: [], specificationIds: [], decisionPoint: { who: 'Chef de cuisine' } }],
       aiPending: ['field:problem', 'kpi:k1'],
     },
   })
@@ -38,7 +41,7 @@ test('Vérifier : trancher, chiffrer, décrire, corriger, combler un trou, trait
     await page.locator(`.project-list .project-group-title[data-product-id="${created.id}"]`).click()
     const verify = page.locator('[data-express="verifier"]')
     const missing = verify.locator('.express-missing')
-    for (const id of ['review', 'moe', 'actors', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved']) await expect(missing.locator(`[data-check="${id}"]`)).toBeVisible()
+    for (const id of ['review', 'moe', 'actors', 'decisionMakers', 'aiReviewed', 'aiHoles', 'comments', 'reviewApproved']) await expect(missing.locator(`[data-check="${id}"]`)).toBeVisible()
     await expect(missing.locator('[data-check="review"]').getByRole('button', { name: 'Régler ci-dessous' })).toBeVisible()
 
     // L'objection se tranche avec sa raison.
@@ -65,6 +68,16 @@ test('Vérifier : trancher, chiffrer, décrire, corriger, combler un trou, trait
       'Commande depuis sa table.',
       'Prend les commandes et les porte en cuisine.',
     ])
+
+    // Lot I1 : le décideur se choisit parmi les acteurs de la mission.
+    const deciders = verify.getByRole('region', { name: 'Décideurs des scénarios' })
+    await expect(deciders).toContainText('« Chef de cuisine » n’est pas un acteur de')
+    await missing.locator('[data-check="decisionMakers"]').getByRole('button', { name: 'Régler ci-dessous' }).click()
+    await expect(deciders.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+    await deciders.getByLabel('Qui décide — SCN-001').selectOption('Serveur')
+    await deciders.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(deciders).toHaveCount(0)
+    await expect(missing.locator('[data-check="decisionMakers"]')).toHaveCount(0)
 
     // La proposition de l'IA (avec un trou) se corrige dans la file.
     await verify.locator('.ai-queue-group-toggle', { hasText: '§1' }).click()
@@ -102,9 +115,9 @@ test('Vérifier : trancher, chiffrer, décrire, corriger, combler un trou, trait
     await expect
       .poll(async () => {
         const saved = await apiGetProduct(created.id)
-        return [saved.conops.challenges[0].status, saved.kpis[0].target, saved.conops.problem, saved.conops.aiPending ?? [], saved.conops.hypotheses[0].text, saved.conops.comments[0].resolved]
+        return [saved.conops.challenges[0].status, saved.kpis[0].target, saved.conops.problem, saved.conops.aiPending ?? [], saved.conops.hypotheses[0].text, saved.conops.comments[0].resolved, saved.conops.scenarios[0].decisionPoint.who]
       }, { timeout: 5000 })
-      .toEqual(['risk', '3', 'Aux heures de pointe, le client attend 12 minutes avant de commander.', [], 'Les clients ont un téléphone dans 9 cas sur 10.', true])
+      .toEqual(['risk', '3', 'Aux heures de pointe, le client attend 12 minutes avant de commander.', [], 'Les clients ont un téléphone dans 9 cas sur 10.', true, 'Serveur'])
     await expect(page.locator('.journey-nav')).toHaveCount(0)
   } finally {
     await apiDeleteProject(mission.id)

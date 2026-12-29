@@ -1252,3 +1252,46 @@ lit et signe.
   Word, même vide ; pas de décision affirmée ; regroupement des champs
   vides ; intitulé retiré des champs, fiches et rôles) ; texte de
   référence de l'exemple 112 mis à jour.
+
+**I1 — la substance plutôt que le remplissage** (`conopsSubstance.ts`,
+contrôles `decisionMakers` et `substance`, panneau « Qui décide ? ») :
+
+- Un texte rédigé est *ancré* s'il cite quelque chose du CONOPS : un
+  acteur, une mission, une activité, une phase, une version, une mesure
+  d'efficacité ou un chiffre. Le nom du produit n'en est pas un, même s'il
+  porte un chiffre. La comparaison ignore casse et accents, et tolère le
+  pluriel mot par mot (« les opérateurs de prise d'appel »).
+- Onze champs où un texte générique ne dit rien à l'exploitant sont
+  contrôlés : problème, justification (pourquoi, priorités), avantages,
+  inconvénients, alternatives, impacts (organisation, transition),
+  déploiement, formation, maintenance. Les lieux, la réglementation ou le
+  retrait peuvent légitimement ne citer aucun acteur.
+  - Contrôle recommandé « Textes rédigés ancrés dans les missions » ;
+    « ✨ Réparer (IA) » fait réécrire les champs génériques, la consigne
+    disant à l'IA de nommer les acteurs, missions, activités ou chiffres.
+  - Dans la file de relecture, une proposition générique porte un
+    avertissement avant d'être validée.
+- Celui qui décide dans un scénario doit être un acteur de sa mission (la
+  Cible, sinon l'Actuel) ; article et pluriel tolérés (« le chef de
+  salle »). Contrôle essentiel « Dans chaque scénario, celui qui décide
+  est un acteur de la mission ».
+  - En Express, le panneau « Qui décide ? » de Vérifier le corrige en
+    choisissant parmi les acteurs de la mission.
+  - Dans la fiche du scénario, un avertissement apparaît sous « Qui
+    décide ».
+  - Dans la file, un scénario proposé dont le décideur est absent est
+    signalé.
+- Arbitrages :
+  - Le texte générique reste *recommandé* : c'est une heuristique, elle
+    ne doit pas bloquer une validation sur un faux positif. Elle agit là
+    où le texte creux passait, à la relecture des propositions.
+  - Le décideur est *essentiel* : un décideur qui n'existe pas dans la
+    mission rend le scénario faux. Le corriger prend un choix dans une
+    liste ; si le vrai décideur manque à la Cible, c'est la carte qu'il
+    faut reprendre (mode Expert).
+  - Les rôles d'acteurs et les déclencheurs de scénario ne sont pas
+    contrôlés : « une alarme se déclenche » est un bon déclencheur qui ne
+    cite aucun acteur.
+- Tests : `conopsQuality.test.ts` (texte ancré ou générique, contrôles,
+  réparation, décideur absent, avertissements de la file) ; e2e
+  `express-verify.spec.ts` (décideur choisi dans « Qui décide ? »).

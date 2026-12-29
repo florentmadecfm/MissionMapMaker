@@ -234,6 +234,7 @@ export function AiQueuePanel({
                                 ⚠ {item.holes > 1 ? `${item.holes} trous` : 'un trou'} à combler (« Corriger »)
                               </span>
                             )}
+                            {item.warning && <p className="ai-hole-badge ai-queue-warning">⚠ {item.warning}</p>}
                             {editing?.key === item.key ? (
                               <form
                                 className="ai-queue-correct"

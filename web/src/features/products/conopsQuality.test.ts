@@ -7,7 +7,10 @@ import { buildConops } from './conopsDocument'
 import { condensedBlocks, conopsPlainText } from './conopsText'
 import { buildConopsDocx } from './exportConops'
 import { withoutLabel } from './conopsShared'
-import { applyDrafts, draftableFields } from './conopsDraft'
+import { applyDrafts, draftableFields, fieldsToRepair } from './conopsDraft'
+import { conopsChecklist } from './conopsChecklist'
+import { citesConops, conopsVocabulary, genericFields, misplacedDecisions, namesActor } from './conopsSubstance'
+import { reviewQueue } from './aiQueue'
 import { applyScenarioDetails, rolesFromDrafts } from './conopsEssentials'
 import { unzipText } from './testDocx'
 
@@ -89,5 +92,60 @@ describe('I4 — l’intitulé répété en tête d’une proposition de l’IA 
     ]).conops.scenarios[0]
     expect([details.trigger, details.decisionPoint?.who, details.outcome]).toEqual(['Un appel arrive.', 'Chef de salle', 'Les moyens partent.'])
     expect(rolesFromDrafts([{ key: 'role:chef de salle', text: 'Chef de salle : engage les moyens.' }])).toEqual([{ key: 'role:chef de salle', text: 'Engage les moyens.' }])
+  })
+})
+
+describe('I1 — la substance plutôt que le remplissage', () => {
+  const vocabulary = conopsVocabulary(example, [mission])
+
+  it('un texte ancré cite un acteur (au pluriel près, sans accents), une mission, une activité ou un chiffre — pas le nom du produit', () => {
+    expect(citesConops('Les opérateurs de prise d’appel perdent du temps.', vocabulary)).toBe(true)
+    expect(citesConops('Le délai passe sous 90 secondes.', vocabulary)).toBe(true)
+    expect(citesConops('Améliorer l’efficacité opérationnelle et la satisfaction des utilisateurs.', vocabulary)).toBe(false)
+    expect(citesConops(`Le produit ${example.name} améliore la qualité de service.`, vocabulary, [example.name])).toBe(false)
+  })
+
+  it('contrôle recommandé : les champs génériques sont cités, « Réparer (IA) » les fait réécrire en citant le document', () => {
+    const hollow = { ...example, conops: { ...example.conops, advantages: 'Proposé d’après le document.', training: 'Formation des opérateurs de prise d’appel.' } }
+    const doc = buildConops(hollow, [mission], { document: true })
+    expect(genericFields(hollow, [mission], doc)).toEqual([{ key: 'advantages', label: 'Avantages' }])
+    const check = conopsChecklist(hollow, [mission], doc).find((c) => c.id === 'substance')!
+    expect([check.ok, check.level, check.hint]).toEqual([false, 'recommended', 'Génériques : Avantages — à réécrire avec les acteurs, les activités ou les chiffres du CONOPS.'])
+    const repair = fieldsToRepair('substance', doc, hollow.conops, ['advantages'])
+    expect(repair.map((f) => f.key)).toEqual(['advantages'])
+    expect(repair[0].hint).toMatch(/ne cite rien du document : réécris-le/)
+    expect(conopsChecklist(example, [mission], buildConops(example, [mission], { document: true })).find((c) => c.id === 'substance')!.ok).toBe(true)
+  })
+
+  it('le décideur d’un scénario est un acteur de sa mission : contrôle essentiel, article et pluriel tolérés', () => {
+    expect(namesActor('le chef de salle', 'Chef de salle')).toBe(true)
+    expect(namesActor('Les opérateurs de prise d’appel', 'Opérateur de prise d’appel')).toBe(true)
+    expect(namesActor('Serveur', 'Chef de salle')).toBe(false)
+    const [first, ...rest] = example.conops.scenarios
+    const wrong = { ...example, conops: { ...example.conops, scenarios: [{ ...first, decisionPoint: { ...first.decisionPoint, who: 'Serveur' } }, ...rest] } }
+    const found = misplacedDecisions(wrong, [mission])
+    expect(found.map((d) => [d.scenario.code, d.who])).toEqual([[first.code, 'Serveur']])
+    expect(found[0].actors).toContain('Chef de salle')
+    const check = conopsChecklist(wrong, [mission], buildConops(wrong, [mission], { document: true })).find((c) => c.id === 'decisionMakers')!
+    expect([check.ok, check.level]).toEqual([false, 'essential'])
+    expect(check.hint).toBe(`${first.code} : « Serveur » — absent de la mission ; choisir un de ses acteurs, ou l’ajouter à la Cible.`)
+  })
+
+  it('la file de relecture signale un texte générique et un décideur absent', () => {
+    const [first, ...rest] = example.conops.scenarios
+    const pending = {
+      ...example,
+      conops: {
+        ...example.conops,
+        advantages: 'Une meilleure qualité de service.',
+        scenarios: [{ ...first, decisionPoint: { ...first.decisionPoint, who: 'Serveur' } }, ...rest],
+        aiPending: ['field:advantages', `scenario:${first.id}`, 'field:problem'],
+      },
+    }
+    const queue = reviewQueue(pending, [mission])
+    const warning = (key: string) => queue.find((i) => i.key === key)?.warning
+    expect(warning('field:advantages')).toMatch(/^Texte générique/)
+    expect(warning(`scenario:${first.id}`)).toMatch(/^« Serveur » ne figure pas parmi les acteurs de « Traiter un appel »/)
+    expect(warning('field:problem')).toBeUndefined()
   })
 })
