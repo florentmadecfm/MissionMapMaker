@@ -77,3 +77,34 @@ test('Vérifier : retirer les étapes sans activité, donner son étape au déci
     await apiDeleteProduct(created.id).catch(() => {})
   }
 })
+
+// Lot K2 : une cible égale au départ se signale ; la ligne reste à l'écran
+// pendant qu'on tape la nouvelle cible (elle disparaissait au premier
+// chiffre).
+test('Vérifier : une cible de mesure égale au départ se corrige en tapant', async ({ page }) => {
+  const created = await apiCreateProduct(uniqueName('e2e-produit-kpi'))
+  const product = await apiGetProduct(created.id)
+  await apiSaveProduct({ ...product, kpis: [{ id: 'k1', name: 'Attente avant de commander', unit: 'min', baseline: '12', target: '12' }] })
+  await page.addInitScript(() => localStorage.setItem('mmm-journey-mode', 'express'))
+  try {
+    await gotoHome(page)
+    await page.locator(`.project-list .project-group-title[data-product-id="${created.id}"]`).click()
+    await page.getByRole('tab', { name: /Vérifier/ }).click()
+    const verify = page.locator('[data-express="verifier"]')
+    const moe = verify.getByRole('region', { name: 'Mesures d’efficacité' })
+    await expect(moe.locator('[data-kpi="Attente avant de commander"]')).toHaveAttribute('data-kpi-problem', 'same')
+    await expect(moe).toContainText('égale au départ : aucun effet mesuré')
+    const target = moe.getByLabel('Cible — Attente avant de commander')
+    await target.clear()
+    await target.pressSequentially('3', { delay: 50 })
+    await expect(target).toBeVisible()
+    await target.pressSequentially('0', { delay: 50 })
+    await expect(target).toHaveValue('30')
+    await target.fill('3')
+    await expect(moe.locator('[data-kpi="Attente avant de commander"]')).toHaveAttribute('data-kpi-problem', 'ok')
+    await expect(moe.getByRole('heading', { name: 'Mesures d’efficacité à chiffrer ✓' })).toBeVisible()
+    await expect.poll(async () => (await apiGetProduct(created.id)).kpis[0].target, { timeout: 5000 }).toBe('3')
+  } finally {
+    await apiDeleteProduct(created.id).catch(() => {})
+  }
+})

@@ -6,7 +6,8 @@ import { buildConops, systemsByFrontier } from './conopsDocument'
 import { conopsPlainText } from './conopsText'
 import { conopsChecklist } from './conopsChecklist'
 import { absentDeciders } from './conopsSubstance'
-import { orphanSteps, withoutOrphanSteps } from './conopsScenarios'
+import { degradedLikeNominal, duplicateScenarios, orphanSteps, withoutOrphanSteps } from './conopsScenarios'
+import { kpiProblem } from './conopsChecklist'
 import { goneRoles, roleImpacts } from './conopsImpacts'
 
 // Lots K du 2e audit qualité du CONOPS produit.
@@ -82,5 +83,32 @@ describe('lot K1 : ce qui était faux dans le livrable', () => {
       .filter((c) => !c.ok)
       .map((c) => c.id)
     expect(failing).toEqual(['reviewApproved', 'validation'])
+  })
+})
+
+describe('lot K2 : les contrôles qui laissaient passer', () => {
+  it('une cible égale au départ ne mesure aucun effet', () => {
+    expect(kpiProblem({ baseline: '25', target: '10' })).toBeNull()
+    expect(kpiProblem({ baseline: '4,5', target: '4.5 min' })).toBe('same')
+    expect(kpiProblem({ baseline: '25', target: '[à chiffrer]' })).toBe('figures')
+    const flat = { ...example, kpis: example.kpis.map((k, i) => (i === 0 ? { ...k, target: k.baseline } : k)) }
+    const c = check(flat, 'moe')
+    expect([c.ok, c.level]).toEqual([false, 'essential'])
+    expect(c.hint).toContain('cible égale au départ, aucun effet mesuré : « Délai de décroché »')
+  })
+
+  it('deux scénarios qui racontent la même chose', () => {
+    expect(duplicateScenarios(example.conops)).toEqual([])
+    const copy = { ...scenario(example, 'SCN-001'), id: 'copie', code: 'SCN-009', title: 'Un témoin appelle depuis la route' }
+    const twice = { ...example, conops: { ...example.conops, scenarios: [...example.conops.scenarios, copy] } }
+    expect(duplicateScenarios(twice.conops).map(([a, b]) => [a.code, b.code])).toEqual([['SCN-001', 'SCN-009']])
+    expect(check(twice, 'duplicates').hint).toContain('SCN-001 et SCN-009 — racontent la même chose')
+  })
+
+  it('une panne qui déroule les étapes du nominal ne montre aucun mode dégradé', () => {
+    expect(degradedLikeNominal(example.conops)).toEqual([])
+    const lazy = withScenario(example, 'SCN-003', { steps: scenario(example, 'SCN-001').steps })
+    expect(degradedLikeNominal(lazy.conops).map((d) => [d.scenario.code, d.nominal.code])).toEqual([['SCN-003', 'SCN-001']])
+    expect(check(lazy, 'degradedDiffers').ok).toBe(false)
   })
 })

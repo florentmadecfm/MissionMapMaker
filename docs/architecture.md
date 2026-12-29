@@ -1835,3 +1835,35 @@ aussi injecté 17 défauts typiques d'une IA dans l'exemple complet :
     validation) ;
   - instantané du 112 mis à jour et relu ligne à ligne ;
   - e2e `express-repairs`.
+
+**K2 — les contrôles qui laissaient passer** (`conopsChecklist.kpiProblem`,
+`conopsScenarios.duplicateScenarios`, `degradedLikeNominal`) :
+
+- Une mesure dont la cible égale la valeur de départ (« de 25 à 25 s »)
+  ne mesure aucun effet. Le contrôle essentiel « mesures chiffrées » la
+  refuse désormais, à la virgule près (« 4,5 » = « 4.5 min »), et
+  Vérifier la signale sur sa ligne.
+- Deux scénarios retenus qui racontent la même chose (même titre, ou même
+  mission, même famille et mêmes étapes) : contrôle recommandé
+  « duplicates ».
+- Une panne ou une exception qui déroule exactement les étapes d'un
+  nominal ne montre aucun mode dégradé : contrôle recommandé
+  « degradedDiffers ».
+- Corrigé au passage dans Vérifier : la liste des mesures à chiffrer se
+  recalculait à chaque frappe. La ligne disparaissait au premier chiffre
+  tapé dans la cible (le « 1 » de « 10 »), ce que l'e2e (qui remplit le
+  champ d'un coup) ne voyait pas. Les lignes ouvertes restent pendant la
+  saisie, et le titre passe à « ✓ ».
+- Arbitrages :
+  - Pas de contrôle « cible pire que le départ » : le sens voulu (baisser
+    un délai, monter un taux) n'est pas dans le modèle, et le deviner
+    donnerait de fausses alertes.
+  - Doublons et panne = nominal restent recommandés, pas essentiels : ce
+    sont des maladresses du récit, pas des erreurs du document.
+  - Les contradictions de chiffres entre sections et l'acteur cité mais
+    absent restent à la relecture par l'IA, dont la consigne les demande.
+    Elles ne sont mesurables qu'avec une vraie clé (eval).
+- Tests :
+  - `conopsAudit2.test.ts` (K2) ;
+  - e2e `express-repairs` : la cible se tape touche par touche ;
+  - `express-verify` mis à jour : le panneau reste, avec ✓.

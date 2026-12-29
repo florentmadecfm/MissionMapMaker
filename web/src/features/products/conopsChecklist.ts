@@ -4,7 +4,7 @@ import { filled, nb, targetOf } from './conopsShared'
 import { allApproved, openComments, reviewOf } from './conopsReview'
 import { type ConopsDocument, acronymsToDefine, actorRows, effectiveModes, systemsByFrontier } from './conopsDocument'
 import { fallenHypotheses, statedHypotheses } from './conopsHypotheses'
-import { coverageGaps, discardedScenarios, orphanSteps, retainedScenarios, scenarioCoverage } from './conopsScenarios'
+import { coverageGaps, degradedLikeNominal, discardedScenarios, duplicateScenarios, orphanSteps, retainedScenarios, scenarioCoverage } from './conopsScenarios'
 import { revealedNeeds } from './conopsNeeds'
 import { openChallenges } from './conopsChallenges'
 import { pendingProposals } from './conopsTarget'
@@ -65,7 +65,16 @@ export const isSentence = (s: string | undefined) => words(s) >= MIN_SENTENCE_WO
 const isMeasurable = (s: string | undefined) =>
   /\d/.test(s ?? '') || /(^|[^\p{L}])(aucune?|zéro|tou(te)?s|chaque|jamais)(?=[^\p{L}]|$)/iu.test(s ?? '')
 // Valeur de KPI chiffrée (« 25 », « 4,5 », « 30 % », « 3/5 »).
-export const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
+const hasFigure = (s: string | undefined) => /\d/.test(s ?? '')
+// Lot K2 (2e audit qualité) : une cible égale à la valeur de départ ne
+// mesure aucun effet (« de 25 à 25 s ») — même chiffre, à la virgule près.
+const figure = (s: string | undefined) => (s ?? '').replace(/\s/g, '').replace(',', '.').match(/-?\d+(\.\d+)?/)?.[0]
+const sameFigure = (a: string | undefined, b: string | undefined) => figure(a) !== undefined && figure(a) === figure(b)
+export type KpiProblem = 'figures' | 'same'
+export function kpiProblem(k: { baseline?: string; target?: string }): KpiProblem | null {
+  if (!hasFigure(k.baseline) || !hasFigure(k.target)) return 'figures'
+  return sameFigure(k.baseline, k.target) ? 'same' : null
+}
 
 
 // Nombre de pages estimé du document exporté (≈ 300 mots par page) :
@@ -112,6 +121,8 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
   const misplaced = misplacedDecisions(product, missions)
   const absent = absentDeciders(product, missions)
   const orphans = orphanSteps(product, missions)
+  const duplicates = duplicateScenarios(c)
+  const sameAsNominal = degradedLikeNominal(c)
   const untoldRoles = goneRoles(product, missions).filter((g) => !mentionsActor(c.organizationalImpacts, g.actor))
   const generic = genericFields(product, missions, doc)
   const acronyms = acronymsToDefine(doc.sections, c)
@@ -208,6 +219,26 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
         discardedScenarios(c).every((sc) => filled(sc.discardReason)),
       hint: 'Étape 3 — une fiche par scénario retenu ; la raison de chaque option écartée.',
     },
+    // Lot K2 : deux scénarios qui racontent la même chose ; une panne qui
+    // déroule les étapes du nominal.
+    {
+      id: 'duplicates',
+      label: 'Aucun scénario en double',
+      ok: duplicates.length === 0,
+      hint:
+        duplicates.length === 0
+          ? 'Étape 3 — même titre, ou même mission, même famille et mêmes étapes.'
+          : `${duplicates.map(([a, b]) => `${a.code} et ${b.code}`).join(' ; ')} — racontent la même chose : en écarter un, ou les différencier.`,
+    },
+    {
+      id: 'degradedDiffers',
+      label: 'Chaque panne ou exception change le déroulé (pas les étapes du nominal)',
+      ok: sameAsNominal.length === 0,
+      hint:
+        sameAsNominal.length === 0
+          ? 'Étape 3 — un mode dégradé montre ce qui se passe autrement.'
+          : `${sameAsNominal.map((d) => `${d.scenario.code} (mêmes étapes que ${d.nominal.code})`).join(', ')} — décrire ce qui se passe autrement quand le moyen manque.`,
+    },
     // Lot K1 : une étape dont l'activité a quitté la carte s'affichait
     // « ? : … » dans le document remis à l'exploitant.
     {
@@ -292,9 +323,14 @@ export function conopsChecklist(product: Product, missions: Project[], doc: Cono
     },
     {
       id: 'moe',
-      label: 'Mesures d’efficacité chiffrées (valeur de départ et cible)',
-      ok: product.kpis.length > 0 && product.kpis.every((k) => hasFigure(k.baseline) && hasFigure(k.target)),
-      hint: '§9 — KPI du produit ; un indicateur qualitatif se chiffre sur une échelle (note sur 5…).',
+      label: 'Mesures d’efficacité chiffrées (valeur de départ et cible différentes)',
+      ok: product.kpis.length > 0 && product.kpis.every((k) => kpiProblem(k) === null),
+      hint: product.kpis.some((k) => kpiProblem(k) === 'same')
+        ? `§9 — cible égale au départ, aucun effet mesuré : ${product.kpis
+            .filter((k) => kpiProblem(k) === 'same')
+            .map((k) => `« ${k.name} »`)
+            .join(', ')}.`
+        : '§9 — KPI du produit ; un indicateur qualitatif se chiffre sur une échelle (note sur 5…).',
     },
     {
       id: 'moeMeasured',

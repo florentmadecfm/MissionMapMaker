@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ChallengeStatus, Product, ProductKpi, Project } from '../../api/types'
 import { openChallenges } from './conopsChallenges'
-import { hasFigure } from './conopsChecklist'
+import { kpiProblem } from './conopsChecklist'
 import { actorRows, buildConops } from './conopsDocument'
 import { fillHole, holeSpots, type HoleSpot } from './conopsEssentials'
 import { countAiHoles } from './conopsText'
@@ -92,14 +92,19 @@ export function ChallengeTriage({
 const newKpi = (): ProductKpi => ({ id: `kpi_${crypto.randomUUID().slice(0, 8)}`, name: '' })
 
 export function KpiFigures({ product, onChange, readOnly }: { product: Product; onChange: (p: Product) => void; readOnly: boolean }) {
-  const toFill = product.kpis.filter((k) => !hasFigure(k.baseline) || !hasFigure(k.target))
-  if (product.kpis.length > 0 && toFill.length === 0) return null
+  // Lot K2 : les lignes affichées à l'ouverture restent pendant la saisie —
+  // la liste se recalculait à chaque frappe, et la ligne disparaissait au
+  // premier chiffre tapé dans la cible (« 1 » de « 10 »).
+  const [shown, setShown] = useState<Set<string>>(() => new Set(product.kpis.filter((k) => kpiProblem(k)).map((k) => k.id)))
+  const toFill = product.kpis.filter((k) => shown.has(k.id) || kpiProblem(k))
+  const remaining = product.kpis.filter((k) => kpiProblem(k)).length
+  if (product.kpis.length > 0 && remaining === 0 && toFill.length === 0) return null
   // Chiffrer une mesure proposée par l'IA la fait sienne.
   const update = (id: string, patch: Partial<ProductKpi>) =>
     onChange({ ...product, kpis: product.kpis.map((k) => (k.id === id ? { ...k, ...patch } : k)), conops: acceptProposals(product.conops, [AI_KPI(id)]) })
   return (
     <section id="express-moe" className="express-panel" aria-label="Mesures d’efficacité">
-      <h4>Mesures d’efficacité à chiffrer{toFill.length > 0 ? ` (${toFill.length})` : ''}</h4>
+      <h4>Mesures d’efficacité à chiffrer{remaining > 0 ? ` (${remaining})` : ' ✓'}</h4>
       <p className="conops-hint">
         La valeur de départ (mesurée aujourd’hui) et la cible (ce que le produit doit atteindre). Un indicateur qualitatif se chiffre sur une échelle (note
         sur 5…).
@@ -117,7 +122,7 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
           </thead>
           <tbody>
             {toFill.map((k) => (
-              <tr key={k.id} data-kpi={k.name}>
+              <tr key={k.id} data-kpi={k.name} data-kpi-problem={kpiProblem(k) ?? 'ok'}>
                 <td>
                   <input aria-label="Mesure" value={k.name} disabled={readOnly} onChange={(e) => update(k.id, { name: e.target.value })} />
                 </td>
@@ -129,6 +134,7 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
                 </td>
                 <td>
                   <input aria-label={`Cible — ${k.name}`} value={k.target ?? ''} disabled={readOnly} onChange={(e) => update(k.id, { target: e.target.value })} />
+                  {kpiProblem(k) === 'same' && <span className="conops-hint">égale au départ : aucun effet mesuré</span>}
                 </td>
               </tr>
             ))}
@@ -136,7 +142,15 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
         </table>
       )}
       {!readOnly && (
-        <button type="button" className="conops-edit-link" onClick={() => onChange({ ...product, kpis: [...product.kpis, newKpi()] })}>
+        <button
+          type="button"
+          className="conops-edit-link"
+          onClick={() => {
+            const k = newKpi()
+            setShown(new Set([...shown, k.id]))
+            onChange({ ...product, kpis: [...product.kpis, k] })
+          }}
+        >
           + Ajouter une mesure
         </button>
       )}

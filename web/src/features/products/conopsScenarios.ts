@@ -186,6 +186,35 @@ export function withoutOrphanSteps(c: ProductConops, orphans: OrphanSteps[]): Pr
   return { ...c, scenarios: c.scenarios.map((sc) => (sc.steps.some((st) => drop.has(st.id)) ? { ...sc, steps: sc.steps.filter((st) => !drop.has(st.id)) } : sc)) }
 }
 
+// Lot K2 (2e audit qualité) : deux scénarios retenus qui racontent la
+// même chose — même titre, ou même mission, même famille et mêmes étapes
+// (l'IA repropose parfois un scénario déjà là sous un autre nom).
+const normText = (s: string | undefined) => (s ?? '').trim().toLocaleLowerCase('fr').replace(/\s+/g, ' ')
+const stepsKey = (sc: ConopsScenario) => sc.steps.map((st) => st.activityId || normText(st.action)).join('|')
+export function duplicateScenarios(c: ProductConops): [ConopsScenario, ConopsScenario][] {
+  const retained = retainedScenarios(c)
+  const pairs: [ConopsScenario, ConopsScenario][] = []
+  retained.forEach((a, i) =>
+    retained.slice(i + 1).forEach((b) => {
+      const sameTitle = normText(a.title) !== '' && normText(a.title) === normText(b.title)
+      const sameStory = a.missionId === b.missionId && (a.kind ?? 'nominal') === (b.kind ?? 'nominal') && a.steps.length >= 2 && stepsKey(a) === stepsKey(b)
+      if (sameTitle || sameStory) pairs.push([a, b])
+    }),
+  )
+  return pairs
+}
+
+// Lot K2 : une panne ou une exception qui déroule exactement les étapes
+// d'un nominal de la même mission ne montre aucun mode dégradé.
+export function degradedLikeNominal(c: ProductConops): { scenario: ConopsScenario; nominal: ConopsScenario }[] {
+  const retained = retainedScenarios(c)
+  return retained.flatMap((sc) => {
+    if ((sc.kind !== 'failure' && sc.kind !== 'exception') || sc.steps.length === 0) return []
+    const nominal = retained.find((n) => (n.kind ?? 'nominal') === 'nominal' && n.missionId === sc.missionId && stepsKey(n) === stepsKey(sc))
+    return nominal ? [{ scenario: sc, nominal }] : []
+  })
+}
+
 export function scenarioViews(product: Product, missions: Project[], document = false): ScenarioView[] {
   return retainedScenarios(product.conops).map((sc) => {
     const mission = scenarioMission(sc, missions)

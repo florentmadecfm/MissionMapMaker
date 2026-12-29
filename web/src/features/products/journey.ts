@@ -71,6 +71,8 @@ export const CHECK_STEP: Record<string, JourneyStep> = {
   coverage: 'scenariser',
   scenarioDetails: 'scenariser',
   orphanSteps: 'scenariser',
+  duplicates: 'scenariser',
+  degradedDiffers: 'scenariser',
   decisionMakers: 'scenariser',
   successMeasurable: 'scenariser',
   modes: 'scenariser',
