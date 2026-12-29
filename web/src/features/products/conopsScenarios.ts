@@ -278,12 +278,14 @@ export function decisionShares(product: Product, missions: Project[], document =
     if (who) row(who).points.push(`${sc.code}${sc.decisionPoint?.when?.trim() ? ` (${bare(sc.decisionPoint.when)})` : ''}`)
   }
   for (const v of scenarioViews(product, missions, document)) for (const st of v.steps) if (st.decision) row(st.actor).shares[st.decision]++
+  // Lot K3 : deux phrases — les décisions clés, puis le partage aux
+  // étapes ; mêlées (« …SCN-006 (avant la relève) ; 4 étapes où… »), on
+  // lisait les étapes comme un détail du dernier scénario.
   return [...byActor.entries()].map(([actor, r]) => {
-    const parts = [
-      ...(r.points.length > 0 ? [`décide dans ${r.points.join(', ')}`] : []),
-      ...DECISIONS.filter((d) => r.shares[d] > 0).map((d) => `${nb(r.shares[d], 'étape')} où ${DECISION_LABEL[d]}`),
-    ]
-    return `${actor} : ${parts.join(' ; ')}`
+    const shares = DECISIONS.filter((d) => r.shares[d] > 0).map((d) => `${nb(r.shares[d], 'étape')} où ${DECISION_LABEL[d]}`)
+    const points = r.points.length > 0 ? `${actor} décide dans ${r.points.join(', ')}.` : ''
+    if (shares.length === 0) return points
+    return points ? `${points} Aux étapes des scénarios : ${shares.join(' ; ')}.` : `${actor}, aux étapes des scénarios : ${shares.join(' ; ')}.`
   })
 }
 

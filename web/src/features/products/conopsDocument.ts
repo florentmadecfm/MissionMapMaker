@@ -161,7 +161,9 @@ function missionSection(product: Product, missions: Project[], document = false)
     if (!t) continue
     for (const a of sortedActivities(t)) {
       const state = versionState(a, product.versions)
-      const label = `${a.name} — ${actorName(t, a)} (${m.name})`
+      // Lot K3 : une seule mission — son nom répété après chaque activité
+      // alourdissait la cellule du Word sans rien apprendre.
+      const label = document && missions.length === 1 ? `${a.name} — ${actorName(t, a)}` : `${a.name} — ${actorName(t, a)} (${m.name})`
       if (state.kind === 'version') byVersion.set(state.version.id, [...(byVersion.get(state.version.id) ?? []), label])
       else if (state.kind === 'out') excluded.push(label)
       else unset++
@@ -569,7 +571,9 @@ function environmentSection(product: Product, missions: Project[], document = fa
       const inside = outgoing ? from : to
       const partner = outgoing ? to : from
       interfaceRows.push([
-        `${inside.name} (${actorName(t, inside)})`,
+        // Lot K3 : « Décrocher (file d'appels unique) (Opérateur…) » —
+        // deux parenthèses de suite ; l'acteur après un tiret.
+        `${inside.name} — ${actorName(t, inside)}`,
         outgoing ? 'envoie' : 'reçoit',
         i.information || 'échange à nommer',
         actorName(t, partner),
@@ -990,7 +994,10 @@ function analysisSection(product: Product, document: boolean): ConopsSection {
     document ? { kind: 'paragraph', text: `${label} : ${items.map(mid).join(' ; ')}.` } : { kind: 'list', items: items.map((x) => `${label} — ${x}`) }
 
   blocks.push({ kind: 'field', field: 'advantages', label: 'Avantages', placeholder: 'Ce que le produit améliore pour l’exploitant et les usagers, par rapport à la situation actuelle.' })
-  if (gains.length > 0) blocks.push(list('Gain visé', gains))
+  // Lot K3 : les chiffres des mesures revenaient quatre fois dans le Word
+  // (§1, §9, avantages rédigés, « gain visé ») ; quand les avantages sont
+  // rédigés, le document renvoie au §9.
+  if (gains.length > 0) blocks.push(document && c.advantages?.trim() ? { kind: 'paragraph', text: 'Les gains chiffrés sont au §9 (mesures d’efficacité).' } : list('Gain visé', gains))
 
   blocks.push({
     kind: 'field',
@@ -998,7 +1005,7 @@ function analysisSection(product: Product, document: boolean): ConopsSection {
     label: 'Inconvénients et limites',
     placeholder: 'Ce que le concept dégrade ou ne résout pas ; ses dépendances ; ce qu’il coûte à l’exploitant.',
   })
-  if (c.limitations?.trim()) blocks.push({ kind: 'paragraph', text: `Limitations posées au cadrage : ${bare(c.limitations)}.` })
+  if (c.limitations?.trim()) blocks.push({ kind: 'paragraph', text: document ? 'Les limitations posées au cadrage sont au §1.' : `Limitations posées au cadrage : ${bare(c.limitations)}.` })
   if (accepted.length > 0) blocks.push(list('Risque accepté à la revue', accepted.map(line)))
 
   blocks.push({

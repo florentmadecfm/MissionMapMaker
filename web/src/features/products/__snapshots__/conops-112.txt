@@ -9,8 +9,8 @@ Les effets attendus se mesurent par 3 indicateurs : délai de décroché, de 25 
 Le produit sert la mission « Traiter un appel d’urgence ». Son état actuel est décrit au §2 et son déroulement avec le produit au §5, carte à l’appui.
 ## Périmètre du produit, par version
 Version | Activités prises en charge à partir de cette version
-V1 — Prise d’appel unifiée | Décrocher (file d’appels unique) — Opérateur de prise d’appel (Traiter un appel d’urgence) / Qualifier avec le questionnaire commun — Opérateur de prise d’appel (Traiter un appel d’urgence) / Partager la fiche sans ressaisie — Opérateur de prise d’appel (Traiter un appel d’urgence) / Engager les moyens depuis la fiche — Chef de salle (Traiter un appel d’urgence)
-V2 — Localisation automatique | Confirmer la position avec l’appelant — Opérateur de prise d’appel (Traiter un appel d’urgence)
+V1 — Prise d’appel unifiée | Décrocher (file d’appels unique) — Opérateur de prise d’appel / Qualifier avec le questionnaire commun — Opérateur de prise d’appel / Partager la fiche sans ressaisie — Opérateur de prise d’appel / Engager les moyens depuis la fiche — Chef de salle
+V2 — Localisation automatique | Confirmer la position avec l’appelant — Opérateur de prise d’appel
 ## Exclusions
 Exclusions : La régulation médicale (décision médicale) et la conduite des opérations sur le terrain après l’engagement.
 Limitations : Le numéro 112 doit rester joignable sans réseau de données ; données de localisation conservées au plus 24 h (RGPD).
@@ -61,7 +61,7 @@ Décroché : « Décrocher (file d’appels unique) » (V1 — Prise d’appel u
 Chef de salle (personne) intervient dans une activité.
 Engagement des moyens : « Engager les moyens depuis la fiche » (V1 — Prise d’appel unifiée). Reçoit : fiche d’intervention d’Opérateur de prise d’appel. Transmet : ordre de départ à Moyens de secours.
 ## Qui décide quoi (d’après les scénarios)
-Chef de salle : décide dans SCN-001 (à la réception de la fiche), SCN-002 (au 5e appel pour un même lieu), SCN-005 (après 30 s sans réponse de l’appelant), SCN-006 (avant la relève suivante) ; 4 étapes où une personne décide. Opérateur de prise d’appel : décide dans SCN-003 (après 5 s sans position) ; 1 étape où le système propose, une personne valide.
+Chef de salle décide dans SCN-001 (à la réception de la fiche), SCN-002 (au 5e appel pour un même lieu), SCN-005 (après 30 s sans réponse de l’appelant), SCN-006 (avant la relève suivante). Aux étapes des scénarios : 4 étapes où une personne décide. Opérateur de prise d’appel décide dans SCN-003 (après 5 s sans position). Aux étapes des scénarios : 1 étape où le système propose, une personne valide.
 Le détail, étape par étape, est dans les scénarios opérationnels (§6).
 
 # 4. Environnement
@@ -70,11 +70,11 @@ Lieux et conditions d’exploitation : Salle opérationnelle du centre de traite
 Le produit fonctionne avec le système Service de localisation.
 ## Interfaces du produit (échanges à sa frontière)
 Activité du produit | Sens | Échange | Avec | Mission
-Décrocher (file d’appels unique) (Opérateur de prise d’appel) | reçoit | Appel | Appelant | Traiter un appel d’urgence
-Qualifier avec le questionnaire commun (Opérateur de prise d’appel) | envoie | Demande de position | Service de localisation | Traiter un appel d’urgence
-Confirmer la position avec l’appelant (Opérateur de prise d’appel) | reçoit | Position (précision en mètres) | Service de localisation | Traiter un appel d’urgence
-Confirmer la position avec l’appelant (Opérateur de prise d’appel) | reçoit | Position indisponible | Service de localisation | Traiter un appel d’urgence
-Engager les moyens depuis la fiche (Chef de salle) | envoie | Ordre de départ | Moyens de secours | Traiter un appel d’urgence
+Décrocher (file d’appels unique) — Opérateur de prise d’appel | reçoit | Appel | Appelant | Traiter un appel d’urgence
+Qualifier avec le questionnaire commun — Opérateur de prise d’appel | envoie | Demande de position | Service de localisation | Traiter un appel d’urgence
+Confirmer la position avec l’appelant — Opérateur de prise d’appel | reçoit | Position (précision en mètres) | Service de localisation | Traiter un appel d’urgence
+Confirmer la position avec l’appelant — Opérateur de prise d’appel | reçoit | Position indisponible | Service de localisation | Traiter un appel d’urgence
+Engager les moyens depuis la fiche — Chef de salle | envoie | Ordre de départ | Moyens de secours | Traiter un appel d’urgence
 Réglementation et normes : Directive européenne 2018/1972 (localisation AML), RGPD, doctrine nationale de traitement de l’alerte.
 Contraintes de sécurité et de sûreté : Tout appel doit être décroché, même en cas de panne d’un composant : mode dégradé sans localisation.
 
@@ -173,9 +173,9 @@ Appels transférés plus d’une fois (%) | Part des appels qui changent au moin
 
 # 10. Analyse du système proposé
 Avantages : L’appelant ne répète plus son récit : les appels transférés plus d’une fois passent de 30 % à 5 %, la mise en alerte des moyens de 4 à 2 minutes. L’opérateur de prise d’appel ne ressaisit plus la fiche, et en V2 la position arrive sans être demandée.
-Gain visé : délai de décroché : 25 → 10 s ; délai de mise en alerte des moyens : 4 → 2 min ; appels transférés plus d’une fois : 30 → 5 %.
+Les gains chiffrés sont au §9 (mesures d’efficacité).
 Inconvénients et limites : La file unique concentre les pics : pendant un afflux, le chef de salle doit regrouper les appels sur un même événement (SCN-002). La V2 dépend de la localisation (HYP-001) ; sans elle, rien ne change par rapport à aujourd’hui.
-Limitations posées au cadrage : Le numéro 112 doit rester joignable sans réseau de données ; données de localisation conservées au plus 24 h (RGPD).
+Les limitations posées au cadrage sont au §1.
 Alternatives et compromis : Garder les numéros 15, 17 et 18 avec une fiche partagée entre services : moins de changement pour les opérateurs, mais les transferts et la répétition du récit demeurent. Le concept retenu accepte de réorganiser la salle pour supprimer les transferts.
 Changé après la revue : OBJ-001 La file unique devient un goulot pendant un pic — Traité par le scénario SCN-002 : regroupement des appels sur un même événement.
 Une option écartée est gardée, avec sa raison, en annexe B.

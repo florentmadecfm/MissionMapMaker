@@ -1867,3 +1867,41 @@ aussi injecté 17 défauts typiques d'une IA dans l'exemple complet :
   - `conopsAudit2.test.ts` (K2) ;
   - e2e `express-repairs` : la cible se tape touche par touche ;
   - `express-verify` mis à jour : le panneau reste, avec ✓.
+
+**K3 — un Word lisible** (`exportConops.buildConopsDocx`, `conopsDocument`,
+`conopsScenarios.decisionShares`) :
+
+- **Sommaire.** Une page après la page de garde, un titre par section,
+  cliquable (signets sur les titres de section). Le Word du 112 faisait
+  17 pages sans sommaire.
+- **Pagination.**
+  - Une ligne de tableau ne se coupe plus entre deux pages (« aux heures
+    | de pointe »), et la ligne d'en-tête se répète.
+  - Le libellé d'un champ (« Priorités entre les changements : ») et le
+    titre d'une liste restent avec leur texte, au lieu de finir seuls en
+    bas de page.
+- **Redondances.**
+  - Les chiffres des mesures revenaient quatre fois. Quand les avantages
+    sont rédigés, le §10 renvoie au §9 au lieu de répéter « gain visé ».
+  - Les limitations du cadrage renvoient au §1.
+  - L'écran d'édition garde le détail.
+- **Cellules allégées.**
+  - Avec une seule mission, son nom n'est plus répété après chaque
+    activité du périmètre.
+  - Les interfaces écrivent « activité — acteur », au lieu de deux
+    parenthèses de suite.
+- **« Qui décide quoi ».** Deux phrases : les décisions clés, puis le
+  partage aux étapes. Mêlées, on lisait les étapes comme un détail du
+  dernier scénario.
+- Arbitrages :
+  - Sommaire sans numéros de page : un champ de renvoi ne s'affiche
+    qu'après une mise à jour manuelle dans Word (F9), et un sommaire vide
+    à l'ouverture serait pire. Les liens suffisent pour naviguer.
+  - Les allègements ne touchent que le document (Word, aperçu). L'écran
+    d'édition garde les noms de mission et les chiffres, utiles pendant
+    la saisie.
+  - Reste : un paragraphe d'introduction peut encore finir séparé du
+    tableau qui le suit (§8 du 112). C'est mineur, et le corriger
+    demanderait de connaître le bloc suivant au moment du rendu.
+- Tests : instantané du 112 relu ; Word rendu en PDF vérifié page par
+  page ; tests mis à jour (interfaces, « qui décide quoi »).

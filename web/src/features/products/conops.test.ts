@@ -323,8 +323,8 @@ describe('mode document (export Word)', () => {
     const env = doc.sections.find((s) => s.id === 'environment')!
     const table = env.blocks.find((b) => b.kind === 'table')
     expect(table?.kind === 'table' && table.rows).toEqual([
-      ['Scanner le QR code (Client)', 'envoie', 'Commande', 'Caisse', 'Service en salle'],
-      ['Payer à table (Client)', 'envoie', 'Paiement refusé', 'Caisse', 'Service en salle'],
+      ['Scanner le QR code — Client', 'envoie', 'Commande', 'Caisse', 'Service en salle'],
+      ['Payer à table — Client', 'envoie', 'Paiement refusé', 'Caisse', 'Service en salle'],
     ])
   })
 })
@@ -586,7 +586,7 @@ describe('scénarios opérationnels', () => {
     // Qui décide quoi : les points de décision, puis le partage saisi ; une
     // étape sans partage saisi (Client, étape 1) ne compte pas.
     expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toEqual(
-      expect.arrayContaining(['Client : décide dans SCN-001 (au refus du paiement)', 'Caisse : 1 étape où le système décide']),
+      expect.arrayContaining(['Client décide dans SCN-001 (au refus du paiement).', 'Caisse, aux étapes des scénarios : 1 étape où le système décide.']),
     )
     const checks = Object.fromEntries(conopsChecklist(p, [mission], doc).map((c) => [c.id, c.ok]))
     expect(checks).toMatchObject({ scenarios: false, coverage: false, scenarioDetails: false })

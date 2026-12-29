@@ -46,8 +46,10 @@ function table(docx: Docx, headers: string[], rows: string[][]): DocxTable {
   return new docx.Table({
     width: { size: 100, type: docx.WidthType.PERCENTAGE },
     rows: [
-      new docx.TableRow({ tableHeader: true, children: headers.map((h) => cell(h, true)) }),
-      ...rows.map((r) => new docx.TableRow({ children: r.map((c) => cell(c)) })),
+      new docx.TableRow({ tableHeader: true, cantSplit: true, children: headers.map((h) => cell(h, true)) }),
+      // Lot K3 : une ligne ne se coupe plus entre deux pages (« aux heures |
+      // de pointe » dans le Word du 112).
+      ...rows.map((r) => new docx.TableRow({ cantSplit: true, children: r.map((c) => cell(c)) })),
     ],
   })
 }
@@ -144,7 +146,8 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       const value = conops[b.field]?.trim()
       if (!value) return missing(docx, b.label)
       return [
-        new docx.Paragraph({ children: [new docx.TextRun({ text: `${b.label} : `, bold: true }), ...aiMark(docx, conops, `field:${b.field}`)] }),
+        // Lot K3 : le libellé reste avec son texte (il finissait seul en bas de page).
+        new docx.Paragraph({ keepNext: true, children: [new docx.TextRun({ text: `${b.label} : `, bold: true }), ...aiMark(docx, conops, `field:${b.field}`)] }),
         ...lines(docx, b.inputType === 'date' ? new Date(value).toLocaleDateString('fr-FR') : value),
       ]
     }
@@ -154,7 +157,7 @@ function block(docx: Docx, b: ConopsBlock, conops: ProductConops, images: Map<st
       // Numérotées (H1, H2… / R1, R2… / Réf. 1…) plutôt qu'à puces : on
       // peut s'y référer en revue. Glossaire : « Terme : définition », le
       // terme en gras.
-      const title = new docx.Paragraph({ children: [new docx.TextRun({ text: b.label, bold: true }), ...aiMark(docx, conops, `field:${b.field}`)], spacing: { before: 160 } })
+      const title = new docx.Paragraph({ keepNext: true, children: [new docx.TextRun({ text: b.label, bold: true }), ...aiMark(docx, conops, `field:${b.field}`)], spacing: { before: 160 } })
       if (b.field === 'glossary')
         return [
           title,
@@ -285,6 +288,10 @@ export function documentStyles(docx: Docx, charter: ExportCharter = {}) {
 
 // mapsNote : ce qui est écrit à la place d'une carte absente (version
 // figée, capture impossible).
+// Signet d'une section (lettres, chiffres, souligné ; commence par une lettre).
+const anchorOf = (id: string) => `section_${id.replace(/[^A-Za-z0-9_]/g, '_')}`
+const sectionTitle = (s: { number: string; title: string }) => `${/^[A-Z]$/.test(s.number) ? `Annexe ${s.number}` : s.number}. ${s.title}`
+
 export function buildConopsDocx(
   docx: Docx,
   doc: ConopsDocument,
@@ -328,14 +335,25 @@ export function buildConopsDocx(
     ...aiPendingNotice(docx, doc, conops),
     ...(charter.classification?.trim() ? [new docx.Paragraph({ children: [new docx.TextRun({ text: charter.classification.trim(), bold: true })] })] : []),
     new docx.Paragraph({ text: `Généré par Pulse.ConOps le ${today.toLocaleDateString('fr-FR')}` }),
+    // Lot K3 (2e audit qualité : 17 pages sans sommaire) : sur sa page, un
+    // titre par section, cliquable. Sans numéros de page : un champ de
+    // renvoi ne s'affiche qu'après une mise à jour manuelle dans Word.
+    new docx.Paragraph({ text: 'Sommaire', heading: docx.HeadingLevel.HEADING_1, pageBreakBefore: true }),
+    ...doc.sections.map(
+      (section) =>
+        new docx.Paragraph({
+          spacing: { after: 60 },
+          children: [new docx.InternalHyperlink({ anchor: anchorOf(section.id), children: [new docx.TextRun({ text: sectionTitle(section), color: '1D4ED8' })] })],
+        }),
+    ),
   ]
   doc.sections.forEach((section, i) => {
     children.push(
       new docx.Paragraph({
-        text: `${section.number}. ${section.title}`,
         heading: docx.HeadingLevel.HEADING_1,
-        // Page de garde seule sur sa page.
+        // Sommaire seul sur sa page.
         pageBreakBefore: i === 0,
+        children: [new docx.Bookmark({ id: anchorOf(section.id), children: [new docx.TextRun(`${section.number}. ${section.title}`)] })],
       }),
     )
     children.push(new docx.Paragraph({ children: [new docx.TextRun({ text: section.purpose, italics: true, color: '64748B' })], spacing: { after: 200 } }))
