@@ -128,6 +128,7 @@ export function VisionRefinementModal({ product, mode, onChange, onClose }: Prop
       baseline: suggestion.baseline,
       target: suggestion.target,
       pillar: suggestion.pillar,
+      horizon: suggestion.horizon,
     }
     onChange({ ...product, kpis: [...product.kpis, kpi] })
     setAddedNames((prev) => new Set(prev).add(key))

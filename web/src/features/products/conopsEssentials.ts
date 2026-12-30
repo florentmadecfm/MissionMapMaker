@@ -28,8 +28,14 @@ const DETAILS: { part: string; label: string; hint: string; missing: (sc: Conops
   {
     part: 'decisionWho',
     label: 'point de décision — qui décide',
-    hint: 'Le rôle (tel qu’il figure sur la carte) qui prend la décision clé du scénario.',
+    hint: 'Le rôle (tel qu’il figure sur la carte) qui prend la décision clé du scénario : un acteur qui intervient à l’une de ses étapes.',
     missing: (sc) => !filled(sc.decisionPoint?.who),
+  },
+  {
+    part: 'decisionWhat',
+    label: 'point de décision — ce qui est décidé',
+    hint: 'Ce qui est tranché, en commençant par « de » ou « s’il faut » (ex. « d’engager les moyens », « s’il faut regrouper les appels »).',
+    missing: (sc) => !filled(sc.decisionPoint?.what),
   },
   { part: 'decisionWhen', label: 'point de décision — à quel moment', hint: 'L’étape du scénario où la décision se prend.', missing: (sc) => !filled(sc.decisionPoint?.who) && !filled(sc.decisionPoint?.when) },
   {
@@ -60,6 +66,7 @@ export function scenarioDetailContext(product: Product, missions: Project[]): Co
 const DETAIL_LABELS: Record<string, string[]> = {
   trigger: ['Déclencheur'],
   decisionWho: ['Point de décision — qui décide', 'Qui décide', 'Point de décision', 'Décideur'],
+  decisionWhat: ['Point de décision — ce qui est décidé', 'Ce qui est décidé', 'Décision'],
   decisionWhen: ['Point de décision — à quel moment', 'À quel moment', 'Moment de la décision', 'Quand'],
   decisionInfo: ['Point de décision — sur quelle information', 'Sur quelle information', 'Information pour décider', 'Information'],
   outcome: ['Résultat attendu', 'Résultat'],
@@ -69,7 +76,7 @@ const DETAIL_LABELS: Record<string, string[]> = {
 export function applyScenarioDetails(c: ProductConops, drafts: DraftConopsField[]): { conops: ProductConops; completed: string[] } {
   const byScenario = new Map<string, Record<string, string>>()
   for (const d of drafts) {
-    const m = /^scn:(.+):(trigger|decisionWho|decisionWhen|decisionInfo|outcome|success)$/.exec(d.key)
+    const m = /^scn:(.+):(trigger|decisionWho|decisionWhat|decisionWhen|decisionInfo|outcome|success)$/.exec(d.key)
     const text = m && d.text?.trim() ? withoutLabel(d.text, DETAIL_LABELS[m[2]]) : ''
     if (!m || !text) continue
     byScenario.set(m[1], { ...(byScenario.get(m[1]) ?? {}), [m[2]]: text })
@@ -84,9 +91,15 @@ export function applyScenarioDetails(c: ProductConops, drafts: DraftConopsField[
       trigger: filled(sc.trigger) ? sc.trigger : (parts.trigger ?? sc.trigger),
       outcome: filled(sc.outcome) ? sc.outcome : (parts.outcome ?? sc.outcome),
       successCriterion: filled(sc.successCriterion) ? sc.successCriterion : (parts.success ?? sc.successCriterion),
-      decisionPoint: filled(dp.who)
-        ? sc.decisionPoint
-        : { ...dp, who: parts.decisionWho ?? dp.who, when: filled(dp.when) ? dp.when : (parts.decisionWhen ?? dp.when), information: filled(dp.information) ? dp.information : (parts.decisionInfo ?? dp.information) },
+      // Lot K4 : chaque partie du point de décision se complète si elle est
+      // vide ; rien de ce qui est écrit n'est remplacé.
+      decisionPoint: {
+        ...dp,
+        who: filled(dp.who) ? dp.who : (parts.decisionWho ?? dp.who),
+        what: filled(dp.what) ? dp.what : (parts.decisionWhat ?? dp.what),
+        when: filled(dp.when) ? dp.when : (parts.decisionWhen ?? dp.when),
+        information: filled(dp.information) ? dp.information : (parts.decisionInfo ?? dp.information),
+      },
     }
     completed.push(sc.id)
     return next
@@ -187,6 +200,9 @@ export function withKpiSuggestions(product: Product, suggestions: DraftKpiSugges
       baseline: blankFigure(s.baseline),
       target: blankFigure(s.target),
       pillar: s.pillar?.trim() || undefined,
+      // Lot K5 : l'échéance, quand le cadrage la donne — sinon le contrôle
+      // « pour quand » la demande (pas de trou « [à préciser] » imposé).
+      horizon: s.horizon?.trim() || undefined,
     })
   }
   if (added.length === 0) return { product, added }
@@ -216,16 +232,20 @@ export function setRole(project: Project, key: string, text: string): Project {
 // se voyait que par le contrôle « aucun trou » : il fallait aller le
 // chercher dans le mode Expert. Chaque trou est désormais listé là où il
 // est, et se comble sur place, dans « Vérifier ».
+type RiskPart = 'text' | 'effect' | 'mitigation'
+const RISK_PART_LABEL: Record<RiskPart, string> = { text: 'risque', effect: 'conséquence', mitigation: 'parade' }
+
 export interface HoleSpot {
   id: string
   label: string
   text: string
-  where: { kind: 'field'; key: string } | { kind: 'listItem'; key: string; index: number } | { kind: 'scenario'; scenarioId: string; part: ScenarioPart } | { kind: 'hypothesis'; hypothesisId: string; part: 'text' | 'risk' | 'verification' } | { kind: 'role'; key: string }
+  where: { kind: 'field'; key: string } | { kind: 'listItem'; key: string; index: number } | { kind: 'scenario'; scenarioId: string; part: ScenarioPart } | { kind: 'hypothesis'; hypothesisId: string; part: 'text' | 'risk' | 'verification' } | { kind: 'risk'; riskId: string; part: RiskPart } | { kind: 'role'; key: string }
 }
-type ScenarioPart = 'trigger' | 'outcome' | 'successCriterion' | 'rationale' | 'who' | 'when' | 'information'
+type ScenarioPart = 'trigger' | 'outcome' | 'successCriterion' | 'rationale' | 'who' | 'what' | 'when' | 'information'
 const SCENARIO_PARTS: { part: ScenarioPart; label: string }[] = [
   { part: 'trigger', label: 'déclencheur' },
   { part: 'who', label: 'qui décide' },
+  { part: 'what', label: 'ce qui est décidé' },
   { part: 'when', label: 'moment de la décision' },
   { part: 'information', label: 'information pour décider' },
   { part: 'outcome', label: 'résultat' },
@@ -233,12 +253,14 @@ const SCENARIO_PARTS: { part: ScenarioPart; label: string }[] = [
   { part: 'rationale', label: 'pourquoi ce scénario' },
 ]
 const scenarioPart = (sc: ConopsScenario, part: ScenarioPart) =>
-  part === 'who' || part === 'when' || part === 'information' ? sc.decisionPoint?.[part] : (sc[part] as string | undefined)
+  part === 'who' || part === 'what' || part === 'when' || part === 'information' ? sc.decisionPoint?.[part] : (sc[part] as string | undefined)
 
 export function holeSpots(product: Product, missions: Project[]): HoleSpot[] {
   const c = product.conops
   const spots: HoleSpot[] = []
   for (const f of draftableFields(buildConops(product, missions, { document: true }))) {
+    // Les risques ont leurs parties (lot K5), relevées plus bas.
+    if (f.key === 'risks') continue
     const value = c[f.key]
     if (Array.isArray(value))
       (value as string[]).forEach((item, index) => {
@@ -255,6 +277,11 @@ export function holeSpots(product: Product, missions: Project[]): HoleSpot[] {
     for (const part of ['text', 'risk', 'verification'] as const) {
       const text = h[part]
       if (text && countAiHoles(text) > 0) spots.push({ id: `hyp:${h.id}:${part}`, label: `${h.code} — ${part === 'text' ? 'hypothèse' : part === 'risk' ? 'risque' : 'vérification'}`, text, where: { kind: 'hypothesis', hypothesisId: h.id, part } })
+    }
+  for (const r of c.risks ?? [])
+    for (const part of ['text', 'effect', 'mitigation'] as const) {
+      const text = r[part]
+      if (text && countAiHoles(text) > 0) spots.push({ id: `risk:${r.id}:${part}`, label: `${r.code} — ${RISK_PART_LABEL[part]}`, text, where: { kind: 'risk', riskId: r.id, part } })
     }
   for (const a of actorRows(product, missions))
     if (countAiHoles(a.role) > 0) spots.push({ id: `role:${a.name}`, label: `Rôle de « ${a.name} »`, text: a.role, where: { kind: 'role', key: AI_ROLE(a.name) } })
@@ -274,11 +301,12 @@ export function fillHole(product: Product, spot: HoleSpot, text: string): Produc
         ...c,
         scenarios: c.scenarios.map((sc) => {
           if (sc.id !== w.scenarioId) return sc
-          if (w.part === 'who' || w.part === 'when' || w.part === 'information') return { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), [w.part]: text } }
+          if (w.part === 'who' || w.part === 'what' || w.part === 'when' || w.part === 'information') return { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), [w.part]: text } }
           return { ...sc, [w.part]: text }
         }),
       },
     }
   if (w.kind === 'hypothesis') return { ...product, conops: { ...c, hypotheses: (c.hypotheses ?? []).map((h) => (h.id === w.hypothesisId ? { ...h, [w.part]: text } : h)) } }
+  if (w.kind === 'risk') return { ...product, conops: { ...c, risks: (c.risks ?? []).map((r) => (r.id === w.riskId ? { ...r, [w.part]: text } : r)) } }
   return product
 }

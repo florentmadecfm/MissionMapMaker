@@ -4,7 +4,7 @@ import type { ConopsCheck } from './conopsChecklist'
 import type { AutopilotStage, StageResult } from './conopsAutopilot'
 import { reviewQueue, type QueueItem } from './aiQueue'
 import { AiQueuePanel, BriefPanel, StageProgress } from './AiAssistantBar'
-import { ActorRoles, ApprovalCircuit, ChallengeTriage, CoverageGaps, DecisionMakers, HolesToFill, KpiFigures, OpenComments } from './ExpressVerify'
+import { ActorRoles, ApprovalCircuit, ChallengeTriage, CoverageGaps, DecisionMakers, HolesToFill, IncompleteSheets, KpiFigures, OpenComments, OrphanSteps } from './ExpressVerify'
 import { CHECK_STEP, conopsReadiness, stepDef, type JourneyStep } from './journey'
 
 // Mode Express (audit « simplifier, automatiser, favoriser l'IA ») : trois
@@ -23,6 +23,8 @@ const HERE: Record<string, string> = {
   aiReviewed: 'express-queue',
   review: 'express-review',
   coverage: 'express-coverage',
+  scenarioDetails: 'express-sheets',
+  orphanSteps: 'express-orphans',
   moe: 'express-moe',
   actors: 'express-roles',
   decisionMakers: 'express-deciders',
@@ -215,6 +217,14 @@ export function ExpressJourney({
               onWrite={() => onGoExpert('scenariser')}
             />
           )}
+          <IncompleteSheets
+            product={product}
+            readOnly={readOnly}
+            running={Boolean(autopilot?.running)}
+            onPropose={() => onRetryStage('details')}
+            onWrite={() => onGoExpert('scenariser')}
+          />
+          {missions && <OrphanSteps product={product} missions={missions} onChange={onChange} readOnly={readOnly} onWrite={() => onGoExpert('scenariser')} />}
           <KpiFigures product={product} onChange={onChange} readOnly={readOnly} />
           {missions && <ActorRoles product={product} missions={missions} readOnly={readOnly} onSetRole={onSetRole} />}
           {missions && <DecisionMakers product={product} missions={missions} onChange={onChange} readOnly={readOnly} />}

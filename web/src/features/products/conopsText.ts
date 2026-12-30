@@ -1,5 +1,6 @@
 import type { ConopsComment, ConopsProofreadContext, DraftConopsRemark, Product, ProductConops, Project, RemarkCategory } from '../../api/types'
-import { type ConopsBlock, type ConopsDocument, type ConopsSection, buildConops } from './conopsDocument'
+import { type ConopsBlock, type ConopsDocument, type ConopsSection, blockField, buildConops } from './conopsDocument'
+import { RISK_HEADERS, riskLine, riskRows, statedRisks } from './conopsRisks'
 import { DECISION_LABEL, scenarioKindLabel } from './conopsScenarios'
 import { newCommentId } from './conopsReview'
 
@@ -31,6 +32,10 @@ function blockLines(b: ConopsBlock, c: ProductConops): string[] {
       const items = (c[b.field] ?? []).filter((x) => x.trim())
       return [`${b.label} :`, ...(items.length > 0 ? items.map((x) => `- ${x}`) : ['[À compléter]'])]
     }
+    case 'risks': {
+      const rows = riskRows(c)
+      return rows.length > 0 ? [`${b.label} :`, RISK_HEADERS.join(' | '), ...rows.map((r) => r.join(' | '))] : [`${b.label} : [À compléter]`]
+    }
     case 'decisions':
       return (c.decisions ?? []).length > 0
         ? c.decisions.map((d) => `- ${d.subject || '?'} : ${d.decision || '?'}${d.reason ? ` (raison : ${d.reason})` : ''}`)
@@ -60,7 +65,19 @@ export const sectionPlainText = (s: ConopsSection, c: ProductConops) => condense
 // garde sa ligne, à sa place. L'onglet, outil de saisie, n'est pas touché.
 const MISSING_LABEL: Partial<Record<string, string>> = { validatedAt: 'date de validation' }
 const isEmptyField = (b: ConopsBlock, c: ProductConops) =>
-  (b.kind === 'field' && !c[b.field]?.trim()) || (b.kind === 'listField' && !(c[b.field] ?? []).some((x) => x.trim()))
+  (b.kind === 'field' && !c[b.field]?.trim()) ||
+  (b.kind === 'listField' && !(c[b.field] ?? []).some((x) => x.trim())) ||
+  (b.kind === 'risks' && statedRisks(c).length === 0)
+
+// Valeur d'un champ saisi, en texte : ce que l'IA reçoit pour le réécrire
+// et ce que la file « À valider » montre. Un risque tient sur une ligne,
+// avec son code (lot K5).
+export function fieldText(c: ProductConops, key: string): string {
+  if (key === 'risks') return statedRisks(c).map(riskLine).join('\n')
+  const v = c[key as keyof ProductConops]
+  if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').join('\n')
+  return typeof v === 'string' ? v.trim() : ''
+}
 
 export function condensedBlocks(blocks: ConopsBlock[], c: ProductConops): ConopsBlock[] {
   const out: ConopsBlock[] = []
@@ -68,7 +85,8 @@ export function condensedBlocks(blocks: ConopsBlock[], c: ProductConops): Conops
   const flush = () => {
     if (run.length >= 2) {
       const labels = run.map((b, i) => {
-        const label = b.kind === 'field' || b.kind === 'listField' ? (MISSING_LABEL[b.field] ?? b.label) : ''
+        const field = blockField(b)
+        const label = field && 'label' in b ? (MISSING_LABEL[field] ?? b.label) : ''
         return i === 0 ? label : label.charAt(0).toLocaleLowerCase('fr') + label.slice(1)
       })
       out.push({ kind: 'missing', text: labels.join(', ') })
@@ -175,12 +193,9 @@ export function conopsProofreadContext(product: Product, missions: Project[]): C
 export function aiPendingInDocument(doc: ConopsDocument, c: ProductConops): { fields: number; scenarios: number; hypotheses: number; targets: number; total: number } {
   const pending = new Set(c.aiPending ?? [])
   const blocks = doc.sections.flatMap((s) => s.blocks)
-  const fieldKeys = new Set(blocks.flatMap((b) => (b.kind === 'field' || b.kind === 'listField' ? [b.field as string] : [])))
+  const fieldKeys = new Set(blocks.flatMap((b) => blockField(b) ?? []))
   const targetIds = new Set(blocks.flatMap((b) => ((b.kind === 'mapOrTable' || b.kind === 'missionMap') && b.variant === 'target' ? [b.missionId] : [])))
-  const filledField = (key: string) => {
-    const v = c[key as keyof ProductConops]
-    return Array.isArray(v) ? v.some((x) => typeof x === 'string' && x.trim()) : typeof v === 'string' && v.trim() !== ''
-  }
+  const filledField = (key: string) => fieldText(c, key) !== ''
   const fields = [...fieldKeys].filter((k) => pending.has(`field:${k}`) && filledField(k)).length
   const scenarios = c.scenarios.filter((sc) => pending.has(`scenario:${sc.id}`)).length
   const hypotheses = (c.hypotheses ?? []).filter((h) => pending.has(`hypothesis:${h.id}`)).length

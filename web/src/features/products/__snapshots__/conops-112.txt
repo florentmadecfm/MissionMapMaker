@@ -4,13 +4,13 @@ Vision : Pour les centres de traitement des appels d’urgence qui veulent secou
 Ce qui le distingue : une seule file d’appels pour tous les numéros d’urgence et position de l’appelant sans la lui demander.
 Ses piliers stratégiques sont : rapidité de mise en alerte et zéro ressaisie.
 ## Effets attendus
-Les effets attendus se mesurent par 3 indicateurs : délai de décroché, de 25 à 10 s ; délai de mise en alerte des moyens, de 4 à 2 min ; appels transférés plus d’une fois, de 30 à 5 %.
+Les effets attendus se mesurent par 3 indicateurs : délai de décroché, de 25 à 10 s (V1 — Prise d’appel unifiée, 6 mois après la mise en service) ; délai de mise en alerte des moyens, de 4 à 2 min (V2 — Localisation automatique, 6 mois après sa mise en service) ; appels transférés plus d’une fois, de 30 à 5 % (V1 — Prise d’appel unifiée, 3 mois après la mise en service).
 ## Missions servies
 Le produit sert la mission « Traiter un appel d’urgence ». Son état actuel est décrit au §2 et son déroulement avec le produit au §5, carte à l’appui.
 ## Périmètre du produit, par version
 Version | Activités prises en charge à partir de cette version
-V1 — Prise d’appel unifiée | Décrocher (file d’appels unique) — Opérateur de prise d’appel (Traiter un appel d’urgence) / Qualifier avec le questionnaire commun — Opérateur de prise d’appel (Traiter un appel d’urgence) / Partager la fiche sans ressaisie — Opérateur de prise d’appel (Traiter un appel d’urgence) / Engager les moyens depuis la fiche — Chef de salle (Traiter un appel d’urgence)
-V2 — Localisation automatique | Localiser le téléphone automatiquement — Service de localisation (Traiter un appel d’urgence) / Confirmer la position avec l’appelant — Opérateur de prise d’appel (Traiter un appel d’urgence)
+V1 — Prise d’appel unifiée | Décrocher (file d’appels unique) — Opérateur de prise d’appel / Qualifier avec le questionnaire commun — Opérateur de prise d’appel / Partager la fiche sans ressaisie — Opérateur de prise d’appel / Engager les moyens depuis la fiche — Chef de salle
+V2 — Localisation automatique | Confirmer la position avec l’appelant — Opérateur de prise d’appel
 ## Exclusions
 Exclusions : La régulation médicale (décision médicale) et la conduite des opérations sur le terrain après l’engagement.
 Limitations : Le numéro 112 doit rester joignable sans réseau de données ; données de localisation conservées au plus 24 h (RGPD).
@@ -48,11 +48,11 @@ Changements envisagés mais non retenus : Un interprétariat intégré au questi
 Acteur | Type | Rôle | Frustrations | Missions
 Opérateur de prise d’appel | Personne | Décroche, qualifie l’urgence et crée la fiche d’intervention. | Ressaisir les mêmes informations à chaque transfert | Traiter un appel d’urgence
 Chef de salle | Personne | Arbitre l’engagement des moyens et les priorités en période de pic. | — | Traiter un appel d’urgence
-Service de localisation | Système | Fournit la position du téléphone de l’appelant (AML). | — | Traiter un appel d’urgence
 ## Autres acteurs de l’opération
 Ils n’utilisent pas le produit mais prennent part à l’opération ; leurs échanges avec le produit sont au §4.
 Acteur | Type | Rôle | Objectifs | Missions
 Appelant | Personne | Témoin ou victime, souvent stressé, parfois sans savoir où il se trouve. | Être secouru vite sans avoir à se répéter | Traiter un appel d’urgence
+Service de localisation | Système | Fournit la position du téléphone de l’appelant (AML). | — | Traiter un appel d’urgence
 Moyens de secours | Personne | Équipes engagées sur le terrain (pompiers, SAMU, police). | — | Traiter un appel d’urgence
 ## Qui fait quoi avec le produit
 ## Mission « Traiter un appel d’urgence »
@@ -60,10 +60,8 @@ Opérateur de prise d’appel (personne) intervient dans 4 activités.
 Décroché : « Décrocher (file d’appels unique) » (V1 — Prise d’appel unifiée). Qualification : « Qualifier avec le questionnaire commun » (V1 — Prise d’appel unifiée). Localisation : « Confirmer la position avec l’appelant » (V2 — Localisation automatique). Engagement des moyens : « Partager la fiche sans ressaisie » (V1 — Prise d’appel unifiée). Reçoit : appel d’Appelant ; position (précision en mètres) de Service de localisation ; position indisponible de Service de localisation (si localisation en panne). Transmet : demande de position à Service de localisation ; fiche d’intervention à Chef de salle.
 Chef de salle (personne) intervient dans une activité.
 Engagement des moyens : « Engager les moyens depuis la fiche » (V1 — Prise d’appel unifiée). Reçoit : fiche d’intervention d’Opérateur de prise d’appel. Transmet : ordre de départ à Moyens de secours.
-Service de localisation (système) intervient dans une activité.
-Localisation : « Localiser le téléphone automatiquement » (V2 — Localisation automatique). Reçoit : demande de position d’Opérateur de prise d’appel. Transmet : position (précision en mètres) à Opérateur de prise d’appel ; position indisponible à Opérateur de prise d’appel (si localisation en panne).
 ## Qui décide quoi (d’après les scénarios)
-Chef de salle : décide dans SCN-001 (à la réception de la fiche), SCN-002 (au 5e appel pour un même lieu), SCN-005 (après 30 s sans réponse de l’appelant), SCN-006 (avant la relève suivante) ; 2 étapes où une personne décide. Opérateur de prise d’appel : décide dans SCN-003 (après 5 s sans position) ; 1 étape où le système propose, une personne valide. Service de localisation : 2 étapes où le système décide.
+Chef de salle décide dans SCN-001 (à la réception de la fiche), SCN-002 (au 5e appel pour un même lieu), SCN-005 (après 30 s sans réponse de l’appelant), SCN-006 (avant la relève suivante). Aux étapes des scénarios : 4 étapes où une personne décide. Opérateur de prise d’appel décide dans SCN-003 (après 5 s sans position). Aux étapes des scénarios : 1 étape où le système propose, une personne valide.
 Le détail, étape par étape, est dans les scénarios opérationnels (§6).
 
 # 4. Environnement
@@ -72,25 +70,27 @@ Lieux et conditions d’exploitation : Salle opérationnelle du centre de traite
 Le produit fonctionne avec le système Service de localisation.
 ## Interfaces du produit (échanges à sa frontière)
 Activité du produit | Sens | Échange | Avec | Mission
-Décrocher (file d’appels unique) (Opérateur de prise d’appel) | reçoit | Appel | Appelant | Traiter un appel d’urgence
-Engager les moyens depuis la fiche (Chef de salle) | envoie | Ordre de départ | Moyens de secours | Traiter un appel d’urgence
+Décrocher (file d’appels unique) — Opérateur de prise d’appel | reçoit | Appel | Appelant | Traiter un appel d’urgence
+Qualifier avec le questionnaire commun — Opérateur de prise d’appel | envoie | Demande de position | Service de localisation | Traiter un appel d’urgence
+Confirmer la position avec l’appelant — Opérateur de prise d’appel | reçoit | Position (précision en mètres) | Service de localisation | Traiter un appel d’urgence
+Confirmer la position avec l’appelant — Opérateur de prise d’appel | reçoit | Position indisponible | Service de localisation | Traiter un appel d’urgence
+Engager les moyens depuis la fiche — Chef de salle | envoie | Ordre de départ | Moyens de secours | Traiter un appel d’urgence
 Réglementation et normes : Directive européenne 2018/1972 (localisation AML), RGPD, doctrine nationale de traitement de l’alerte.
 Contraintes de sécurité et de sûreté : Tout appel doit être décroché, même en cas de panne d’un composant : mode dégradé sans localisation.
 
 # 5. Concept proposé
 Vue d’ensemble : Tous les appels d’urgence arrivent sur une file unique. L’opérateur de prise d’appel décroche, qualifie l’urgence avec le questionnaire commun et partage une fiche d’intervention que personne ne ressaisit ; le chef de salle engage les moyens depuis cette fiche. En V2, le service de localisation fournit la position du téléphone, que l’opérateur confirme avec l’appelant ; si elle n’arrive pas, l’opérateur demande l’adresse comme aujourd’hui.
 ## Mission « Traiter un appel d’urgence » — avec le produit
-Avec le produit, la mission compte 6 activités ; toutes sont situées dans une version du produit.
+Avec le produit, la mission compte 5 activités ; toutes sont situées dans une version du produit.
 [Carte] Carte de la mission « Traiter un appel d’urgence » — Cible, avec le produit
 Phase | Activité | Acteur | Version
 Décroché | Décrocher (file d’appels unique) | Opérateur de prise d’appel | V1 — Prise d’appel unifiée
 Qualification | Qualifier avec le questionnaire commun | Opérateur de prise d’appel | V1 — Prise d’appel unifiée
-Localisation | Localiser le téléphone automatiquement | Service de localisation | V2 — Localisation automatique
 Localisation | Confirmer la position avec l’appelant | Opérateur de prise d’appel | V2 — Localisation automatique
 Engagement des moyens | Partager la fiche sans ressaisie | Opérateur de prise d’appel | V1 — Prise d’appel unifiée
 Engagement des moyens | Engager les moyens depuis la fiche | Chef de salle | V1 — Prise d’appel unifiée
 ## Alternatives et modes dégradés repérés
-Si localisation en panne, on passe de « Localiser le téléphone automatiquement » à « Confirmer la position avec l’appelant ».
+Si localisation en panne, on passe de Service de localisation (hors produit) à « Confirmer la position avec l’appelant ».
 ## Modes de fonctionnement
 Les familles des scénarios retenus établissent les modes suivants.
 Mode « Normal » : fonctionnement courant, y compris en pic d’activité et dans les cas hors norme. Scénarios : SCN-001, SCN-002 et SCN-005.
@@ -103,11 +103,10 @@ Pourquoi ce scénario : Le cas le plus fréquent : un appel mobile, une adresse 
 Déclencheur : Un témoin appelle le 112 depuis le bord de la route.
 1. Opérateur de prise d’appel : Décrocher (file d’appels unique)
 2. Opérateur de prise d’appel : Qualifier avec le questionnaire commun
-3. Service de localisation : Localiser le téléphone automatiquement — le système décide
-4. Opérateur de prise d’appel : Confirmer la position avec l’appelant — le système propose, une personne valide
-5. Opérateur de prise d’appel : Partager la fiche sans ressaisie
-6. Chef de salle : Engager les moyens depuis la fiche — une personne décide
-Point de décision : Chef de salle décide, à la réception de la fiche, sur la base de : gravité, position confirmée, moyens disponibles.
+3. Opérateur de prise d’appel : Confirmer la position avec l’appelant — le système propose, une personne valide
+4. Opérateur de prise d’appel : Partager la fiche sans ressaisie
+5. Chef de salle : Engager les moyens depuis la fiche — une personne décide
+Point de décision : Chef de salle décide des moyens à engager et de leur priorité, à la réception de la fiche, sur la base de : gravité, position confirmée, moyens disponibles.
 Résultat attendu : Les moyens partent avec la position exacte, sans que le témoin ait répété son récit.
 Critère de succès : Mise en alerte des moyens en moins de 2 minutes après le décroché.
 Besoins révélés : Obtenir la position du téléphone sans la demander à l’appelant
@@ -116,7 +115,8 @@ Pourquoi ce scénario : Les pics saturent la file d’appels et masquent les aut
 Déclencheur : 100 appels en 10 minutes pour le même incendie.
 1. Opérateur de prise d’appel : Décrocher (file d’appels unique)
 2. Opérateur de prise d’appel : Reconnaît un appel déjà traité et le rattache à la fiche existante
-Point de décision : Chef de salle décide, au 5e appel pour un même lieu, sur la base de : appels regroupés par position.
+3. Chef de salle : Regroupe les appels sur l’événement et garde des opérateurs pour les autres urgences — une personne décide
+Point de décision : Chef de salle décide de regrouper les appels sur l’événement, au 5e appel pour un même lieu, sur la base de : appels regroupés par position.
 Résultat attendu : Les appels redondants sont rattachés ; les autres urgences restent décrochées à temps.
 Critère de succès : Délai de décroché des autres appels inférieur à 15 s pendant le pic.
 Besoins révélés : Regrouper les appels qui portent sur le même événement
@@ -125,30 +125,30 @@ Pourquoi ce scénario : Mode dégradé : la V2 ne doit pas rendre l’opérateur
 Déclencheur : La position n’arrive pas dans les 5 secondes.
 1. Opérateur de prise d’appel : Qualifier avec le questionnaire commun
 2. Opérateur de prise d’appel : Demande l’adresse oralement, comme aujourd’hui
-Point de décision : Opérateur de prise d’appel décide, après 5 s sans position, sur la base de : alerte « localisation indisponible ».
+Point de décision : Opérateur de prise d’appel décide de demander l’adresse oralement, après 5 s sans position, sur la base de : alerte « localisation indisponible ».
 Résultat attendu : L’appel est traité comme avant la V2, sans délai supplémentaire.
 Critère de succès : Aucun appel bloqué en attente de position.
 ### SCN-005 — Un appel silencieux : l’appelant ne peut pas parler (Exception, mission Traiter un appel d’urgence)
 Pourquoi ce scénario : Une victime d’agression ou de malaise ne peut pas répondre : son appel ne doit pas passer pour un appel abusif.
 Déclencheur : Un appel arrive et personne ne répond aux questions de l’opérateur.
 1. Opérateur de prise d’appel : Décrocher (file d’appels unique)
-2. Service de localisation : Localiser le téléphone automatiquement — le système décide
-3. Chef de salle : Engager les moyens depuis la fiche — une personne décide
-Point de décision : Chef de salle décide, après 30 s sans réponse de l’appelant, sur la base de : position du téléphone et bruits entendus pendant l’appel.
+2. Chef de salle : Engager les moyens depuis la fiche — une personne décide
+Point de décision : Chef de salle décide s’il faut envoyer une équipe ou rappeler, après 30 s sans réponse de l’appelant, sur la base de : position du téléphone et bruits entendus pendant l’appel.
 Résultat attendu : Une équipe part vérifier à la position, ou l’opérateur rappelle le numéro et consigne la réponse sur la fiche.
 Critère de succès : Aucun appel silencieux clos sans rappel ni vérification sur place.
 ### SCN-006 — Mise à jour du questionnaire commun (Maintenance, mission Traiter un appel d’urgence)
 Pourquoi ce scénario : Le questionnaire commun évolue avec les pratiques des trois services ; sa mise à jour ne doit pas arrêter la salle.
 Déclencheur : Les trois services valident une nouvelle version du questionnaire commun.
-1. Opérateur de prise d’appel : Qualifie avec la nouvelle version ; l’ancienne reste consultable
-Point de décision : Chef de salle décide, avant la relève suivante, sur la base de : version validée par les trois services.
+1. Chef de salle : Fixe la bascule sur la nouvelle version à la relève — une personne décide
+2. Opérateur de prise d’appel : Qualifie avec la nouvelle version ; l’ancienne reste consultable
+Point de décision : Chef de salle décide de basculer sur la nouvelle version, avant la relève suivante, sur la base de : version validée par les trois services.
 Résultat attendu : La nouvelle version s’applique à la relève, sans interrompre la prise d’appel.
 Critère de succès : Aucun appel perdu pendant la bascule, faite en moins de 5 minutes.
 Besoins révélés : Changer de version du questionnaire commun sans arrêter la prise d’appel
 
 # 7. Soutien
 ## Déploiement par version
-Le produit est déployé en 2 versions successives : V1 — Prise d’appel unifiée (4 activités prises en charge), puis V2 — Localisation automatique (2 activités prises en charge).
+Le produit est déployé en 2 versions successives : V1 — Prise d’appel unifiée (4 activités prises en charge), puis V2 — Localisation automatique (1 activité prise en charge).
 Modalités de déploiement : V1 en pilote dans la salle opérationnelle pendant un mois, en double fonctionnement avec les numéros 15, 17 et 18, puis généralisation après accord du chef de salle. V2 activée une fois l’hypothèse HYP-001 vérifiée.
 Formation : Une journée par opérateur de prise d’appel sur le questionnaire commun et la fiche partagée, une demi-journée pour les chefs de salle sur l’engagement depuis la fiche ; exercices sur les scénarios SCN-001 à SCN-003 avant la mise en service.
 Maintenance et support : Support de la plateforme 24 h/24, intervention en moins de 30 minutes sur une panne bloquante ; si le service de localisation ne répond plus, l’opérateur demande l’adresse oralement (SCN-003). Le questionnaire commun évolue par versions validées par les trois services (SCN-006).
@@ -156,27 +156,28 @@ Retrait : Fiches d’intervention archivées selon les durées légales, donnée
 
 # 8. Impacts et risques
 ## Impacts opérationnels, rôle par rôle (Actuel → Cible)
-Pour la mission « Traiter un appel d’urgence », passer à la Cible change le travail de 3 rôles.
+Pour la mission « Traiter un appel d’urgence », passer à la Cible change le travail de 2 rôles.
 Rôle | Ne fait plus | Fait autrement | Nouveau
 Opérateur de prise d’appel | Transférer au service compétent / Demander l’adresse oralement | Décrocher → Décrocher (file d’appels unique) / Qualifier l’urgence (questions libres) → Qualifier avec le questionnaire commun | Confirmer la position avec l’appelant / Partager la fiche sans ressaisie
 Chef de salle | — | Engager les moyens → Engager les moyens depuis la fiche | —
-Service de localisation (nouveau dans la mission) | — | — | Localiser le téléphone automatiquement
 Impacts sur l’organisation : Les opérateurs de prise d’appel des trois services travaillent sur une file unique avec un questionnaire commun ; le chef de salle arbitre les priorités pour tous les appels. Les procédures de transfert entre services disparaissent.
 Impacts pendant la transition : Pendant le pilote, les numéros 15, 17 et 18 restent joignables et basculent vers la file unique ; les fiches en cours sont reprises à la bascule, et le retour aux numéros séparés reste possible pendant un mois.
 Risques :
-- Résistance au changement des services habitués à leur propre numéro
+Risque | Conséquence s’il survient | Parade
+RSQ-001 — Résistance au changement des services habitués à leur propre numéro | Les services gardent leurs numéros en parallèle : les appels se dispersent et la file unique ne voit plus toute la charge. | Les anciens numéros renvoient vers la plateforme 112 ; chaque service désigne un référent associé aux essais.
+RSQ-002 — Opérateurs de prise d’appel insuffisamment formés au questionnement de tous les services | Questions oubliées et transferts maintenus : le délai de mise en alerte ne baisse pas. | Formation commune avant la mise en service, puis double écoute par un chef de salle pendant les trois premiers mois.
 
 # 9. Mesures d’efficacité
-Indicateur | Définition | Départ | Cible | Mesuré sur
-Délai de décroché (s) | Temps entre la première sonnerie et le décroché, en moyenne sur un mois. | 25 | 10 | Décroché (Traiter un appel d’urgence)
-Délai de mise en alerte des moyens (min) | Temps entre le décroché et l’ordre de départ des moyens. | 4 | 2 | Engagement des moyens (Traiter un appel d’urgence)
-Appels transférés plus d’une fois (%) | Part des appels qui changent au moins deux fois d’opérateur avant l’engagement des moyens. | 30 | 5 | Qualification (Traiter un appel d’urgence)
+Indicateur | Définition | Départ | Cible | Échéance | Mesuré sur
+Délai de décroché (s) | Temps entre la première sonnerie et le décroché, en moyenne sur un mois. | 25 | 10 | V1 — Prise d’appel unifiée, 6 mois après la mise en service | Décroché (Traiter un appel d’urgence)
+Délai de mise en alerte des moyens (min) | Temps entre le décroché et l’ordre de départ des moyens. | 4 | 2 | V2 — Localisation automatique, 6 mois après sa mise en service | Engagement des moyens (Traiter un appel d’urgence)
+Appels transférés plus d’une fois (%) | Part des appels qui changent au moins deux fois d’opérateur avant l’engagement des moyens. | 30 | 5 | V1 — Prise d’appel unifiée, 3 mois après la mise en service | Qualification (Traiter un appel d’urgence)
 
 # 10. Analyse du système proposé
 Avantages : L’appelant ne répète plus son récit : les appels transférés plus d’une fois passent de 30 % à 5 %, la mise en alerte des moyens de 4 à 2 minutes. L’opérateur de prise d’appel ne ressaisit plus la fiche, et en V2 la position arrive sans être demandée.
-Gain visé : délai de décroché : 25 → 10 s ; délai de mise en alerte des moyens : 4 → 2 min ; appels transférés plus d’une fois : 30 → 5 %.
+Les gains chiffrés sont au §9 (mesures d’efficacité).
 Inconvénients et limites : La file unique concentre les pics : pendant un afflux, le chef de salle doit regrouper les appels sur un même événement (SCN-002). La V2 dépend de la localisation (HYP-001) ; sans elle, rien ne change par rapport à aujourd’hui.
-Limitations posées au cadrage : Le numéro 112 doit rester joignable sans réseau de données ; données de localisation conservées au plus 24 h (RGPD).
+Les limitations posées au cadrage sont au §1.
 Alternatives et compromis : Garder les numéros 15, 17 et 18 avec une fiche partagée entre services : moins de changement pour les opérateurs, mais les transferts et la répétition du récit demeurent. Le concept retenu accepte de réorganiser la salle pour supprimer les transferts.
 Changé après la revue : OBJ-001 La file unique devient un goulot pendant un pic — Traité par le scénario SCN-002 : regroupement des appels sur un même événement.
 Une option écartée est gardée, avec sa raison, en annexe B.
@@ -211,6 +212,7 @@ Persona | Un acteur de la mission : une personne, ou un système, qui y joue un 
 Phase | Une étape de la mission, avec si besoin sa durée typique et la satisfaction observée.
 Activité | Ce qu’un acteur fait à une phase donnée de la mission ; les scénarios s’y déroulent et les exigences s’y rattachent.
 Version du produit | Une livraison du produit (V1, V2…). Le document dit, pour chaque activité, à partir de quelle version le produit la prend en charge.
+Hors produit | Activité de la Cible que le produit ne prend pas en charge (faite à la main ou par un autre système) : elle délimite le périmètre.
 Hypothèse | Ce que le concept tient pour vrai sans l’avoir prouvé, avec le risque s’il est faux, le moyen de le vérifier et, si possible, un scénario de rechange. Une hypothèse « tombée » remet le CONOPS en cause.
 Scénario opérationnel | Un récit court et concret (SCN-001…) de ce qui se passe avec le produit : déclencheur, étapes, point de décision, résultat, critère de succès (§6).
 Famille de scénario | Nominal (cas courant), charge (pic d’activité), exception (cas hors norme), panne (mode dégradé), maintenance.

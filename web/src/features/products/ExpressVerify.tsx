@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ChallengeStatus, Product, ProductKpi, Project } from '../../api/types'
 import { openChallenges } from './conopsChallenges'
-import { hasFigure } from './conopsChecklist'
+import { kpiProblem } from './conopsChecklist'
 import { actorRows, buildConops } from './conopsDocument'
 import { fillHole, holeSpots, type HoleSpot } from './conopsEssentials'
 import { countAiHoles } from './conopsText'
@@ -9,8 +9,9 @@ import { openComments } from './conopsReview'
 import { ReviewCircuit } from './ReviewCircuit'
 import { acceptProposals } from './aiQueue'
 import { AI_KPI, AI_ROLE, nb } from './conopsShared'
-import { deciderGroups, misplacedDecisions } from './conopsSubstance'
-import { coverageGaps } from './conopsScenarios'
+import { absentDeciders, deciderGroups, misplacedDecisions } from './conopsSubstance'
+import { coverageGaps, discardedScenarios, newStepId, orphanSteps, retainedScenarios, withoutOrphanSteps } from './conopsScenarios'
+import { missingSheetFields } from './conopsIndicators'
 
 // Lot H3 de l'audit « mission CONOPS » : ce que l'IA ne peut pas trancher
 // à la place de l'équipe se règle ici, dans l'écran « Vérifier », sans
@@ -92,17 +93,22 @@ export function ChallengeTriage({
 const newKpi = (): ProductKpi => ({ id: `kpi_${crypto.randomUUID().slice(0, 8)}`, name: '' })
 
 export function KpiFigures({ product, onChange, readOnly }: { product: Product; onChange: (p: Product) => void; readOnly: boolean }) {
-  const toFill = product.kpis.filter((k) => !hasFigure(k.baseline) || !hasFigure(k.target))
-  if (product.kpis.length > 0 && toFill.length === 0) return null
+  // Lot K2 : les lignes affichées à l'ouverture restent pendant la saisie —
+  // la liste se recalculait à chaque frappe, et la ligne disparaissait au
+  // premier chiffre tapé dans la cible (« 1 » de « 10 »).
+  const [shown, setShown] = useState<Set<string>>(() => new Set(product.kpis.filter((k) => kpiProblem(k)).map((k) => k.id)))
+  const toFill = product.kpis.filter((k) => shown.has(k.id) || kpiProblem(k))
+  const remaining = product.kpis.filter((k) => kpiProblem(k)).length
+  if (product.kpis.length > 0 && remaining === 0 && toFill.length === 0) return null
   // Chiffrer une mesure proposée par l'IA la fait sienne.
   const update = (id: string, patch: Partial<ProductKpi>) =>
     onChange({ ...product, kpis: product.kpis.map((k) => (k.id === id ? { ...k, ...patch } : k)), conops: acceptProposals(product.conops, [AI_KPI(id)]) })
   return (
     <section id="express-moe" className="express-panel" aria-label="Mesures d’efficacité">
-      <h4>Mesures d’efficacité à chiffrer{toFill.length > 0 ? ` (${toFill.length})` : ''}</h4>
+      <h4>Mesures d’efficacité à chiffrer{remaining > 0 ? ` (${remaining})` : ' ✓'}</h4>
       <p className="conops-hint">
-        La valeur de départ (mesurée aujourd’hui) et la cible (ce que le produit doit atteindre). Un indicateur qualitatif se chiffre sur une échelle (note
-        sur 5…).
+        La valeur de départ (mesurée aujourd’hui), la cible (ce que le produit doit atteindre) et pour quand. Un indicateur qualitatif se chiffre sur une
+        échelle (note sur 5…).
       </p>
       {product.kpis.length === 0 && <p className="conops-hint">Aucune mesure : « Tout préparer par l’IA » en propose à partir du cadrage, ou ajoutez-en une.</p>}
       {toFill.length > 0 && (
@@ -113,11 +119,12 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
               <th>Unité</th>
               <th>Départ</th>
               <th>Cible</th>
+              <th>Échéance</th>
             </tr>
           </thead>
           <tbody>
             {toFill.map((k) => (
-              <tr key={k.id} data-kpi={k.name}>
+              <tr key={k.id} data-kpi={k.name} data-kpi-problem={kpiProblem(k) ?? 'ok'}>
                 <td>
                   <input aria-label="Mesure" value={k.name} disabled={readOnly} onChange={(e) => update(k.id, { name: e.target.value })} />
                 </td>
@@ -129,6 +136,16 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
                 </td>
                 <td>
                   <input aria-label={`Cible — ${k.name}`} value={k.target ?? ''} disabled={readOnly} onChange={(e) => update(k.id, { target: e.target.value })} />
+                  {kpiProblem(k) === 'same' && <span className="conops-hint">égale au départ : aucun effet mesuré</span>}
+                </td>
+                <td>
+                  <input
+                    aria-label={`Échéance — ${k.name}`}
+                    value={k.horizon ?? ''}
+                    placeholder="ex. 6 mois après la mise en service"
+                    disabled={readOnly}
+                    onChange={(e) => update(k.id, { horizon: e.target.value || undefined })}
+                  />
                 </td>
               </tr>
             ))}
@@ -136,7 +153,15 @@ export function KpiFigures({ product, onChange, readOnly }: { product: Product; 
         </table>
       )}
       {!readOnly && (
-        <button type="button" className="conops-edit-link" onClick={() => onChange({ ...product, kpis: [...product.kpis, newKpi()] })}>
+        <button
+          type="button"
+          className="conops-edit-link"
+          onClick={() => {
+            const k = newKpi()
+            setShown(new Set([...shown, k.id]))
+            onChange({ ...product, kpis: [...product.kpis, k] })
+          }}
+        >
           + Ajouter une mesure
         </button>
       )}
@@ -197,6 +222,91 @@ export function ActorRoles({
 // Lot I2 : la case de la grille qui manque (nominal, ou panne/exception)
 // se demande à l'IA d'ici — la même étape que « Tout préparer » — ou
 // s'écrit à la main à l'étape 3.
+// Lot K4 (2e audit qualité) : une fiche incomplète (déclencheur, qui
+// décide quoi, résultat, critère de succès) se complète ici par l'IA — la
+// même étape « fiches » que « Tout préparer » — sans passer par le mode
+// Expert ; la raison d'une option écartée s'écrit à l'étape 3.
+export function IncompleteSheets({
+  product,
+  readOnly,
+  running,
+  onPropose,
+  onWrite,
+}: {
+  product: Product
+  readOnly: boolean
+  running: boolean
+  onPropose: () => void
+  onWrite: () => void
+}) {
+  const sheets = retainedScenarios(product.conops)
+    .map((sc) => ({ sc, missing: missingSheetFields(sc) }))
+    .filter((x) => x.missing.length > 0)
+  const unexplained = discardedScenarios(product.conops).filter((sc) => !sc.discardReason?.trim())
+  if (sheets.length === 0 && unexplained.length === 0) return null
+  return (
+    <section id="express-sheets" className="express-panel" aria-label="Fiches incomplètes">
+      <h4>Fiches incomplètes ({sheets.length + unexplained.length})</h4>
+      <ul>
+        {sheets.map(({ sc, missing }) => (
+          <li key={sc.id} data-sheet={sc.code}>
+            {sc.code} « {sc.title?.trim() || 'sans titre'} » — manque : {missing.join(', ')}
+          </li>
+        ))}
+        {unexplained.map((sc) => (
+          <li key={sc.id} data-sheet={sc.code}>
+            {sc.code} « {sc.title?.trim() || 'sans titre'} » — écarté sans sa raison
+          </li>
+        ))}
+      </ul>
+      {!readOnly && (
+        <span className="ai-queue-actions">
+          {sheets.length > 0 && (
+            <button type="button" className="ai-action" disabled={running} onClick={onPropose}>
+              {running ? 'L’IA travaille…' : '✨ Compléter les fiches par l’IA'}
+            </button>
+          )}
+          <button type="button" onClick={onWrite}>
+            Compléter à la main (étape 3)
+          </button>
+        </span>
+      )}
+    </section>
+  )
+}
+
+// Lot K1 (2e audit qualité) : une étape dont l'activité a quitté la
+// carte Cible s'affichait « ? : … » dans le document ; elle se retire ici
+// d'un clic, ou se réécrit à l'étape 3.
+export function OrphanSteps({ product, missions, onChange, readOnly, onWrite }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean; onWrite: () => void }) {
+  const orphans = orphanSteps(product, missions)
+  if (orphans.length === 0) return null
+  const count = orphans.reduce((n, o) => n + o.stepIds.length, 0)
+  return (
+    <section id="express-orphans" className="express-panel" aria-label="Étapes sans activité">
+      <h4>Étapes sans activité ({count})</h4>
+      <p className="conops-hint">Leur activité a été retirée de la carte Cible : le document ne peut plus dire qui fait quoi à ces étapes.</p>
+      <ul>
+        {orphans.map((o) => (
+          <li key={o.scenario.id} data-orphans={o.scenario.code}>
+            {o.scenario.code} « {o.scenario.title?.trim() || 'sans titre'} » — {nb(o.stepIds.length, 'étape')}
+          </li>
+        ))}
+      </ul>
+      {!readOnly && (
+        <span className="ai-queue-actions">
+          <button type="button" onClick={() => onChange({ ...product, conops: withoutOrphanSteps(product.conops, orphans) })}>
+            Retirer ces étapes
+          </button>
+          <button type="button" onClick={onWrite}>
+            Les réécrire (étape 3)
+          </button>
+        </span>
+      )}
+    </section>
+  )
+}
+
 export function CoverageGaps({
   product,
   missions,
@@ -246,8 +356,26 @@ export function CoverageGaps({
 export function DecisionMakers({ product, missions, onChange, readOnly }: { product: Product; missions: Project[]; onChange: (p: Product) => void; readOnly: boolean }) {
   const [choice, setChoice] = useState<Record<string, string>>({})
   const groups = deciderGroups(misplacedDecisions(product, missions))
-  if (groups.length === 0) return null
-  const count = groups.reduce((n, g) => n + g.scenarios.length, 0)
+  // Lot K1 : le décideur agit dans la mission mais à aucune étape du scénario.
+  const absent = absentDeciders(product, missions)
+  if (groups.length === 0 && absent.length === 0) return null
+  const count = groups.reduce((n, g) => n + g.scenarios.length, 0) + absent.length
+  const settle = (scenarioId: string, value: string) => {
+    const [kind, ref] = [value.slice(0, value.indexOf(':')), value.slice(value.indexOf(':') + 1)]
+    onChange({
+      ...product,
+      conops: {
+        ...product.conops,
+        scenarios: product.conops.scenarios.map((sc) =>
+          sc.id !== scenarioId
+            ? sc
+            : kind === 'step'
+              ? { ...sc, steps: [...sc.steps, { id: newStepId(), activityId: ref, decision: 'human' as const }] }
+              : { ...sc, decisionPoint: { ...(sc.decisionPoint ?? {}), who: ref } },
+        ),
+      },
+    })
+  }
   const save = (scenarioIds: string[], who: string) =>
     onChange({
       ...product,
@@ -280,6 +408,47 @@ export function DecisionMakers({ product, missions, onChange, readOnly }: { prod
                 {!readOnly && (
                   <button type="button" disabled={!choice[g.key]} onClick={() => save(g.scenarios.map((sc) => sc.id), choice[g.key])}>
                     {g.scenarios.length > 1 ? `Remplacer dans les ${g.scenarios.length} scénarios` : 'Enregistrer'}
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+        {absent.map((d) => {
+          const key = `absent:${d.scenario.id}`
+          return (
+            <li key={key} data-decider-absent={d.scenario.code}>
+              <p>
+                <strong>
+                  {d.scenario.code} « {d.scenario.title?.trim() || 'sans titre'} »
+                </strong>{' '}
+                — « {d.who} » décide mais n’intervient à aucune étape du scénario
+              </p>
+              <div className="express-inline-form">
+                <select aria-label={`Décision sans étape — ${d.scenario.code}`} disabled={readOnly} value={choice[key] ?? ''} onChange={(e) => setChoice({ ...choice, [key]: e.target.value })}>
+                  <option value="">Choisir…</option>
+                  {d.activities.length > 0 && (
+                    <optgroup label={`Ajouter son étape (${d.who})`}>
+                      {d.activities.map((a) => (
+                        <option key={a.id} value={`step:${a.id}`}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {d.stepActors.length > 0 && (
+                    <optgroup label="Ou confier la décision à">
+                      {d.stepActors.map((a) => (
+                        <option key={a} value={`who:${a}`}>
+                          {a}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                {!readOnly && (
+                  <button type="button" disabled={!choice[key]} onClick={() => settle(d.scenario.id, choice[key])}>
+                    Enregistrer
                   </button>
                 )}
               </div>

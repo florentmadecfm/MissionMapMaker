@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { ConopsHypothesis, HypothesisStatus, Product, ProductConops } from '../../api/types'
+import type { ConopsHypothesis, ConopsRisk, HypothesisStatus, Product, ProductConops } from '../../api/types'
 import { AutoGrowTextarea } from '../../components/AutoGrowTextarea'
-import { LinesTextarea } from '../../components/LinesTextarea'
 import { withEdit } from './conopsDraft'
 import { AiPendingBadge } from './AiPendingBadge'
+import { newRisk, statedRisks } from './conopsRisks'
 import { HYPOTHESIS_STATUS_LABEL, hypothesisStatus, newHypothesis, statedHypotheses } from './conops'
 
 interface Props {
@@ -37,6 +37,10 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
       },
     })
   const scenarioCode = (id?: string) => conops.scenarios.find((sc) => sc.id === id)?.code
+  // Lot K5 : le risque ajouté reçoit le focus ; le modifier le fait sien
+  // s'il venait de l'IA (withEdit).
+  const [addedRisk, setAddedRisk] = useState<string | null>(null)
+  const updateRisk = (id: string, patch: Partial<ConopsRisk>) => update({ risks: conops.risks.map((r) => (r.id === id ? { ...r, ...patch } : r)) })
 
   const open = openId ? conops.hypotheses.find((h) => h.id === openId) : undefined
   if (open) {
@@ -60,7 +64,7 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
   const stated = statedHypotheses(conops)
   const verified = stated.filter((h) => hypothesisStatus(h) === 'verified').length
   const fallen = stated.filter((h) => hypothesisStatus(h) === 'fallen').length
-  const risks = conops.risks.length + stated.filter((h) => h.risk?.trim()).length
+  const risks = statedRisks(conops).length + stated.filter((h) => h.risk?.trim()).length
   return (
     <div className="cadrage conops cadrage-overview">
       <div className="scenario-indicators" aria-label="Indicateurs du cadrage">
@@ -234,14 +238,88 @@ export function CadragePanel({ product, onChange, readOnly = false }: Props) {
         )}
       </section>
 
-      <section className="cadrage-block">
-        <h4>Autres risques</h4>
-        <LinesTextarea
-          value={conops.risks}
-          onChange={(next) => update({ risks: next })}
-          placeholder="Risques non liés à une hypothèse, un par ligne (ex. refus du personnel de saisir sur tablette)."
-          aria-label="Risques"
-        />
+      {/* Lot K5 du 2e audit qualité : un risque dit ce qui peut arriver,
+          ce que cela coûte et la parade — saisi sur place, en tableau. */}
+      <section className="cadrage-block cadrage-risks">
+        <h4>Autres risques ({statedRisks(conops).length})</h4>
+        <p className="conops-hint">
+          Les risques qui ne tiennent pas à une hypothèse : ce qui peut arriver, ce que cela coûte s’il survient, et la parade — comment on le
+          prévient ou on s’en remet.
+        </p>
+        {conops.risks.length > 0 && (
+          <div className="conops-table-wrap">
+            <table className="conops-table risks-table">
+              <thead>
+                <tr>
+                  <th scope="col">Code</th>
+                  <th scope="col">Risque</th>
+                  <th scope="col">Conséquence s’il survient</th>
+                  <th scope="col">Parade</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Retirer</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {conops.risks.map((r) => (
+                  <tr key={r.id} data-risk={r.code}>
+                    <td>
+                      <strong>{r.code}</strong>
+                    </td>
+                    <td>
+                      <AutoGrowTextarea
+                        aria-label={`Risque ${r.code}`}
+                        value={r.text ?? ''}
+                        disabled={readOnly}
+                        autoFocus={r.id === addedRisk}
+                        placeholder="Ce qui peut arriver"
+                        onChange={(e) => updateRisk(r.id, { text: e.target.value })}
+                      />
+                    </td>
+                    <td>
+                      <AutoGrowTextarea
+                        aria-label={`Conséquence de ${r.code}`}
+                        value={r.effect ?? ''}
+                        disabled={readOnly}
+                        placeholder="Ce que cela coûte s’il survient"
+                        onChange={(e) => updateRisk(r.id, { effect: e.target.value })}
+                      />
+                    </td>
+                    <td>
+                      <AutoGrowTextarea
+                        aria-label={`Parade de ${r.code}`}
+                        value={r.mitigation ?? ''}
+                        disabled={readOnly}
+                        placeholder="Prévention, ou repli s’il survient"
+                        onChange={(e) => updateRisk(r.id, { mitigation: e.target.value })}
+                      />
+                    </td>
+                    <td>
+                      {!readOnly && (
+                        <button type="button" className="danger" aria-label={`Retirer ${r.code}`} onClick={() => update({ risks: conops.risks.filter((x) => x.id !== r.id) })}>
+                          retirer
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!readOnly && (
+          <button
+            type="button"
+            className="hypothesis-add"
+            onClick={() => {
+              const r = newRisk(conops.risks)
+              update({ risks: [...conops.risks, r] })
+              setAddedRisk(r.id)
+            }}
+          >
+            + Ajouter un risque
+          </button>
+        )}
         {badge('risks')}
       </section>
     </div>

@@ -55,7 +55,8 @@ test('Vérifier : trancher, chiffrer, décrire, corriger, combler un trou, trait
     // La mesure se chiffre sur place ; la chiffrer la fait sienne.
     const moe = verify.getByRole('region', { name: 'Mesures d’efficacité' })
     await moe.getByLabel('Cible — Attente avant de commander').fill('3')
-    await expect(moe).toHaveCount(0)
+    // Lot K2 : la ligne reste pendant la saisie ; le panneau dit que c'est réglé.
+    await expect(moe.getByRole('heading', { name: 'Mesures d’efficacité à chiffrer ✓' })).toBeVisible()
     await expect(missing.locator('[data-check="moe"]')).toHaveCount(0)
 
     // Le rôle manquant se décrit ; il s'écrit sur la mission.

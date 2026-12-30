@@ -89,7 +89,7 @@ describe('I4 — l’intitulé répété en tête d’une proposition de l’IA 
       { key: 'risks', items: ['Risques : refus des opérateurs'] },
     ])
     expect(conops.changePriorities).toBe('La localisation d’abord.')
-    expect(conops.risks).toEqual(['Refus des opérateurs'])
+    expect(conops.risks).toMatchObject([{ code: 'RSQ-001', text: 'Refus des opérateurs' }])
     const sc = { id: 's1', code: 'SCN-001', steps: [], specificationIds: [] }
     const details = applyScenarioDetails({ ...empty.conops, scenarios: [sc] }, [
       { key: 'scn:s1:trigger', text: 'Déclencheur : un appel arrive.' },
@@ -238,7 +238,10 @@ describe('I3 — un vrai concept proposé', () => {
     const noSpecs = buildConops({ ...example, specifications: [] }, [mission], { document: true })
     expect(noSpecs.sections.find((s) => s.id === 'traceability')!.blocks.map((b) => b.kind)).toEqual(['missing'])
     const noDefinitions = buildConops({ ...example, kpis: example.kpis.map((k) => ({ ...k, definition: undefined })) }, [mission], { document: true })
-    expect(table(noDefinitions, 'moe')).toMatchObject({ headers: ['Indicateur', 'Départ', 'Cible', 'Mesuré sur'] })
+    expect(table(noDefinitions, 'moe')).toMatchObject({ headers: ['Indicateur', 'Départ', 'Cible', 'Échéance', 'Mesuré sur'] })
+    // Lot K5 : sans aucune échéance, la colonne part aussi.
+    const undated = buildConops({ ...example, kpis: example.kpis.map((k) => ({ ...k, definition: undefined, versionId: undefined, horizon: undefined })) }, [mission], { document: true })
+    expect(table(undated, 'moe')).toMatchObject({ headers: ['Indicateur', 'Départ', 'Cible', 'Mesuré sur'] })
   })
 })
 

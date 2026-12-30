@@ -202,7 +202,7 @@ Pour chaque pilier stratégique fourni, propose au moins un KPI qui permette de 
 - pillar : le nom EXACT du pilier stratégique concerné, tel que fourni en entrée (vide seulement si le KPI ne se rattache à aucun pilier fourni) ;
 - baseline/target : laisse ces deux champs vides — ce sont des valeurs mesurées, pas des estimations à deviner par le LLM.
 
-Si l'entrée contient un cadrage CONOPS (champ "conops") : ces KPI sont les MESURES D'EFFICACITÉ du concept d'opérations — ce que l'exploitant mesurera pour savoir si le produit tient sa promesse. Propose-en 3 à 5, tirées du problème, de la situation actuelle, des raisons du changement et des critères de succès des scénarios (même sans vision ni pilier). Pour chacune : baseline = la valeur ACTUELLE quand le cadrage la donne explicitement (ex. « 12 minutes d'attente » → "12"), sinon exactement « [à chiffrer] » ; target = la valeur visée quand le cadrage la donne, sinon exactement « [à chiffrer] ». N'invente jamais un chiffre.
+Si l'entrée contient un cadrage CONOPS (champ "conops") : ces KPI sont les MESURES D'EFFICACITÉ du concept d'opérations — ce que l'exploitant mesurera pour savoir si le produit tient sa promesse. Propose-en 3 à 5, tirées du problème, de la situation actuelle, des raisons du changement et des critères de succès des scénarios (même sans vision ni pilier). Pour chacune : baseline = la valeur ACTUELLE quand le cadrage la donne explicitement (ex. « 12 minutes d'attente » → "12"), sinon exactement « [à chiffrer] » ; target = la valeur visée quand le cadrage la donne, sinon exactement « [à chiffrer] ». N'invente jamais un chiffre. horizon = quand la cible doit être atteinte, seulement si le cadrage le dit (ex. « 6 mois après la mise en service », « fin 2027 ») ; sinon laisse-le vide.
 
 Ne propose jamais un KPI générique déconnecté de la vision/des piliers fournis (ex. "chiffre d'affaires" sans lien avec un pilier explicite) : chaque proposition doit se justifier par un lien clair avec le contexte fourni. Rédige tout en français.
 
@@ -233,7 +233,7 @@ Pour chaque scénario :
 - rationale : pourquoi ce scénario mérite d'être joué (fréquent, critique, risque, hypothèse mise à l'épreuve — cite son code) ;
 - trigger : l'événement déclencheur et le contexte (qui, où, quand) ;
 - steps : 3 à 8 étapes dans l'ordre. Chaque étape : actor (nom EXACT d'un acteur fourni), action (ce que l'acteur fait ou décide, au présent, une phrase), activityRef (la ref EXACTE de l'activité correspondante quand il y en a une, sinon vide), decision (human si une personne décide, system si le système décide seul, shared si le système propose et une personne valide) ;
-- decisionPoint : le moment clé du scénario — who (qui décide), when (à quel moment), information (sur quelle information) ;
+- decisionPoint : le moment clé du scénario — who (qui décide : l'acteur d'une des étapes ci-dessus, jamais un acteur qui n'agit à aucune étape), what (ce qui est tranché, en commençant par « de » ou « s'il faut », ex. « d'engager les moyens », « s'il faut regrouper les appels »), when (à quel moment), information (sur quelle information) ;
 - outcome : le résultat observable par l'exploitant à la fin du scénario ;
 - successCriterion : un critère observable et vérifiable de réussite (ex. « commande transmise en cuisine en moins de 2 minutes ») ;
 - needs : 0 à 3 besoins révélés par le scénario — ce dont les acteurs ont besoin pour réussir, sans solution technique.

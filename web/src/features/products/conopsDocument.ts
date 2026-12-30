@@ -1,4 +1,4 @@
-import type { Activity, ConopsMode, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
+import type { Activity, ConopsMode, Product, ProductConops, ProductKpi, Project, ProjectVariant } from '../../api/types'
 import type { JourneyStep } from './journey'
 import { ALL_VERSIONS, computeCoverage, versionLabel, versionState, versionTagOf } from './productVersions'
 import { actorName, bare, deName, isOut, joinFr, mid, nb, sortedActivities, targetOf } from './conopsShared'
@@ -6,6 +6,8 @@ import { HYPOTHESIS_STATUS_LABEL, fallenAlert, hypothesisStatus, statedHypothese
 import { type ScenarioView, decisionShares, discardedScenarios, retainedScenarios, scenarioKindLabel, scenarioViews, suggestedModes } from './conopsScenarios'
 import { challengeStatus } from './conopsChallenges'
 import { roleImpacts, unchangedRoles } from './conopsImpacts'
+import { mentionsActor } from './conopsSubstance'
+import { RISK_HINT, riskRows } from './conopsRisks'
 import { GLOSSARY } from '../help/glossary'
 
 // CONOPS du produit (demande utilisateur : « améliorer l'outil afin d'en
@@ -25,7 +27,7 @@ export type ConopsTextField = Exclude<
   'assumptions' | 'hypotheses' | 'challenges' | 'risks' | 'decisions' | 'scenarios' | 'snapshots' | 'modes' | 'glossary' | 'references' | 'comments' | 'review' | 'aiPending' | 'sources' | 'aiEvidence'
 >
 // Listes de lignes saisies (une par ligne).
-export type ConopsListField = 'assumptions' | 'risks' | 'glossary' | 'references'
+export type ConopsListField = 'assumptions' | 'glossary' | 'references'
 
 export type ConopsBlock =
   | { kind: 'heading'; text: string; level?: 3 }
@@ -49,6 +51,10 @@ export type ConopsBlock =
   // Champs saisis (Product.conops), éditables dans l'onglet.
   | { kind: 'field'; field: ConopsTextField; label: string; placeholder: string; inputType?: 'date' }
   | { kind: 'listField'; field: ConopsListField; label: string; placeholder: string }
+  // Lot K5 : registre des risques (Product.conops.risks) — un tableau
+  // risque / conséquence / parade, saisi à l'étape Cadrer ; rédigeable par
+  // l'IA comme un champ (une ligne par risque, voir conopsRisks.ts).
+  | { kind: 'risks'; label: string; placeholder: string }
   | { kind: 'decisions' }
   // Scénarios opérationnels (§6) : vue lisible pour l'export, éditeur à l'écran.
   | { kind: 'scenarios'; items: ScenarioView[] }
@@ -56,6 +62,11 @@ export type ConopsBlock =
   | { kind: 'snapshots' }
   // Circuit de relecture (lot E1) : relecteurs par rôle et leurs avis.
   | { kind: 'review' }
+
+// Champ saisi derrière un bloc : rédigeable par l'IA, marqué « proposé
+// par l'IA » tant qu'il n'est pas relu (clé « field:<champ> »).
+export const blockField = (b: ConopsBlock): ConopsTextField | ConopsListField | 'risks' | undefined =>
+  b.kind === 'field' || b.kind === 'listField' ? b.field : b.kind === 'risks' ? 'risks' : undefined
 
 export interface ConopsSection {
   id: string
@@ -131,10 +142,10 @@ function missionSection(product: Product, missions: Project[], document = false)
         ? {
             kind: 'paragraph',
             text: `Les effets attendus se mesurent par ${topKpis.length === 1 ? 'un indicateur' : `${topKpis.length} indicateurs`} : ${topKpis
-              .map((k) => `${mid(k.name)}, de ${k.baseline || '?'} à ${k.target || '?'}${k.unit ? ` ${k.unit}` : ''}`)
+              .map((k) => `${mid(k.name)}, de ${k.baseline || '?'} à ${k.target || '?'}${k.unit ? ` ${k.unit}` : ''}${kpiDeadline(product, k) ? ` (${kpiDeadline(product, k)})` : ''}`)
               .join(' ; ')}.`,
           }
-        : { kind: 'list', items: topKpis.map((k) => `${k.name} : ${k.baseline || '?'} → ${k.target || '?'}${k.unit ? ` (${k.unit})` : ''}`) },
+        : { kind: 'list', items: topKpis.map((k) => `${k.name} : ${k.baseline || '?'} → ${k.target || '?'}${k.unit ? ` (${k.unit})` : ''}${kpiDeadline(product, k) ? ` — ${kpiDeadline(product, k)}` : ''}`) },
   )
 
   blocks.push({ kind: 'heading', text: 'Missions servies' })
@@ -160,7 +171,9 @@ function missionSection(product: Product, missions: Project[], document = false)
     if (!t) continue
     for (const a of sortedActivities(t)) {
       const state = versionState(a, product.versions)
-      const label = `${a.name} — ${actorName(t, a)} (${m.name})`
+      // Lot K3 : une seule mission — son nom répété après chaque activité
+      // alourdissait la cellule du Word sans rien apprendre.
+      const label = document && missions.length === 1 ? `${a.name} — ${actorName(t, a)}` : `${a.name} — ${actorName(t, a)} (${m.name})`
       if (state.kind === 'version') byVersion.set(state.version.id, [...(byVersion.get(state.version.id) ?? []), label])
       else if (state.kind === 'out') excluded.push(label)
       else unset++
@@ -533,8 +546,21 @@ function actorParagraph(product: Product, t: ProjectVariant, actorId: string, mi
     .join(' ')
 }
 
+// Lot K1 (2e audit qualité) : un système voisin est HORS du produit — il
+// n'y porte aucune activité. Avant, la règle était inversée : le service de
+// localisation du 112, situé en V2, passait pour « voisin », et un vrai
+// système externe n'apparaissait que parmi les « autres acteurs ».
+// Produit sans versions : rien n'est situé, tous les systèmes sont voisins.
+export function systemsByFrontier(product: Product, missions: Project[]): { neighbours: string[]; components: string[] } {
+  const systems = actorRows(product, missions).filter((r) => r.system)
+  return {
+    neighbours: systems.filter((r) => r.inProduct === 0).map((r) => r.name),
+    components: systems.filter((r) => r.inProduct > 0).map((r) => r.name),
+  }
+}
+
 function environmentSection(product: Product, missions: Project[], document = false): ConopsSection {
-  const systems = actorRows(product, missions).filter((r) => r.system && !(document && operationOnly(r))).map((r) => r.name)
+  const { neighbours: systems, components } = systemsByFrontier(product, missions)
   const interfaces: string[] = []
   // Document : l'échange vu côté produit — l'activité du produit, ce qui
   // passe, et avec qui (le partenaire hors produit n'est cité que par son
@@ -555,7 +581,9 @@ function environmentSection(product: Product, missions: Project[], document = fa
       const inside = outgoing ? from : to
       const partner = outgoing ? to : from
       interfaceRows.push([
-        `${inside.name} (${actorName(t, inside)})`,
+        // Lot K3 : « Décrocher (file d'appels unique) (Opérateur…) » —
+        // deux parenthèses de suite ; l'acteur après un tiret.
+        `${inside.name} — ${actorName(t, inside)}`,
         outgoing ? 'envoie' : 'reçoit',
         i.information || 'échange à nommer',
         actorName(t, partner),
@@ -576,6 +604,14 @@ function environmentSection(product: Product, missions: Project[], document = fa
         : document
           ? { kind: 'paragraph', text: `Le produit fonctionne avec ${systems.length === 1 ? 'le système' : 'les systèmes'} ${joinFr(systems)}.` }
           : { kind: 'list', items: systems },
+      ...(components.length > 0
+        ? [
+            {
+              kind: 'paragraph' as const,
+              text: `${components.length === 1 ? 'Le système' : 'Les systèmes'} ${joinFr(components)} ${components.length === 1 ? 'porte' : 'portent'} des activités du produit : ${components.length === 1 ? 'il en fait' : 'ils en font'} partie (§3).`,
+            },
+          ]
+        : []),
       { kind: 'heading', text: 'Interfaces du produit (échanges à sa frontière)' },
       interfaces.length === 0
         ? {
@@ -630,14 +666,25 @@ function conceptSection(product: Product, missions: Project[], document = false)
       })
     }
     const kept = new Set(activities.map((a) => a.id))
-    const branches = t.interactions.filter((i) => i.condition?.trim() && (!document || (kept.has(i.fromActivityId) && kept.has(i.toActivityId))))
+    // Lot K1 : une alternative à la frontière du produit (la localisation
+    // externe tombe en panne, l'opérateur prend le relais) est gardée — elle
+    // dit le mode dégradé du produit ; seules celles tout à fait hors
+    // produit sont retirées du document.
+    const branches = t.interactions.filter((i) => i.condition?.trim() && (!document || kept.has(i.fromActivityId) || kept.has(i.toActivityId)))
     if (branches.length > 0) {
       blocks.push({ kind: 'heading', text: 'Alternatives et modes dégradés repérés' })
+      const named = (id: string) => {
+        const a = t.activities.find((x) => x.id === id)
+        if (!a) return '« ? »'
+        // Hors produit : nommé par son acteur seulement, comme dans les
+        // interfaces (le document ne cite pas d'activité hors produit).
+        return document && !kept.has(id) ? `${actorName(t, a)} (hors produit)` : `« ${a.name} »`
+      }
       const items = branches.map((i) => {
         const from = t.activities.find((a) => a.id === i.fromActivityId)
         const to = t.activities.find((a) => a.id === i.toActivityId)
         return document
-          ? `si ${bare(i.condition!)}, on passe de « ${from?.name ?? '?'} » à « ${to?.name ?? '?'} »`
+          ? `si ${bare(i.condition!)}, on passe de ${named(i.fromActivityId)} à ${named(i.toActivityId)}`
           : `Si ${i.condition!.trim()} : ${from?.name ?? '?'} → ${to?.name ?? '?'}`
       })
       blocks.push(document ? { kind: 'paragraph', text: `${items.map((x, n) => (n === 0 ? x.charAt(0).toUpperCase() + x.slice(1) : x)).join(' ; ')}.` } : { kind: 'list', items })
@@ -762,13 +809,22 @@ function impactsSection(product: Product, missions: Project[], document = false)
       kind: 'table',
       headers: ['Rôle', 'Ne fait plus', 'Fait autrement', 'Nouveau'],
       rows: rows.map((r) => [
-        `${r.actor}${r.isNew ? ' (nouveau dans la mission)' : ''}`,
+        `${r.actor}${r.isNew ? ' (nouveau dans la mission)' : ''}${r.isGone ? ' (plus aucune activité dans la mission)' : ''}`,
         r.dropped.join('\n') || '—',
         r.changed.map((c) => `${c.from} → ${c.to}`).join('\n') || '—',
         r.gained.join('\n') || '—',
       ]),
       edit: 'cartographier',
     })
+    // Lot K1 : un rôle qui disparaît de la mission est un impact majeur ;
+    // tant que les impacts sur l'organisation ne disent pas son devenir,
+    // le document le signale.
+    const untold = rows.filter((r) => r.isGone && !mentionsActor(product.conops.organizationalImpacts, r.actor)).map((r) => `« ${r.actor} »`)
+    if (untold.length > 0)
+      blocks.push({
+        kind: 'missing',
+        text: `devenir de ${joinFr(untold)}, qui n’${untold.length > 1 ? 'ont' : 'a'} plus aucune activité dans la mission (réaffectation, formation, effectifs) — dans les impacts sur l’organisation.`,
+      })
   }
   blocks.push({
     kind: 'field',
@@ -812,7 +868,7 @@ function impactsSection(product: Product, missions: Project[], document = false)
       edit: 'eprouver',
     })
   }
-  blocks.push({ kind: 'listField', field: 'risks', label: 'Risques', placeholder: 'Un risque par ligne (ex. refus du personnel de saisir sur tablette).' })
+  blocks.push({ kind: 'risks', label: 'Risques', placeholder: RISK_HINT })
   return {
     id: 'impacts',
     number: '8',
@@ -845,6 +901,15 @@ function hypothesesBlocks(product: Product, document: boolean): ConopsBlock[] {
   return blocks
 }
 
+// Lot K5 du 2e audit qualité (« 25 → 10 s », mais pour quand, avec quelle
+// version ?) : la version du produit qui doit tenir la cible, puis
+// l'échéance — « V1, 6 mois après la mise en service ». Un lien vers une
+// version supprimée est ignoré.
+export function kpiDeadline(product: Pick<Product, 'versions'>, k: ProductKpi): string {
+  const version = (product.versions ?? []).find((v) => v.id === k.versionId)?.name.trim()
+  return [version, k.horizon?.trim()].filter(Boolean).join(', ')
+}
+
 function moeSection(product: Product, missions: Project[], document = false): ConopsSection {
   const measuredOn = (kpiId: string) => {
     const where: string[] = []
@@ -859,18 +924,19 @@ function moeSection(product: Product, missions: Project[], document = false): Co
     id: 'moe',
     number: '9',
     title: 'Mesures d’efficacité',
-    purpose: 'À quoi l’exploitant verra que cela marche (KPI : valeur de départ → cible).',
+    purpose: 'À quoi l’exploitant verra que cela marche (KPI : valeur de départ → cible, et pour quand).',
     blocks:
       product.kpis.length > 0
         ? [
             {
               kind: 'table',
-              headers: ['Indicateur', 'Définition', 'Départ', 'Cible', 'Mesuré sur'],
+              headers: ['Indicateur', 'Définition', 'Départ', 'Cible', 'Échéance', 'Mesuré sur'],
               rows: product.kpis.map((k) => [
                 `${k.parentId ? '↳ ' : ''}${k.name}${k.unit ? ` (${k.unit})` : ''}`,
                 k.definition || '—',
                 k.baseline || '?',
                 k.target || '?',
+                kpiDeadline(product, k) || '—',
                 measuredOn(k.id).join('\n') || '—',
               ]),
             },
@@ -948,7 +1014,10 @@ function analysisSection(product: Product, document: boolean): ConopsSection {
     document ? { kind: 'paragraph', text: `${label} : ${items.map(mid).join(' ; ')}.` } : { kind: 'list', items: items.map((x) => `${label} — ${x}`) }
 
   blocks.push({ kind: 'field', field: 'advantages', label: 'Avantages', placeholder: 'Ce que le produit améliore pour l’exploitant et les usagers, par rapport à la situation actuelle.' })
-  if (gains.length > 0) blocks.push(list('Gain visé', gains))
+  // Lot K3 : les chiffres des mesures revenaient quatre fois dans le Word
+  // (§1, §9, avantages rédigés, « gain visé ») ; quand les avantages sont
+  // rédigés, le document renvoie au §9.
+  if (gains.length > 0) blocks.push(document && c.advantages?.trim() ? { kind: 'paragraph', text: 'Les gains chiffrés sont au §9 (mesures d’efficacité).' } : list('Gain visé', gains))
 
   blocks.push({
     kind: 'field',
@@ -956,7 +1025,7 @@ function analysisSection(product: Product, document: boolean): ConopsSection {
     label: 'Inconvénients et limites',
     placeholder: 'Ce que le concept dégrade ou ne résout pas ; ses dépendances ; ce qu’il coûte à l’exploitant.',
   })
-  if (c.limitations?.trim()) blocks.push({ kind: 'paragraph', text: `Limitations posées au cadrage : ${bare(c.limitations)}.` })
+  if (c.limitations?.trim()) blocks.push({ kind: 'paragraph', text: document ? 'Les limitations posées au cadrage sont au §1.' : `Limitations posées au cadrage : ${bare(c.limitations)}.` })
   if (accepted.length > 0) blocks.push(list('Risque accepté à la revue', accepted.map(line)))
 
   blocks.push({
@@ -1000,6 +1069,8 @@ function blockText(b: ConopsBlock, conops?: ProductConops): string {
       return `${b.label} ${conops?.[b.field] ?? ''}`
     case 'listField':
       return `${b.label} ${(conops?.[b.field] ?? []).join(' ')}`
+    case 'risks':
+      return [b.label, ...(conops ? riskRows(conops).flat() : [])].join(' ')
     case 'scenarios':
       return b.items
         .map((v) => [v.title, v.rationale, v.trigger, ...v.steps.map((st) => `${st.actor} ${st.action}`), v.decisionPoint, v.outcome, v.successCriterion, ...v.needs].join(' '))

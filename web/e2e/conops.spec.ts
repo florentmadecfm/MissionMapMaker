@@ -144,6 +144,25 @@ test('CONOPS du produit : assemblé depuis les missions, contexte saisi, vérifi
     await expect(page.locator('.journey-alert')).toHaveCount(0)
     await expect.poll(async () => (await apiGetProduct(product.id)).conops.hypotheses?.[0]?.status, { timeout: 5000 }).toBe('verified')
 
+    // Lot K5 : un risque qualifié se saisit sur place (risque, conséquence,
+    // parade) ; le §8 le présente en tableau et la parade manquante est
+    // contrôlée.
+    await cadrage.getByRole('button', { name: '+ Ajouter un risque' }).click()
+    const risk = cadrage.locator('[data-risk="RSQ-001"]')
+    await expect(risk.getByLabel('Risque RSQ-001')).toBeFocused()
+    await risk.getByLabel('Risque RSQ-001').fill('Panne du réseau de la salle')
+    await risk.getByLabel('Conséquence de RSQ-001').fill('Commandes perdues')
+    await expect
+      .poll(async () => (await apiGetProduct(product.id)).conops.risks, { timeout: 5000 })
+      .toMatchObject([{ code: 'RSQ-001', text: 'Panne du réseau de la salle', effect: 'Commandes perdues' }])
+    await step('Rédiger')
+    await expect(conops.locator('[data-section="impacts"] .conops-table').last()).toContainText('RSQ-001 — Panne du réseau de la salle')
+    await expect(checklist.locator('li', { hasText: 'Chaque risque a sa conséquence et sa parade' })).toContainText('RSQ-001 (parade à dire)')
+    await step('Cadrer')
+    await risk.getByLabel('Parade de RSQ-001').fill('Commande au comptoir')
+    await step('Rédiger')
+    await expect(checklist.locator('li.ok', { hasText: 'Chaque risque a sa conséquence et sa parade' })).toHaveCount(1)
+
     // Étape 3 — Scénariser : vue d'ensemble (indicateurs), nominal depuis
     // le chemin, ouvert dans sa page ; lecture pas à pas par « Consulter ».
     await step('Scénariser')

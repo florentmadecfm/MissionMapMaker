@@ -92,7 +92,9 @@ export function emergencyMission(): Pick<Project, 'actors' | 'phases' | 'activit
     activity('t-appeler', 'Composer le 112', 'a-appelant', 'ph-decroche', 0, { productVersionId: OUT }),
     activity('t-decrocher', 'Décrocher (file d’appels unique)', 'a-operateur', 'ph-decroche', 1, { productVersionId: V1 }),
     activity('t-qualifier', 'Qualifier avec le questionnaire commun', 'a-operateur', 'ph-qualif', 0, { productVersionId: V1 }),
-    activity('t-localiser', 'Localiser le téléphone automatiquement', 'a-loc', 'ph-loc', 0, { productVersionId: V2 }),
+    // Lot K1 : la position vient du service AML des opérateurs de téléphonie,
+    // un système externe — hors produit, il est un système voisin (§4).
+    activity('t-localiser', 'Localiser le téléphone automatiquement', 'a-loc', 'ph-loc', 0, { productVersionId: OUT }),
     activity('t-confirmer', 'Confirmer la position avec l’appelant', 'a-operateur', 'ph-loc', 1, { productVersionId: V2 }),
     activity('t-fiche', 'Partager la fiche sans ressaisie', 'a-operateur', 'ph-engagement', 0, { productVersionId: V1 }),
     activity('t-engager', 'Engager les moyens depuis la fiche', 'a-chef', 'ph-engagement', 1, { productVersionId: V1 }),
@@ -148,7 +150,7 @@ function scenarios(missionId: string): ConopsScenario[] {
         step('s1-5', 't-fiche'),
         step('s1-6', 't-engager', { decision: 'human' }),
       ],
-      decisionPoint: { who: 'Chef de salle', when: 'à la réception de la fiche', information: 'gravité, position confirmée, moyens disponibles' },
+      decisionPoint: { who: 'Chef de salle', what: 'des moyens à engager et de leur priorité', when: 'à la réception de la fiche', information: 'gravité, position confirmée, moyens disponibles' },
       outcome: 'Les moyens partent avec la position exacte, sans que le témoin ait répété son récit.',
       successCriterion: 'Mise en alerte des moyens en moins de 2 minutes après le décroché.',
       needs: [{ id: 'need-loc', text: 'Obtenir la position du téléphone sans la demander à l’appelant', specificationId: 'sss-loc' }],
@@ -162,8 +164,13 @@ function scenarios(missionId: string): ConopsScenario[] {
       missionId,
       rationale: 'Les pics saturent la file d’appels et masquent les autres urgences.',
       trigger: '100 appels en 10 minutes pour le même incendie.',
-      steps: [step('s2-1', 't-decrocher'), step('s2-2', 't-qualifier', { action: 'Reconnaît un appel déjà traité et le rattache à la fiche existante' })],
-      decisionPoint: { who: 'Chef de salle', when: 'au 5e appel pour un même lieu', information: 'appels regroupés par position' },
+      steps: [
+        step('s2-1', 't-decrocher'),
+        step('s2-2', 't-qualifier', { action: 'Reconnaît un appel déjà traité et le rattache à la fiche existante' }),
+        // Lot K1 : le décideur agit à une étape de son scénario.
+        step('s2-3', 't-engager', { action: 'Regroupe les appels sur l’événement et garde des opérateurs pour les autres urgences', decision: 'human' }),
+      ],
+      decisionPoint: { who: 'Chef de salle', what: 'de regrouper les appels sur l’événement', when: 'au 5e appel pour un même lieu', information: 'appels regroupés par position' },
       outcome: 'Les appels redondants sont rattachés ; les autres urgences restent décrochées à temps.',
       successCriterion: 'Délai de décroché des autres appels inférieur à 15 s pendant le pic.',
       needs: [{ id: 'need-regroup', text: 'Regrouper les appels qui portent sur le même événement', specificationId: 'sss-regroup' }],
@@ -178,7 +185,7 @@ function scenarios(missionId: string): ConopsScenario[] {
       rationale: 'Mode dégradé : la V2 ne doit pas rendre l’opérateur dépendant de la localisation.',
       trigger: 'La position n’arrive pas dans les 5 secondes.',
       steps: [step('s3-1', 't-qualifier'), step('s3-2', 't-confirmer', { action: 'Demande l’adresse oralement, comme aujourd’hui' })],
-      decisionPoint: { who: 'Opérateur de prise d’appel', when: 'après 5 s sans position', information: 'alerte « localisation indisponible »' },
+      decisionPoint: { who: 'Opérateur de prise d’appel', what: 'de demander l’adresse oralement', when: 'après 5 s sans position', information: 'alerte « localisation indisponible »' },
       outcome: 'L’appel est traité comme avant la V2, sans délai supplémentaire.',
       successCriterion: 'Aucun appel bloqué en attente de position.',
       needs: [],
@@ -197,7 +204,7 @@ function scenarios(missionId: string): ConopsScenario[] {
         step('s5-2', 't-localiser', { decision: 'system' }),
         step('s5-3', 't-engager', { decision: 'human' }),
       ],
-      decisionPoint: { who: 'Chef de salle', when: 'après 30 s sans réponse de l’appelant', information: 'position du téléphone et bruits entendus pendant l’appel' },
+      decisionPoint: { who: 'Chef de salle', what: 's’il faut envoyer une équipe ou rappeler', when: 'après 30 s sans réponse de l’appelant', information: 'position du téléphone et bruits entendus pendant l’appel' },
       outcome: 'Une équipe part vérifier à la position, ou l’opérateur rappelle le numéro et consigne la réponse sur la fiche.',
       successCriterion: 'Aucun appel silencieux clos sans rappel ni vérification sur place.',
       needs: [],
@@ -211,8 +218,11 @@ function scenarios(missionId: string): ConopsScenario[] {
       missionId,
       rationale: 'Le questionnaire commun évolue avec les pratiques des trois services ; sa mise à jour ne doit pas arrêter la salle.',
       trigger: 'Les trois services valident une nouvelle version du questionnaire commun.',
-      steps: [step('s6-1', 't-qualifier', { action: 'Qualifie avec la nouvelle version ; l’ancienne reste consultable' })],
-      decisionPoint: { who: 'Chef de salle', when: 'avant la relève suivante', information: 'version validée par les trois services' },
+      steps: [
+        step('s6-0', 't-engager', { action: 'Fixe la bascule sur la nouvelle version à la relève', decision: 'human' }),
+        step('s6-1', 't-qualifier', { action: 'Qualifie avec la nouvelle version ; l’ancienne reste consultable' }),
+      ],
+      decisionPoint: { who: 'Chef de salle', what: 'de basculer sur la nouvelle version', when: 'avant la relève suivante', information: 'version validée par les trois services' },
       outcome: 'La nouvelle version s’applique à la relève, sans interrompre la prise d’appel.',
       successCriterion: 'Aucun appel perdu pendant la bascule, faite en moins de 5 minutes.',
       needs: [{ id: 'need-version', text: 'Changer de version du questionnaire commun sans arrêter la prise d’appel', specificationId: 'sss-version' }],
@@ -253,6 +263,9 @@ export function emergencyProduct(base: Product, missionId: string): Product {
         baseline: '25',
         target: '10',
         pillar: 'Rapidité de mise en alerte',
+        // Lot K5 : pour quand, avec quelle version.
+        versionId: V1,
+        horizon: '6 mois après la mise en service',
       },
       {
         id: 'k-alerte',
@@ -262,6 +275,8 @@ export function emergencyProduct(base: Product, missionId: string): Product {
         baseline: '4',
         target: '2',
         pillar: 'Rapidité de mise en alerte',
+        versionId: V2,
+        horizon: '6 mois après sa mise en service',
       },
       {
         id: 'k-transferts',
@@ -271,6 +286,8 @@ export function emergencyProduct(base: Product, missionId: string): Product {
         baseline: '30',
         target: '5',
         pillar: 'Zéro ressaisie',
+        versionId: V1,
+        horizon: '3 mois après la mise en service',
       },
     ],
     // Lot I6 : chaque besoin révélé par un scénario a son exigence.
@@ -347,7 +364,23 @@ export function emergencyProduct(base: Product, missionId: string): Product {
           reason: 'Traité par le scénario SCN-002 : regroupement des appels sur un même événement.',
         },
       ],
-      risks: ['Résistance au changement des services habitués à leur propre numéro'],
+      // Lot K5 : des risques qualifiés — conséquence et parade.
+      risks: [
+        {
+          id: 'risk-numeros',
+          code: 'RSQ-001',
+          text: 'Résistance au changement des services habitués à leur propre numéro',
+          effect: 'Les services gardent leurs numéros en parallèle : les appels se dispersent et la file unique ne voit plus toute la charge.',
+          mitigation: 'Les anciens numéros renvoient vers la plateforme 112 ; chaque service désigne un référent associé aux essais.',
+        },
+        {
+          id: 'risk-formation',
+          code: 'RSQ-002',
+          text: 'Opérateurs de prise d’appel insuffisamment formés au questionnement de tous les services',
+          effect: 'Questions oubliées et transferts maintenus : le délai de mise en alerte ne baisse pas.',
+          mitigation: 'Formation commune avant la mise en service, puis double écoute par un chef de salle pendant les trois premiers mois.',
+        },
+      ],
       scenarios: scenarios(missionId),
       // Lot I6 de l'audit qualité : l'exemple montré comme modèle passe
       // tous les contrôles, hors relecture et validation (qui restent à

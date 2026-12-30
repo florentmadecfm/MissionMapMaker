@@ -11,6 +11,8 @@ export function missingSheetFields(sc: ConopsScenario): string[] {
   return [
     filled(sc.trigger) ? '' : 'déclencheur',
     filled(sc.decisionPoint?.who) ? '' : 'point de décision',
+    // Lot K4 : un décideur sans ce qu'il décide.
+    !filled(sc.decisionPoint?.who) || filled(sc.decisionPoint?.what) ? '' : 'ce qui est décidé',
     filled(sc.outcome) ? '' : 'résultat',
     filled(sc.successCriterion) ? '' : 'critère de succès',
   ].filter(Boolean)

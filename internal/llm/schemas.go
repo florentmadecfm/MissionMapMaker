@@ -228,6 +228,7 @@ func suggestProductKpisToolSpec() ToolSpec {
 			"baseline":   stringProp,
 			"target":     stringProp,
 			"pillar":     stringProp,
+			"horizon":    stringProp,
 		},
 		"required": []string{"name"},
 	}
@@ -350,6 +351,7 @@ func proposeConopsScenariosToolSpec() ToolSpec {
 				"type": "object",
 				"properties": map[string]any{
 					"who":         stringProp,
+					"what":        stringProp,
 					"when":        stringProp,
 					"information": stringProp,
 				},

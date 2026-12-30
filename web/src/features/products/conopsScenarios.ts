@@ -1,7 +1,7 @@
 import type { Activity, Actor, ConopsDecisionShare, ConopsHypothesis, ConopsMode, ConopsScenario, ConopsScenarioContext, ConopsScenarioKind, ConopsScenarioStep, Product, ProductConops, Project, ProjectVariant } from '../../api/types'
 import { nextCode } from './codes'
 import { versionLabel, versionState } from './productVersions'
-import { actorOf, bare, isOut, nb, sortedActivities } from './conopsShared'
+import { actorOf, bare, isOut, mid, nb, sortedActivities } from './conopsShared'
 import { HYPOTHESIS_STATUS_LABEL, hypothesisStatus, statedHypotheses } from './conopsHypotheses'
 
 // --- Scénarios opérationnels (§6) ---
@@ -153,9 +153,68 @@ export function stepActionText(step: ConopsScenarioStep, mission: Project | unde
 function decisionPointText(dp: ConopsScenario['decisionPoint']): string {
   const who = dp?.who?.trim()
   if (!who) return ''
+  const what = dp?.what?.trim()
   const when = dp?.when?.trim()
   const info = dp?.information?.trim()
-  return `${who} décide${when ? `, ${bare(when)}` : ''}${info ? `, sur la base de : ${bare(info)}` : ''}.`
+  // Lot K4 : « Chef de salle décide de regrouper les appels, au 5e appel… »
+  return `${who} décide${what ? ` ${mid(bare(what))}` : ''}${when ? `, ${bare(when)}` : ''}${info ? `, sur la base de : ${bare(info)}` : ''}.`
+}
+
+// Lot K1 (2e audit qualité) : étape posée sur une activité qui n'est plus
+// sur la carte Cible (activité supprimée, Cible reproposée par l'IA) et
+// sans texte saisi — rendue « ? : … » dans le document avant ce lot.
+const ORPHAN_STEP_TEXT = 'étape dont l’activité a été retirée de la carte Cible'
+function isOrphanStep(step: ConopsScenarioStep, mission: Project | undefined): boolean {
+  return Boolean(step.activityId) && !stepActivity(step, mission) && !step.action?.trim()
+}
+
+export interface OrphanSteps {
+  scenario: ConopsScenario
+  stepIds: string[]
+}
+
+export function orphanSteps(product: Product, missions: Project[]): OrphanSteps[] {
+  return retainedScenarios(product.conops).flatMap((sc) => {
+    const mission = scenarioMission(sc, missions)
+    if (!mission) return []
+    const stepIds = sc.steps.filter((st) => isOrphanStep(st, mission)).map((st) => st.id)
+    return stepIds.length > 0 ? [{ scenario: sc, stepIds }] : []
+  })
+}
+
+// Retire les étapes orphelines (Vérifier, en un clic).
+export function withoutOrphanSteps(c: ProductConops, orphans: OrphanSteps[]): ProductConops {
+  const drop = new Set(orphans.flatMap((o) => o.stepIds))
+  return { ...c, scenarios: c.scenarios.map((sc) => (sc.steps.some((st) => drop.has(st.id)) ? { ...sc, steps: sc.steps.filter((st) => !drop.has(st.id)) } : sc)) }
+}
+
+// Lot K2 (2e audit qualité) : deux scénarios retenus qui racontent la
+// même chose — même titre, ou même mission, même famille et mêmes étapes
+// (l'IA repropose parfois un scénario déjà là sous un autre nom).
+const normText = (s: string | undefined) => (s ?? '').trim().toLocaleLowerCase('fr').replace(/\s+/g, ' ')
+const stepsKey = (sc: ConopsScenario) => sc.steps.map((st) => st.activityId || normText(st.action)).join('|')
+export function duplicateScenarios(c: ProductConops): [ConopsScenario, ConopsScenario][] {
+  const retained = retainedScenarios(c)
+  const pairs: [ConopsScenario, ConopsScenario][] = []
+  retained.forEach((a, i) =>
+    retained.slice(i + 1).forEach((b) => {
+      const sameTitle = normText(a.title) !== '' && normText(a.title) === normText(b.title)
+      const sameStory = a.missionId === b.missionId && (a.kind ?? 'nominal') === (b.kind ?? 'nominal') && a.steps.length >= 2 && stepsKey(a) === stepsKey(b)
+      if (sameTitle || sameStory) pairs.push([a, b])
+    }),
+  )
+  return pairs
+}
+
+// Lot K2 : une panne ou une exception qui déroule exactement les étapes
+// d'un nominal de la même mission ne montre aucun mode dégradé.
+export function degradedLikeNominal(c: ProductConops): { scenario: ConopsScenario; nominal: ConopsScenario }[] {
+  const retained = retainedScenarios(c)
+  return retained.flatMap((sc) => {
+    if ((sc.kind !== 'failure' && sc.kind !== 'exception') || sc.steps.length === 0) return []
+    const nominal = retained.find((n) => (n.kind ?? 'nominal') === 'nominal' && n.missionId === sc.missionId && stepsKey(n) === stepsKey(sc))
+    return nominal ? [{ scenario: sc, nominal }] : []
+  })
 }
 
 export function scenarioViews(product: Product, missions: Project[], document = false): ScenarioView[] {
@@ -178,13 +237,19 @@ export function scenarioViews(product: Product, missions: Project[], document = 
       missionName: mission?.name,
       rationale: sc.rationale?.trim() ?? '',
       trigger: sc.trigger?.trim() ?? '',
-      steps: steps.map((st) => ({
-        activityId: st.activityId,
-        activityName: target?.activities.find((a) => a.id === st.activityId)?.name,
-        actor: stepActorName(st, mission) || '?',
-        action: stepActionText(st, mission),
-        decision: statedDecision(st),
-      })),
+      steps: steps.map((st) =>
+        isOrphanStep(st, mission)
+          ? // Lot K1 : l'activité de l'étape a quitté la carte — le document
+            // le dit au lieu d'afficher « ? : … ».
+            { activityId: st.activityId, actor: '[À compléter]', action: ORPHAN_STEP_TEXT }
+          : {
+              activityId: st.activityId,
+              activityName: target?.activities.find((a) => a.id === st.activityId)?.name,
+              actor: stepActorName(st, mission) || '?',
+              action: stepActionText(st, mission),
+              decision: statedDecision(st),
+            },
+      ),
       decisionPoint: decisionPointText(sc.decisionPoint),
       outcome: sc.outcome?.trim() ?? '',
       successCriterion: sc.successCriterion?.trim() ?? '',
@@ -215,12 +280,14 @@ export function decisionShares(product: Product, missions: Project[], document =
     if (who) row(who).points.push(`${sc.code}${sc.decisionPoint?.when?.trim() ? ` (${bare(sc.decisionPoint.when)})` : ''}`)
   }
   for (const v of scenarioViews(product, missions, document)) for (const st of v.steps) if (st.decision) row(st.actor).shares[st.decision]++
+  // Lot K3 : deux phrases — les décisions clés, puis le partage aux
+  // étapes ; mêlées (« …SCN-006 (avant la relève) ; 4 étapes où… »), on
+  // lisait les étapes comme un détail du dernier scénario.
   return [...byActor.entries()].map(([actor, r]) => {
-    const parts = [
-      ...(r.points.length > 0 ? [`décide dans ${r.points.join(', ')}`] : []),
-      ...DECISIONS.filter((d) => r.shares[d] > 0).map((d) => `${nb(r.shares[d], 'étape')} où ${DECISION_LABEL[d]}`),
-    ]
-    return `${actor} : ${parts.join(' ; ')}`
+    const shares = DECISIONS.filter((d) => r.shares[d] > 0).map((d) => `${nb(r.shares[d], 'étape')} où ${DECISION_LABEL[d]}`)
+    const points = r.points.length > 0 ? `${actor} décide dans ${r.points.join(', ')}.` : ''
+    if (shares.length === 0) return points
+    return points ? `${points} Aux étapes des scénarios : ${shares.join(' ; ')}.` : `${actor}, aux étapes des scénarios : ${shares.join(' ; ')}.`
   })
 }
 

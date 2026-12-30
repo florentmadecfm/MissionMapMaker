@@ -227,8 +227,8 @@ describe('roleImpacts : ce qui change, rôle par rôle', () => {
 
   it('ne fait plus / fait autrement / nouveau, rapprochés par nom ; inchangé à part', () => {
     expect(roleImpacts(p, m)).toEqual([
-      { actor: 'Serveur', dropped: ['Porter le ticket en cuisine'], changed: [{ from: 'Prendre la commande', to: 'Prendre la commande sur tablette' }], gained: ['Servir à table'], isNew: false },
-      { actor: 'Client', dropped: [], changed: [{ from: 'Commander', to: 'Commander depuis le QR code' }], gained: [], isNew: false },
+      { actor: 'Serveur', dropped: ['Porter le ticket en cuisine'], changed: [{ from: 'Prendre la commande', to: 'Prendre la commande sur tablette' }], gained: ['Servir à table'], isNew: false, isGone: false },
+      { actor: 'Client', dropped: [], changed: [{ from: 'Commander', to: 'Commander depuis le QR code' }], gained: [], isNew: false, isGone: false },
     ])
     expect(unchangedRoles(p, m)).toEqual(['Caissier'])
   })
@@ -302,7 +302,9 @@ describe('mode document (export Word)', () => {
 
   it('sans les activités hors produit ; les acteurs de l’opération présentés à part (lot F)', () => {
     expect(all.some((t) => t.includes('Encaisser'))).toBe(false)
-    expect(all.some((t) => t.startsWith('Hors produit'))).toBe(false)
+    // La liste « Hors produit : Encaisser — Caisse » de l'éditeur n'entre pas
+    // dans le document (le glossaire peut définir le terme, lot K1).
+    expect(all.some((t) => t.startsWith('Hors produit :'))).toBe(false)
     const actors = doc.sections.find((s) => s.id === 'actors')!
     // Un paragraphe par acteur : ses activités par phase, puis ce qu'il
     // échange avec les autres acteurs — sans répéter chaque activité.
@@ -321,8 +323,8 @@ describe('mode document (export Word)', () => {
     const env = doc.sections.find((s) => s.id === 'environment')!
     const table = env.blocks.find((b) => b.kind === 'table')
     expect(table?.kind === 'table' && table.rows).toEqual([
-      ['Scanner le QR code (Client)', 'envoie', 'Commande', 'Caisse', 'Service en salle'],
-      ['Payer à table (Client)', 'envoie', 'Paiement refusé', 'Caisse', 'Service en salle'],
+      ['Scanner le QR code — Client', 'envoie', 'Commande', 'Caisse', 'Service en salle'],
+      ['Payer à table — Client', 'envoie', 'Paiement refusé', 'Caisse', 'Service en salle'],
     ])
   })
 })
@@ -584,7 +586,7 @@ describe('scénarios opérationnels', () => {
     // Qui décide quoi : les points de décision, puis le partage saisi ; une
     // étape sans partage saisi (Client, étape 1) ne compte pas.
     expect(texts(doc.sections.find((s) => s.id === 'actors')!.blocks)).toEqual(
-      expect.arrayContaining(['Client : décide dans SCN-001 (au refus du paiement)', 'Caisse : 1 étape où le système décide']),
+      expect.arrayContaining(['Client décide dans SCN-001 (au refus du paiement).', 'Caisse, aux étapes des scénarios : 1 étape où le système décide.']),
     )
     const checks = Object.fromEntries(conopsChecklist(p, [mission], doc).map((c) => [c.id, c.ok]))
     expect(checks).toMatchObject({ scenarios: false, coverage: false, scenarioDetails: false })
@@ -595,12 +597,12 @@ describe('scénarios opérationnels', () => {
     expect(conopsChecklist(discarded, [mission], doc).find((c) => c.id === 'coverage')?.ok).toBe(false)
   })
 
-  it('fiche complète : déclencheur, point de décision, résultat, critère de succès ; option écartée motivée', () => {
+  it('fiche complète : déclencheur, qui décide quoi, résultat, critère de succès ; option écartée motivée', () => {
     const full = {
       ...scenarioFromPath(mission, []),
       rationale: 'Le plus fréquent',
       trigger: 'Un client s’assoit',
-      decisionPoint: { who: 'Chef de salle', when: 'à la réception du refus.', information: 'le motif affiché' },
+      decisionPoint: { who: 'Chef de salle', what: 'De proposer un autre plat', when: 'à la réception du refus.', information: 'le motif affiché' },
       outcome: 'La commande part en cuisine',
       successCriterion: 'En moins de 2 minutes',
       needs: [{ id: 'n1', text: 'Connaître le motif d’un refus' }, { id: 'n2', text: ' ' }],
@@ -615,7 +617,7 @@ describe('scénarios opérationnels', () => {
     expect(blocks.some((b) => b.kind === 'table')).toBe(false)
     expect(views[0]).toMatchObject({
       rationale: 'Le plus fréquent',
-      decisionPoint: 'Chef de salle décide, à la réception du refus, sur la base de : le motif affiché.',
+      decisionPoint: 'Chef de salle décide de proposer un autre plat, à la réception du refus, sur la base de : le motif affiché.',
       successCriterion: 'En moins de 2 minutes',
       needs: ['Connaître le motif d’un refus'],
     })
@@ -879,12 +881,16 @@ describe('vue d’ensemble des scénarios (étape 3)', () => {
   it('fiche : ce qui manque pour être complète', () => {
     expect(missingSheetFields({ id: 's', code: 'SCN-001', steps: [], specificationIds: [] })).toEqual(['déclencheur', 'point de décision', 'résultat', 'critère de succès'])
     expect(
-      missingSheetFields({ id: 's', code: 'SCN-001', steps: [], specificationIds: [], trigger: 'x', decisionPoint: { who: 'Client' }, outcome: 'y', successCriterion: 'z' }),
+      missingSheetFields({ id: 's', code: 'SCN-001', steps: [], specificationIds: [], trigger: 'x', decisionPoint: { who: 'Client', what: 'de commander' }, outcome: 'y', successCriterion: 'z' }),
     ).toEqual([])
+    // Lot K4 : un décideur sans ce qu'il décide.
+    expect(missingSheetFields({ id: 's', code: 'SCN-001', steps: [], specificationIds: [], trigger: 'x', decisionPoint: { who: 'Client' }, outcome: 'y', successCriterion: 'z' })).toEqual([
+      'ce qui est décidé',
+    ])
   })
 
   it('indicateurs : retenus, missions couvertes, activités du produit parcourues, fiches, besoins', () => {
-    const nominal = { ...scenarioFromPath(mission, []), trigger: 'x', decisionPoint: { who: 'Client' }, outcome: 'y', successCriterion: 'z', needs: [{ id: 'n', text: 'Voir sa note' }] }
+    const nominal = { ...scenarioFromPath(mission, []), trigger: 'x', decisionPoint: { who: 'Client', what: 'de commander' }, outcome: 'y', successCriterion: 'z', needs: [{ id: 'n', text: 'Voir sa note' }] }
     const failure = { ...scenarioFromPath(mission, [nominal]), kind: 'failure' as const, steps: [], status: 'discarded' as const }
     const p = { ...product, conops: { ...product.conops, scenarios: [nominal, failure] } } as Product
     // Activités du produit = celles situées dans une version (t1, t3) ; le

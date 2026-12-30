@@ -990,6 +990,17 @@ function DecisionPointFields({
         <input aria-label="Qui décide (point de décision)" list={listId} value={value?.who ?? ''} disabled={readOnly} onChange={(e) => set({ who: e.target.value })} />
         {stranger && <small className="conops-warning">⚠ « {who} » n’a aucune activité dans la mission : choisissez un acteur qui y agit, ou ajoutez-lui son activité sur la Cible.</small>}
       </label>
+      {/* Lot K4 : ce qui est tranché — sans lui, « le chef de salle décide » ne dit pas quoi. */}
+      <label>
+        <small>Ce qui est décidé</small>
+        <input
+          aria-label="Ce qui est décidé (point de décision)"
+          placeholder="Ex. d’engager les moyens, s’il faut regrouper les appels"
+          value={value?.what ?? ''}
+          disabled={readOnly}
+          onChange={(e) => set({ what: e.target.value })}
+        />
+      </label>
       <label>
         <small>Quand</small>
         <input

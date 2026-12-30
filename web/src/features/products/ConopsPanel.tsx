@@ -29,6 +29,7 @@ import { AI_REVIEWER, conopsChanges, conopsProofreadContext, withAiRemarks } fro
 import { type DraftableField, applyDrafts, conopsDraftContext, fieldsToRepair, missingFields, sectionPending, withEdit } from './conopsDraft'
 import { genericFields } from './conopsSubstance'
 import { nb } from './conopsShared'
+import { RISK_HEADERS, riskRows, statedRisks } from './conopsRisks'
 import { AiPendingBadge } from './AiPendingBadge'
 import { DocumentActions } from './DocumentActions'
 
@@ -52,7 +53,7 @@ interface Props {
 }
 
 // Champs saisis à l'étape 1 (Cadrer) — en lecture dans le document.
-const CADRAGE_FIELDS = new Set<string>(['problem', 'exclusions', 'limitations', 'assumptions', 'risks', 'changeReasons', 'changePriorities', 'changesNotRetained'])
+const CADRAGE_FIELDS = new Set<string>(['problem', 'exclusions', 'limitations', 'assumptions', 'changeReasons', 'changePriorities', 'changesNotRetained'])
 
 const newId = () => `dec_${crypto.randomUUID().slice(0, 8)}`
 
@@ -362,6 +363,41 @@ export function ConopsPanel({
             <AiPendingBadge product={product} field={b.field} onChange={onChange} readOnly={readOnly} />
           </label>
         )
+      case 'risks': {
+        // Lot K5 : registre des risques, saisi à l'étape Cadrer.
+        const rows = riskRows(conops)
+        return (
+          <div key={key} className="conops-field conops-readonly">
+            <span>{b.label}</span>
+            {rows.length > 0 ? (
+              <div className="conops-table-wrap">
+                <table className="conops-table">
+                  <thead>
+                    <tr>
+                      {RISK_HEADERS.map((h) => (
+                        <th key={h}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row, i) => (
+                      <tr key={i}>
+                        {row.map((cell, j) => (
+                          <td key={j}>{cell === '?' ? <span className="conops-missing">?</span> : cell}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="conops-missing">À compléter — {b.label.toLowerCase()}</p>
+            )}
+            <AiPendingBadge product={product} field="risks" onChange={onChange} readOnly={readOnly} />
+            {onGoToStep && <EditLink onClick={() => onGoToStep('cadrer')} step="1. Cadrer" />}
+          </div>
+        )
+      }
       case 'listField':
         if (CADRAGE_FIELDS.has(b.field))
           return (
@@ -486,7 +522,12 @@ export function ConopsPanel({
 
   const sectionTodo = (section: ConopsSection) =>
     section.blocks.filter(
-      (b) => b.kind === 'missing' || b.kind === 'alert' || (b.kind === 'field' && !conops[b.field]?.trim()) || (b.kind === 'listField' && (conops[b.field] ?? []).length === 0),
+      (b) =>
+        b.kind === 'missing' ||
+        b.kind === 'alert' ||
+        (b.kind === 'field' && !conops[b.field]?.trim()) ||
+        (b.kind === 'listField' && (conops[b.field] ?? []).length === 0) ||
+        (b.kind === 'risks' && statedRisks(conops).length === 0),
     ).length
   const editableSections = doc.sections.filter((s) => s.blocks.some(isEditableBlock))
   const shownSections = view.section === 'all' ? doc.sections : doc.sections.filter((s) => s.id === view.section).slice(0, 1)

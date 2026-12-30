@@ -469,7 +469,9 @@ export interface ProductConops {
   challenges: ConopsChallenge[]
   // Ce que le concept subit ou s'interdit (réglementation, budget…).
   limitations?: string
-  risks: string[]
+  // Risques hors hypothèses (§8), qualifiés depuis le lot K5 ; un risque
+  // d'avant (simple chaîne) est relu en risque à compléter (client.ts).
+  risks: ConopsRisk[]
   decisions: ConopsDecision[]
   // Scénarios opérationnels (§6) — codes SCN-001… stables.
   scenarios: ConopsScenario[]
@@ -545,6 +547,17 @@ export interface ConopsMode {
 // que le CONOPS est à réviser.
 export type HypothesisStatus = 'to_check' | 'verified' | 'fallen'
 
+// Lot K5 du 2e audit qualité : un risque dit ce qui peut arriver (text),
+// sa conséquence s'il survient (effect) et la parade (mitigation).
+// Codes RSQ-001… stables.
+export interface ConopsRisk {
+  id: string
+  code: string
+  text?: string
+  effect?: string
+  mitigation?: string
+}
+
 export interface ConopsHypothesis {
   id: string
   code: string
@@ -603,6 +616,9 @@ type ConopsScenarioStatus = 'retained' | 'discarded'
 
 export interface ConopsDecisionPoint {
   who?: string
+  // Lot K4 (2e audit qualité) : ce qui est tranché — « d’engager les
+  // moyens », « s’il faut regrouper les appels ».
+  what?: string
   when?: string
   information?: string
 }
@@ -817,6 +833,10 @@ export interface ProductKpi {
   // Produit/Vision/KPI) — absent/vide = KPI de premier niveau. L'arbre
   // n'est jamais stocké imbriqué, dérivé à l'affichage par kpiTree.ts.
   parentId?: string
+  // Lot K5 : la version du produit qui doit tenir la cible (lien tolérant
+  // vers Product.versions) et quand (« 6 mois après la mise en service »).
+  versionId?: string
+  horizon?: string
 }
 
 // ProductVisionContext fournit à l'IA le brouillon actuel de la vision
@@ -852,6 +872,7 @@ export interface DraftKpiSuggestion {
   baseline?: string
   target?: string
   pillar?: string
+  horizon?: string
 }
 
 interface DraftActor {
